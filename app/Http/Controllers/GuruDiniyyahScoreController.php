@@ -42,13 +42,16 @@ class GuruDiniyyahScoreController extends Controller
             $ownedSubjects->where('classroom_term_id', $classroomId);
             abort_unless((clone $ownedSubjects)->exists(), 403);
         }
+        $frozenClassrooms = [];
         if ($teacher) {
             $subjects = (clone $ownedSubjects)->with('subject')->get();
 
             $builder = new DiniyyahAssessmentComponentBuilder;
 
             foreach ($subjects as $classSubject) {
-                if (! $this->frozen($classSubject->classroom_term_id)) {
+                $classroomTermId = $classSubject->classroom_term_id;
+                $frozenClassrooms[$classroomTermId] = $this->frozen($classroomTermId);
+                if (! $frozenClassrooms[$classroomTermId]) {
                     DB::transaction(function () use ($classSubject, $request, $builder): void {
                         $classSubject->classroomTerm->academicTerm()->lockForUpdate()->firstOrFail();
                         if ($this->frozen($classSubject->classroom_term_id)) {
@@ -137,7 +140,7 @@ class GuruDiniyyahScoreController extends Controller
             $set->forceFill(app(DiniyyahKkmResolver::class)->resolve($set->classSubject, $set->kkm === null ? null : (float) $set->kkm));
         }
 
-        return view('guru.diniyyah-scores.index', compact('assessmentSets', 'summaries', 'schoolEvents', 'upcomingAlerts', 'classroomId'));
+        return view('guru.diniyyah-scores.index', compact('assessmentSets', 'summaries', 'schoolEvents', 'upcomingAlerts', 'classroomId', 'frozenClassrooms'));
     }
 
     public function edit(Request $request, DiniyyahAssessmentSet $assessmentSet, DiniyyahTeacherScoreEditor $editor): View

@@ -103,7 +103,7 @@
                         class="inline-flex w-full justify-center rounded-xl px-5 py-2.5 text-white shadow-md transition-all {{ !$examNameMissing && $completionPercentage >= 100 && $enrollments->count() > 0 ? 'bg-success-600 hover:bg-success-700 hover:shadow-success-500/20' : 'bg-line-strong' }} text-theme-sm font-medium"
                         @disabled($examNameMissing || $completionPercentage < 100 || $enrollments->count() === 0)
                     >
-                        Submit ke Kabag Diniyyah
+                        Ajukan ke Kabag Diniyyah
                     </button>
                 </form>
             @else

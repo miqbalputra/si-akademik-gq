@@ -7,25 +7,48 @@
         <a class="btn btn-outline" href="{{ route('guru.report-workflow', ['classroom_term_id' => $classroomId]) }}">Alur Nilai &amp; Rapor</a>
     </header>
 
+    @if (session('status'))
+        <div class="inline-feedback inline-feedback-success mb-4" role="status">{{ session('status') }}</div>
+    @endif
+
     @php
-        $totalSets = $assessmentSets->count();
-        $completedSets = $summaries->filter(fn ($summary) => $summary['progress_percentage'] >= 100)->count();
-        $needInputSets = max($totalSets - $completedSets, 0);
+        $tasks = $assessmentSets->mapWithKeys(function ($set) use ($summaries, $frozenClassrooms) {
+            $summary = $summaries[$set->id] ?? [];
+            $isComplete = ($summary['total_students'] ?? 0) > 0 && ($summary['incomplete_students'] ?? 1) === 0;
+            $isFrozen = $frozenClassrooms[$set->classSubject->classroom_term_id] ?? false;
+            $canEdit = ! $isFrozen && in_array($set->status, ['active', 'needs_revision'], true);
+            $needsExamName = ! $isFrozen && $set->missingExamName()
+                && ($canEdit || in_array($set->status, ['draft', 'submitted', 'validated'], true));
+            $needsAction = $canEdit || $needsExamName;
+            $awaitingValidation = ! $needsAction && $set->status === 'submitted';
+
+            [$label, $action] = match (true) {
+                $canEdit && $set->status === 'needs_revision' => ['Perlu revisi', 'Perbaiki Nilai'],
+                $needsExamName => ['Nama ujian belum diisi', 'Isi Nama Ujian'],
+                $canEdit && $isComplete => ['Siap diajukan', 'Tinjau dan Ajukan'],
+                $canEdit => ['Perlu isi nilai', 'Isi Nilai'],
+                $awaitingValidation => ['Menunggu validasi', 'Lihat Nilai'],
+                $isFrozen && in_array($set->status, ['active', 'needs_revision'], true) => ['Kelas terkunci', 'Lihat Nilai'],
+                default => [\App\Support\UiLabel::statusLabel($set->status), 'Lihat Nilai'],
+            };
+
+            return [$set->id => compact('label', 'action', 'needsAction', 'needsExamName', 'isComplete', 'awaitingValidation')];
+        });
     @endphp
 
     <!-- Stats Overview -->
     <section class="mb-8 grid grid-cols-3 gap-3 animate-fade-in-up" style="animation-delay:100ms;">
         <div class="metric-card text-center transition-transform hover:scale-[1.02]">
-            <p class="metric-label ui-metric-label">Mata Pelajaran</p>
-            <p class="metric-value">{{ $totalSets }}</p>
+            <p class="metric-label ui-metric-label">Penilaian</p>
+            <p class="metric-value">{{ $assessmentSets->count() }}</p>
         </div>
-        <div class="metric-card border-success-line bg-success-soft/70 text-center transition-transform hover:scale-[1.02]">
-            <p class="metric-label text-success-ink ui-metric-label">Lengkap</p>
-            <p class="metric-value text-success-ink">{{ $completedSets }}</p>
+        <div class="metric-card border-warning-line bg-warning-soft/70 text-center transition-transform hover:scale-[1.02]">
+            <p class="metric-label text-warning-ink ui-metric-label">Perlu Tindakan</p>
+            <p class="metric-value text-warning-ink">{{ $tasks->where('needsAction', true)->count() }}</p>
         </div>
         <div class="metric-card border-brand-line bg-brand-soft/70 text-center transition-transform hover:scale-[1.02]">
-            <p class="metric-label text-school-600 ui-metric-label">Perlu Input</p>
-            <p class="metric-value text-school-800">{{ $needInputSets }}</p>
+            <p class="metric-label text-brand-ink ui-metric-label">Menunggu Validasi</p>
+            <p class="metric-value text-brand-ink">{{ $tasks->where('awaitingValidation', true)->count() }}</p>
         </div>
     </section>
 
@@ -52,23 +75,16 @@
             @php
                 $summary = $summaries[$assessmentSet->id] ?? null;
                 $progress = $summary['progress_percentage'] ?? 0;
-                $isComplete = $progress >= 100;
-                $isReadOnly = in_array($assessmentSet->status, ['submitted', 'validated', 'published']);
-                
-                $badgeClass = 'border border-brand-line bg-brand-soft text-school-700';
-                $badgeText = 'Perlu Isi';
-                
-                if ($isReadOnly) {
-                    $badgeClass = 'border border-brand-line bg-brand-soft text-brand-ink';
-                    $badgeText = \App\Support\UiLabel::statusLabel($assessmentSet->status);
-                } elseif ($isComplete) {
-                    $badgeClass = 'border border-success-line bg-success-soft text-success-ink';
-                    $badgeText = 'Lengkap';
-                }
+                $task = $tasks[$assessmentSet->id];
+                $badgeClass = match (true) {
+                    $task['needsAction'] => 'border-warning-line bg-warning-soft text-warning-ink',
+                    in_array($assessmentSet->status, ['validated', 'published'], true) => 'border-success-line bg-success-soft text-success-ink',
+                    default => 'border-brand-line bg-brand-soft text-brand-ink',
+                };
             @endphp
 
             <article class="action-card group rounded-2xl p-5 sm:p-6">
-                <div class="flex items-start justify-between gap-3">
+                <div class="flex flex-wrap items-start justify-between gap-3">
                     <div class="min-w-0">
                         <h2 class="text-heading group-hover:text-school-700 transition-colors ui-card-title">
                             {{ $assessmentSet->classSubject?->subject?->name ?? $assessmentSet->title }}
@@ -76,24 +92,24 @@
                         <p class="mt-1 text-theme-sm font-normal text-muted">
                             {{ $assessmentSet->classSubject?->classroomTerm?->name }}
                         </p>
-                        @if ($assessmentSet->missingExamName() && !$isReadOnly)
+                        @if ($task['needsExamName'] && $assessmentSet->status === 'needs_revision')
                             <p class="mt-1 text-theme-sm font-medium text-warning-ink">Nama ujian wajib diisi</p>
                         @elseif ($assessmentSet->classSubject?->subject?->isPraktikIbadah() && filled($assessmentSet->tested_material) && !$assessmentSet->missingExamName())
                             <p class="mt-1 text-theme-sm text-body">{{ $assessmentSet->tested_material }}</p>
                         @endif
                     </div>
-                    <span class="shrink-0 rounded-full px-3 py-1 {{ $badgeClass }} text-theme-xs font-medium">
-                        {{ $badgeText }}
+                    <span class="rounded-full border px-3 py-1 {{ $badgeClass }} text-theme-xs font-medium">
+                        {{ $task['label'] }}
                     </span>
                 </div>
 
                 <div class="mt-5">
                     <div class="mb-2 flex justify-between text-theme-xs font-normal text-muted">
                         <span>{{ $summary['complete_students'] ?? 0 }} dari {{ $summary['total_students'] ?? 0 }} santri dinilai</span>
-                        <span class="{{ $isComplete || $isReadOnly ? 'text-success-ink' : 'text-school-600' }}">{{ $progress }}%</span>
+                        <span class="{{ $task['isComplete'] ? 'text-success-ink' : 'text-school-600' }}">{{ $progress }}%</span>
                     </div>
                     <div class="h-2.5 overflow-hidden rounded-full bg-surface-muted">
-                        <div class="h-full rounded-full {{ $isComplete || $isReadOnly ? 'bg-success-500' : 'bg-neon' }}" style="width: {{ $progress }}%"></div>
+                        <div class="h-full rounded-full {{ $task['isComplete'] ? 'bg-success-500' : 'bg-neon' }}" style="width: {{ $progress }}%"></div>
                     </div>
                 </div>
 
@@ -103,8 +119,8 @@
                 </div>
                 
                 <div class="mt-5 flex gap-3">
-                    <a href="{{ route('guru.diniyyah-scores.edit', $assessmentSet) }}" class="btn {{ $isReadOnly ? 'btn-outline' : 'btn-primary' }} flex-1 text-theme-sm font-medium">
-                        {{ $isReadOnly ? 'Lihat Nilai' : 'Isi Nilai' }}
+                    <a href="{{ route('guru.diniyyah-scores.edit', $assessmentSet) }}" class="btn {{ $task['needsAction'] ? 'btn-primary' : 'btn-outline' }} flex-1 text-theme-sm font-medium">
+                        {{ $task['action'] }}
                     </a>
                 </div>
             </article>
