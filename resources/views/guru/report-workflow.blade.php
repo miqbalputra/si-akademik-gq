@@ -104,7 +104,7 @@
                     @if ($details['ledgerReadiness'])<p class="text-theme-sm font-medium text-heading">Kelengkapan nilai santri {{ $details['ledgerReadiness']['percentage'] }}%</p>@endif
                     @if ($details['ledgerIssue'])<p class="text-theme-sm text-warning-ink" role="status">{{ $details['ledgerIssue'] }}</p>@endif
                     <div class="flex flex-wrap gap-2">
-                        <a class="btn btn-outline" href="{{ route('guru.tahfidz-report.monitor', $classroom) }}">Status &amp; pemeriksaan Tahfidz</a>
+                        <a class="btn btn-outline" href="{{ route('guru.tahfidz-report.monitor', $classroom) }}">Periksa nilai Tahfidz</a>
                         <a class="btn btn-outline" href="{{ route('attendance.edit', $classroom) }}">Periksa presensi</a>
                         @if ($snapshot)<a class="btn {{ $ledgerReady ? 'btn-primary' : 'btn-outline' }}" href="{{ route('diniyyah.ledger.show', $snapshot) }}">Tinjau draf leger</a>@endif
                         <form method="POST" action="{{ route('diniyyah.ledger.generate', $classroom) }}">

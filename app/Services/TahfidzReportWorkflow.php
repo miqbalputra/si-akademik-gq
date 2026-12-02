@@ -7,7 +7,10 @@ use App\Models\ClassroomTerm;
 use App\Models\DiniyyahLedgerSnapshot;
 use App\Models\ReportCard;
 use App\Models\Student;
+use App\Models\TahfidzHalaqah;
+use App\Models\TahfidzHalaqahMember;
 use App\Models\TahfidzReportEntry;
+use App\Models\Teacher;
 use App\Models\User;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Collection;
@@ -17,6 +20,8 @@ use Illuminate\Validation\ValidationException;
 
 class TahfidzReportWorkflow
 {
+    public const INPUT_ROLE = 'guru_halaqah';
+
     public const FIELDS = [
         'juz_tested' => 'Juz yang diujikan',
         'uas_score' => 'Nilai Ujian Tahfidz',
@@ -27,9 +32,25 @@ class TahfidzReportWorkflow
 
     public function enrollments(User $user, int $termId): Builder
     {
-        abort_unless($user->hasRole('kabag_tahfidz'), 403);
+        $teacher = $this->teacher($user);
+        $enrollments = ClassEnrollment::where('academic_term_id', $termId)->where('status', 'active')->forVisibleStudents();
+        if (! $teacher) {
+            return $enrollments->whereIn('id', []);
+        }
 
-        return ClassEnrollment::where('academic_term_id', $termId)->where('status', 'active')->forVisibleStudents();
+        $memberships = TahfidzHalaqahMember::activeInTerm($termId)->select('student_id');
+
+        return $enrollments->whereHas('student', fn (Builder $student) => $student->where('gender', $teacher->gender))
+            ->whereIn('student_id', (clone $memberships)->groupBy('student_id')->havingRaw('COUNT(*) = 1'))
+            ->whereIn('student_id', $memberships->whereHas('halaqah', fn (Builder $halaqah) => $halaqah->where('teacher_id', $teacher->id)));
+    }
+
+    private function teacher(User $user): ?Teacher
+    {
+        $teacher = $user->teacher;
+
+        return $user->hasRole('guru') && $teacher?->status === 'active' && in_array($teacher->gender, ['male', 'female'], true)
+            ? $teacher : null;
     }
 
     public function latestVersions(int $termId, Collection $studentIds): Collection
@@ -52,8 +73,8 @@ class TahfidzReportWorkflow
         return DB::transaction(function () use ($user, $enrollment, $values, $final, $expectedVersion) {
             $this->lockClass($enrollment->classroomTerm);
             $this->ensureOpen($enrollment->classroomTerm);
-            Student::whereKey($enrollment->student_id)->lockForUpdate()->firstOrFail();
-            abort_unless($this->currentEnrollment($enrollment), 403);
+            $student = Student::whereKey($enrollment->student_id)->lockForUpdate()->firstOrFail();
+            abort_unless($this->currentEnrollment($enrollment) && $this->isInstructor($user, $enrollment, $student), 403);
             $previous = $this->latest($enrollment->academic_term_id, $enrollment->student_id);
             $this->ensureVersion($previous, $expectedVersion);
             if ($final && ! $this->complete($values)) {
@@ -94,6 +115,9 @@ class TahfidzReportWorkflow
                         $student = Student::whereKey($enrollment->student_id)->lockForUpdate()->first();
                         if (! $student || (string) $student->nis !== $row['nis'] || ! $this->currentEnrollment($enrollment)) {
                             throw ValidationException::withMessages(['file' => 'Identitas santri atau kelas berubah. Unduh template terbaru.']);
+                        }
+                        if (! $this->isInstructor($user, $enrollment, $student)) {
+                            throw ValidationException::withMessages(['file' => 'Santri sudah di luar halaqoh yang Anda ampu. Unduh template terbaru.']);
                         }
                         $previous = $this->latest($enrollment->academic_term_id, $enrollment->student_id);
                         $this->ensureVersion($previous, $row['version']);
@@ -165,6 +189,21 @@ class TahfidzReportWorkflow
             ->whereKey($enrollment->id)->lockForUpdate()->first() !== null;
     }
 
+    private function isInstructor(User $user, ClassEnrollment $enrollment, Student $student): bool
+    {
+        $teacher = $this->teacher($user);
+        if (! $teacher || $teacher->gender !== $student->gender) {
+            return false;
+        }
+
+        $members = TahfidzHalaqahMember::activeInTerm($enrollment->academic_term_id)->where('student_id', $student->id)
+            ->lockForUpdate()->get(['tahfidz_halaqah_id']);
+
+        return $members->count() === 1 && TahfidzHalaqah::whereKey($members->first()->tahfidz_halaqah_id)
+            ->where('academic_term_id', $enrollment->academic_term_id)->where('status', 'active')->where('teacher_id', $teacher->id)
+            ->lockForUpdate()->first(['id']) !== null;
+    }
+
     private function latest(int $termId, int $studentId): ?TahfidzReportEntry
     {
         return TahfidzReportEntry::where('academic_term_id', $termId)->where('student_id', $studentId)
@@ -181,7 +220,7 @@ class TahfidzReportWorkflow
         $entry = TahfidzReportEntry::create(array_merge(array_fill_keys(array_keys(self::FIELDS), null), $values, [
             'academic_term_id' => $enrollment->academic_term_id, 'student_id' => $enrollment->student_id,
             'version' => ($previous?->version ?? 0) + 1, 'status' => $final ? 'final' : 'draft',
-            'input_by' => $user->id, 'input_role' => 'kabag_tahfidz', 'recorded_by' => $user->id,
+            'input_by' => $user->id, 'input_role' => self::INPUT_ROLE, 'recorded_by' => $user->id,
         ]));
         activity('report_cards')->performedOn($entry)->causedBy($user)->withProperties(['previous_entry_id' => $previous?->id])->log('tahfidz_report_saved');
 

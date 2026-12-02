@@ -1,118 +1,198 @@
 <x-filament-panels::page>
-    @if (! $hasTerm)
-        <x-filament::section>
-            <p style="color:var(--ui-text);font-size:14px;line-height:20px;font-weight:400;">
-                Pilih <strong>Periode Akademik</strong> dulu untuk mulai menempatkan santri ke halaqah. Bila belum ada periode, buat dulu di menu <em>Data Sekolah → Periode Akademik</em>.
-            </p>
-        </x-filament::section>
-    @endif
-
-    {{-- Baris kontrol --}}
-    <div style="display:flex;flex-wrap:wrap;gap:12px;align-items:flex-end;margin-bottom:16px;">
-        <div style="display:flex;flex-direction:column;gap:4px;min-width:240px;">
-            <label style="letter-spacing:normal;color:var(--ui-muted);font-size:14px;font-weight:500;text-transform:none;line-height:20px;">Periode Akademik</label>
-            <select wire:model.live="academicTermId" style="border:1.5px solid var(--ui-line);border-radius:10px;padding:9px 12px;background:var(--ui-surface-subtle);font-size:14px;font-weight:400;line-height:20px;">
-                @foreach ($academicTerms as $id => $label)
-                    <option value="{{ $id }}">{{ $label }}</option>
-                @endforeach
-            </select>
-        </div>
-
-        <div style="display:flex;flex-direction:column;gap:4px;flex:1;min-width:220px;">
-            <label style="letter-spacing:normal;color:var(--ui-muted);font-size:14px;font-weight:500;text-transform:none;line-height:20px;">Cari (Nama / NIS)</label>
-            <input type="text" wire:model.live.debounce.300ms="search" placeholder="Ketik nama atau NIS untuk menyaring…" style="border:1.5px solid var(--ui-line);border-radius:10px;padding:9px 12px;background:var(--ui-surface-subtle);font-size:14px;font-weight:400;line-height:20px;">
-        </div>
-
-        <div style="display:flex;flex-direction:column;gap:4px;min-width:140px;">
-            <label style="letter-spacing:normal;color:var(--ui-muted);font-size:14px;font-weight:500;text-transform:none;line-height:20px;">Jenis Kelamin</label>
-            <select wire:model.live="gender" style="border:1.5px solid var(--ui-line);border-radius:10px;padding:9px 12px;background:var(--ui-surface-subtle);font-size:14px;font-weight:400;line-height:20px;">
-                <option value="">Semua</option>
-                <option value="male">Laki-laki</option>
-                <option value="female">Perempuan</option>
-            </select>
-        </div>
-    </div>
-
-    @if ($hasTerm)
-        <p style="font-size:14px;color:var(--ui-muted);margin-bottom:10px;line-height:20px;font-weight:400;">
-            Tarik kartu santri ke kolom halaqah. Memindahkan ke halaqah lain akan menandai keanggotaan lama sebagai <em>Pindah</em> (riwayat tetap). Kartu menampilkan <strong>NIS</strong> &amp; <strong>kelas saat ini</strong> untuk membedakan nama yang sama.
-        </p>
-
-        <div x-data="placementBoard()" x-init="init()" @board-refresh.window="$nextTick(() => init())" style="overflow-x:auto;padding-bottom:12px;">
-            <div style="display:flex;gap:14px;align-items:flex-start;min-height:300px;">
-                {{-- Kolom Belum Dihalaqah --}}
-                <div style="flex:0 0 260px;border:1.5px dashed var(--ui-line);border-radius:14px;background:var(--ui-surface-subtle);padding:10px;">
-                    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;">
-                        <strong style="font-size:14px;color:var(--ui-text);line-height:20px;font-weight:500;">Belum Dihalaqah</strong>
-                        <span style="font-size:12px;background:var(--ui-surface-muted);color:var(--ui-text);border-radius:999px;padding:2px 8px;line-height:18px;font-weight:500;">{{ $unassigned->count() }}</span>
-                    </div>
-                    <div class="board-col-list" data-target-id="" style="display:flex;flex-direction:column;gap:8px;min-height:120px;">
-                        @foreach ($unassigned as $card)
-                            @include('filament.pages.partials.placement-card', ['card' => $card, 'key' => 'hp-unassigned-'.$card['id']])
-                        @endforeach
-                    </div>
+    @php
+        $fieldClass = 'flex min-w-0 flex-col gap-1.5 text-theme-sm font-medium text-body';
+        $inputClass = 'block w-full rounded-lg border border-line bg-surface px-3 py-2 text-theme-sm font-normal text-heading focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-current disabled:cursor-not-allowed disabled:opacity-60';
+    @endphp
+    <x-filament::section>
+        <div class="flex flex-wrap items-end gap-4">
+            <label class="{{ $fieldClass }} w-full sm:w-56">
+                <span>Semester</span>
+                <select class="{{ $inputClass }}" wire:model.live="academicTermId">
+                    @forelse ($academicTerms as $id => $label)
+                        <option value="{{ $id }}">{{ $label }}</option>
+                    @empty
+                        <option value="">Belum ada periode</option>
+                    @endforelse
+                </select>
+            </label>
+            @if ($hasTerm)
+                <div class="flex flex-wrap gap-2" aria-label="Cara penempatan">
+                    <x-filament::button type="button" :color="$mode === 'dropdown' ? 'primary' : 'gray'"
+                        wire:click="$set('mode', 'dropdown')" aria-pressed="{{ $mode === 'dropdown' ? 'true' : 'false' }}">Pilih santri</x-filament::button>
+                    <x-filament::button type="button" :color="$mode === 'drag' ? 'primary' : 'gray'"
+                        wire:click="$set('mode', 'drag')" aria-pressed="{{ $mode === 'drag' ? 'true' : 'false' }}">Tarik kartu</x-filament::button>
                 </div>
+            @endif
+        </div>
+    </x-filament::section>
 
-                {{-- Kolom per halaqah --}}
-                @foreach ($halaqahs as $halaqah)
-                    <div style="flex:0 0 260px;border:1.5px solid var(--ui-line);border-radius:14px;background:var(--ui-surface);padding:10px;">
-                        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;">
-                            <strong style="font-size:14px;color:var(--ui-text);line-height:20px;font-weight:500;" title="{{ $halaqah->name }}">{{ \Illuminate\Support\Str::limit($halaqah->name, 22) }}</strong>
-                            <span style="font-size:12px;background:var(--ui-warning-soft-strong);color:var(--ui-warning-ink);border-radius:999px;padding:2px 8px;line-height:18px;font-weight:500;">{{ ($placed[$halaqah->id] ?? collect())->count() }}</span>
-                        </div>
-                        <div class="board-col-list" data-target-id="{{ $halaqah->id }}" style="display:flex;flex-direction:column;gap:8px;min-height:120px;">
-                            @foreach (($placed[$halaqah->id] ?? collect()) as $card)
-                                @include('filament.pages.partials.placement-card', ['card' => $card, 'key' => 'hp-'.$halaqah->id.'-'.$card['id']])
-                            @endforeach
-                        </div>
+    @if (!$hasTerm)
+        <p class="text-muted">Buat semester di menu Data Sekolah untuk mulai menempatkan santri.</p>
+    @elseif ($halaqahs->isEmpty())
+        <x-filament::section>
+            <p class="text-muted">Belum ada halaqoh yang siap diisi. Buka daftar halaqoh, lalu pilih guru pengampu yang profilnya sudah lengkap.</p>
+            <x-filament::button tag="a" color="gray" class="mt-3"
+                :href="\App\Filament\Resources\TahfidzHalaqahs\TahfidzHalaqahResource::getUrl()">Kelola halaqoh</x-filament::button>
+        </x-filament::section>
+    @elseif ($mode === 'dropdown')
+        @php
+            $selectedStudent = $studentOptions->get($studentId)?->student;
+            $previousHalaqah = $selectedStudent ? $assignedNames->get($selectedStudent->id) : null;
+        @endphp
+        <div class="grid gap-4 xl:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
+            <x-filament::section>
+                <x-slot name="heading">Tempatkan santri</x-slot>
+                <x-slot name="description">Pilih guru dan kelas untuk mencari santri yang akan masuk halaqohnya.</x-slot>
+                <form class="space-y-4" wire:submit="assignDropdown">
+                    <div class="grid gap-4 sm:grid-cols-2">
+                        <label class="{{ $fieldClass }}">
+                            <span>Guru halaqoh</span>
+                            <select class="{{ $inputClass }}" wire:model.live="teacherId">
+                                <option value="0">Pilih guru</option>
+                                @foreach ($teachers as $teacher)
+                                    <option value="{{ $teacher->id }}">{{ $teacher->name }}</option>
+                                @endforeach
+                            </select>
+                            @error('teacherId') <span class="text-danger-ink">{{ $message }}</span> @enderror
+                        </label>
+                        <label class="{{ $fieldClass }}">
+                            <span>Masuk ke halaqoh</span>
+                            <select class="{{ $inputClass }}" wire:model.live="halaqahId" wire:key="halaqoh-options-{{ $academicTermId }}-{{ $teacherId }}" @disabled(!$teacherId)>
+                                <option value="0">{{ $teacherId ? 'Pilih halaqoh' : 'Pilih guru dulu' }}</option>
+                                @foreach ($teacherHalaqahs as $halaqah)
+                                    <option value="{{ $halaqah->id }}">{{ $halaqah->name }}</option>
+                                @endforeach
+                            </select>
+                            @error('halaqahId') <span class="text-danger-ink">{{ $message }}</span> @enderror
+                        </label>
+                        <label class="{{ $fieldClass }}">
+                            <span>Kelas santri</span>
+                            <select class="{{ $inputClass }}" wire:model.live="classroomTermId" wire:key="placement-class-{{ $academicTermId }}-{{ $halaqahId }}" @disabled(!$target)>
+                                <option value="0">{{ $target ? 'Pilih kelas' : 'Pilih halaqoh dulu' }}</option>
+                                @foreach ($classrooms as $classroom)
+                                    <option value="{{ $classroom->id }}">{{ $classroom->name }}</option>
+                                @endforeach
+                            </select>
+                            @error('classroomTermId') <span class="text-danger-ink">{{ $message }}</span> @enderror
+                        </label>
+                        <label class="{{ $fieldClass }}">
+                            <span>Santri</span>
+                            <select class="{{ $inputClass }}" wire:model.live="studentId" wire:key="placement-student-{{ $academicTermId }}-{{ $halaqahId }}-{{ $classroomTermId }}" @disabled($studentOptions->isEmpty())>
+                                <option value="0">{{ $classroomTermId ? 'Pilih santri' : 'Pilih kelas dulu' }}</option>
+                                @foreach ($studentOptions as $enrollment)
+                                    <option value="{{ $enrollment->student_id }}">{{ $enrollment->student->name }} · {{ $enrollment->student->nis }}{{ $assignedNames->has($enrollment->student_id) ? ' · '.$assignedNames->get($enrollment->student_id) : '' }}</option>
+                                @endforeach
+                            </select>
+                            @error('studentId') <span class="text-danger-ink">{{ $message }}</span> @enderror
+                        </label>
                     </div>
-                @endforeach
+                    <div aria-live="polite">
+                        @if ($selectedStudent)
+                            <div class="rounded-lg border border-line bg-surface-subtle px-3 py-2 text-theme-sm text-body">
+                                <strong>{{ $selectedStudent->name }}</strong> akan masuk ke <strong>{{ $target->name }}</strong>.
+                                @if ($previousHalaqah)
+                                    <span class="block text-muted">Saat ini di {{ $previousHalaqah }}.</span>
+                                @endif
+                            </div>
+                        @elseif ($target && $classroomTermId && $studentOptions->isEmpty())
+                            <p class="text-theme-sm text-muted">
+                                {{ $classCandidates->isEmpty() ? 'Di kelas ini belum ada santri dengan jenis kelamin yang sama dengan guru.' : 'Semua santri yang sesuai di kelas ini sudah masuk halaqoh tujuan.' }}
+                            </p>
+                        @endif
+                    </div>
+                    <x-filament::button type="submit" :disabled="!$selectedStudent" wire:loading.attr="disabled">
+                        {{ $previousHalaqah ? 'Pindahkan santri' : 'Tambahkan santri' }}
+                    </x-filament::button>
+                </form>
+            </x-filament::section>
 
-                @if ($halaqahs->isEmpty())
-                    <div style="padding:24px;color:var(--ui-muted);font-size:14px;line-height:20px;">
-                        Belum ada halaqah pada periode ini. Buat dulu di menu <em>Tahfidz → Halaqah</em>.
-                    </div>
+            <x-filament::section>
+                <x-slot name="heading">Daftar anggota</x-slot>
+                @if ($target)
+                    <p class="mb-2 text-theme-sm text-muted">{{ $target->name }} · {{ $target->teacher->name }} · {{ $targetMembers->count() }} santri</p>
+                    <ul class="divide-y divide-line">
+                        @forelse ($targetMembers->sortBy('student.name') as $member)
+                            <li class="py-2" wire:key="halaqah-member-{{ $member->id }}">
+                                <span class="block font-medium text-heading">{{ $member->student?->name }}</span>
+                                <span class="text-theme-sm text-muted">{{ $studentClasses->get($member->student_id) ?? 'Kelas belum terdaftar' }} · NIS {{ $member->student?->nis ?: '—' }}</span>
+                            </li>
+                        @empty
+                            <li class="text-muted">Belum ada anggota aktif.</li>
+                        @endforelse
+                    </ul>
+                @else
+                    <p class="text-theme-sm text-muted">{{ $teacherId ? 'Pilih halaqoh untuk melihat anggotanya.' : 'Pilih guru untuk melihat siapa saja anggotanya.' }}</p>
                 @endif
+            </x-filament::section>
+        </div>
+    @else
+        <x-filament::section>
+            <div class="grid gap-4 sm:grid-cols-3">
+                <label class="{{ $fieldClass }}">
+                    <span>Kelas santri</span>
+                    <select class="{{ $inputClass }}" wire:model.live="classroomTermId" wire:key="drag-class-{{ $academicTermId }}">
+                        <option value="0">Semua kelas</option>
+                        @foreach ($classrooms as $classroom)
+                            <option value="{{ $classroom->id }}">{{ $classroom->name }}</option>
+                        @endforeach
+                    </select>
+                </label>
+                <label class="{{ $fieldClass }}">
+                    <span>Nama atau NIS</span>
+                    <input class="{{ $inputClass }}" type="search" wire:model.live.debounce.300ms="search">
+                </label>
+                <label class="{{ $fieldClass }}">
+                    <span>Jenis kelamin</span>
+                    <select class="{{ $inputClass }}" wire:model.live="gender">
+                        <option value="">Semua</option>
+                        <option value="male">Laki-laki</option>
+                        <option value="female">Perempuan</option>
+                    </select>
+                </label>
+            </div>
+            <p class="mt-3 text-theme-sm text-muted">Pilih kelas, lalu tarik kartu santri ke kolom guru tujuan. Di HP, gunakan tombol Pilih santri.</p>
+            @if ($errors->any()) <p class="mt-3 text-theme-sm text-danger-ink" role="alert">{{ $errors->first() }}</p> @endif
+        </x-filament::section>
+
+        <div x-data="{
+                drag: null, over: null, moving: false,
+                canDrop(gender) {
+                    return Boolean(this.drag && (!gender || this.drag.gender === gender));
+                },
+                async place(target, gender) {
+                    if (!this.canDrop(gender) || this.moving) return;
+                    const student = this.drag.id;
+                    this.drag = null;
+                    this.over = null;
+                    this.moving = true;
+                    try { await this.$wire.assignToHalaqah(student, target); }
+                    finally { this.moving = false; }
+                }
+            }" class="overflow-x-auto pb-3">
+            <div class="flex min-h-72 items-start gap-3">
+                @php
+                    $columns = collect([['id' => null, 'name' => 'Belum masuk halaqoh', 'teacher' => null, 'cards' => $unassigned]])
+                        ->concat($halaqahs->filter(fn ($halaqah) => !$gender || $halaqah->teacher->gender === $gender)
+                            ->map(fn ($halaqah) => ['id' => $halaqah->id, 'name' => $halaqah->name, 'teacher' => $halaqah->teacher, 'cards' => $placed->get($halaqah->id, collect())]));
+                @endphp
+                @foreach ($columns as $column)
+                    <section wire:key="placement-column-{{ $column['id'] ?? 0 }}" class="w-64 shrink-0 rounded-xl border border-line bg-surface-subtle p-3"
+                        x-bind:class="{ 'ring-2 ring-brand-line': over === {{ $column['id'] ?? 0 }}, 'opacity-50': drag && !canDrop(@js($column['teacher']?->gender)) }"
+                        x-on:dragover.prevent="over = canDrop(@js($column['teacher']?->gender)) ? {{ $column['id'] ?? 0 }} : null; $event.dataTransfer.dropEffect = over === null ? 'none' : 'move'"
+                        x-on:drop.prevent="place({{ $column['id'] ?? 'null' }}, @js($column['teacher']?->gender))">
+                        <h3 class="font-semibold text-heading">{{ $column['teacher']?->name ?? $column['name'] }}</h3>
+                        @if ($column['teacher'])<p class="text-theme-sm text-muted">{{ $column['name'] }}</p>@endif
+                        <p class="mb-2 text-theme-xs text-muted">{{ $column['cards']->count() }} santri</p>
+                        <div class="min-h-24 space-y-2">
+                            @forelse ($column['cards'] as $card)
+                                @include('filament.pages.partials.placement-card', ['card' => $card, 'key' => 'hp-'.($column['id'] ?? 0).'-'.$card['id'], 'canDrag' => true])
+                            @empty
+                                <p class="text-theme-xs text-muted">{{ $column['id'] ? 'Tarik santri ke sini' : 'Belum ada santri di kolom ini' }}</p>
+                            @endforelse
+                        </div>
+                    </section>
+                @endforeach
             </div>
         </div>
     @endif
-
-    @push('scripts')
-        <script src="https://cdn.jsdelivr.net/npm/sortablejs@1.15.2/Sortable.min.js"></script>
-        <script>
-            function placementBoard() {
-                return {
-                    instances: [],
-                    init() {
-                        this.destroy();
-                        const lists = this.$el.querySelectorAll('.board-col-list');
-                        lists.forEach((el) => {
-                            this.instances.push(Sortable.create(el, {
-                                group: 'students',
-                                animation: 150,
-                                ghostClass: 'placement-ghost',
-                                chosenClass: 'placement-chosen',
-                                onEnd: (evt) => {
-                                    const studentId = Number(evt.item.dataset.studentId);
-                                    const target = evt.to.dataset.targetId;
-                                    const targetId = target === '' ? null : Number(target);
-                                    this.$wire.assignToHalaqah(studentId, targetId);
-                                },
-                            }));
-                        });
-                    },
-                    destroy() {
-                        (this.instances || []).forEach((s) => s.destroy());
-                        this.instances = [];
-                    },
-                };
-            }
-        </script>
-        <style>
-            .placement-ghost { opacity:.4; }
-            .placement-chosen { box-shadow:0 6px 18px rgba(0,0,0,.18); }
-            .board-col-list > .placement-card { cursor:grab; }
-            .board-col-list > .placement-card:active { cursor:grabbing; }
-        </style>
-    @endpush
 </x-filament-panels::page>

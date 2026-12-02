@@ -26,10 +26,9 @@
             <div class="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
                 @php
                     $actions = [
-                        ['Nilai Tahfidz Rapor', 'Isi Sabaq, Sabqi, Manzil, dan nilai ujian langsung atau melalui Excel.', route('kabag-tahfidz.report.index')],
                         ['Laporan Tasmi\' Semua Kelas', 'Pantau, filter, detail, dan ekspor hasil lintas PJ.', route('admin.tasmi-report.index')],
                         ['Penugasan PJ Tasmi\'', 'Tetapkan dan kelola penguji Tasmi\' pada periode berjalan.', \App\Filament\Resources\TasmiExaminerAssignments\TasmiExaminerAssignmentResource::getUrl()],
-                        ['Penempatan Halaqah', 'Tempatkan santri ke halaqah dengan papan koordinasi.', \App\Filament\Pages\HalaqahPlacementBoard::getUrl()],
+                        ['Penempatan Halaqah', 'Atur anggota tiap guru dengan pilihan kelas atau tarik dan lepas.', \App\Filament\Pages\HalaqahPlacementBoard::getUrl()],
                         ['Halaqah', 'Kelola halaqah, pembina, pendamping, dan anggota.', \App\Filament\Resources\TahfidzHalaqahs\TahfidzHalaqahResource::getUrl()],
                         ['Pekan Tahfidz', 'Atur periode pekanan untuk pemantauan hafalan.', \App\Filament\Resources\TahfidzWeeks\TahfidzWeekResource::getUrl()],
                         ['Jadwal UAS Tahfidz', 'Atur hari dan jadwal pelaksanaan UAS Tahfidz.', \App\Filament\Resources\TahfidzUasDays\TahfidzUasDayResource::getUrl()],

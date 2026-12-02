@@ -51,6 +51,9 @@ class GuruNavigation
             ];
         }
         $tahfidz = [$item('Penilaian Tahfidz', 'guru.tahfidz.index', ['guru.tahfidz.*'])];
+        if ($teacher?->status === 'active') {
+            $tahfidz[] = $item('Nilai Tahfidz Rapor', 'guru.tahfidz-report.index', ['guru.tahfidz-report.index']);
+        }
         if ($user->isTasmiExaminer()) {
             $tahfidz[] = $item('Ujian Tasmi', 'guru.tasmi.index', ['guru.tasmi.*'], 'PJ Tasmi riwayat tasmi');
         }
@@ -78,7 +81,6 @@ class GuruNavigation
         }
         $coordination = [];
         if ($user->hasRole('kabag_tahfidz')) {
-            $coordination[] = $item('Nilai Tahfidz Rapor', 'kabag-tahfidz.report.index', ['kabag-tahfidz.report.*']);
             $coordination[] = $item("Monitoring Tasmi' Semua Kelas", 'admin.tasmi-report.index', ['admin.tasmi-report.*']);
         }
 

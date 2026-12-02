@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Models\AcademicTerm;
 use App\Models\ClassEnrollment;
 use App\Models\ClassroomTerm;
+use App\Models\TahfidzHalaqahMember;
 use App\Models\User;
 use App\Services\DiniyyahLedgerAccess;
 use App\Services\TahfidzReportSources;
@@ -35,22 +36,31 @@ class TahfidzReportController extends Controller
         $term = isset($filters['academic_term_id']) ? $terms->find($filters['academic_term_id']) : $terms->first();
         abort_if(isset($filters['academic_term_id']) && ! $term, 404);
 
-        $classrooms = $term ? ClassroomTerm::whereIn('id', $this->workflow->enrollments($request->user(), $term->id)
-            ->select('classroom_term_id'))->orderBy('name')->orderBy('id')->get() : collect();
+        $roster = $term ? $this->workflow->enrollments($request->user(), $term->id) : null;
+        $classrooms = $roster ? ClassroomTerm::whereIn('id', (clone $roster)->select('classroom_term_id'))
+            ->orderBy('name')->orderBy('id')->get() : collect();
         $classroom = $classrooms->firstWhere('id', $filters['classroom_term_id'] ?? null);
         abort_if(isset($filters['classroom_term_id']) && ! $classroom, 403);
-        $enrollments = $classroom ? $this->workflow->enrollments($request->user(), $term->id)->where('classroom_term_id', $classroom->id)
-            ->with('student')->orderBy('roll_number')->orderBy('student_id')->get() : collect();
+        $enrollments = $roster ? $roster->when($classroom, fn ($query) => $query->where('classroom_term_id', $classroom->id))
+            ->with('student', 'classroomTerm')->orderBy('roll_number')->orderBy('student_id')->get()
+            ->sortBy(fn (ClassEnrollment $enrollment) => $enrollment->classroomTerm->name, SORT_NATURAL | SORT_FLAG_CASE) : collect();
         $selectedEnrollment = $enrollments->firstWhere('id', $filters['enrollment_id'] ?? null);
         abort_if(isset($filters['enrollment_id']) && ! $selectedEnrollment, 403);
-        $classSources = $classroom ? $this->sources->load($classroom, $enrollments->pluck('student_id')) : null;
-        $states = $classroom ? $enrollments->mapWithKeys(fn ($enrollment) => [
-            $enrollment->id => $this->sources->resolve($classSources, $enrollment->student_id),
-        ]) : collect();
-        $values = $selectedEnrollment ? $this->sources->entryValues($classSources, $selectedEnrollment->student_id) : [];
-        $locked = $classroom && $this->workflow->isLocked($classroom);
+        $states = [];
+        $values = [];
+        $lockedClasses = [];
+        if ($enrollments->isNotEmpty()) {
+            $sources = $this->sources->loadForTerm($term->id, $enrollments->pluck('student_id'));
+            foreach ($enrollments as $enrollment) {
+                $states[$enrollment->id] = $this->sources->resolve($sources, $enrollment->student_id);
+                $lockedClasses[$enrollment->classroom_term_id] ??= $this->workflow->isLocked($enrollment->classroomTerm);
+            }
+            if ($selectedEnrollment) {
+                $values = $this->sources->entryValues($sources, $selectedEnrollment->student_id);
+            }
+        }
 
-        return view('kabag.tahfidz.report', compact('terms', 'term', 'classrooms', 'classroom', 'enrollments', 'selectedEnrollment', 'states', 'values', 'locked'));
+        return view('guru.tahfidz-report.index', compact('terms', 'term', 'classrooms', 'classroom', 'enrollments', 'selectedEnrollment', 'states', 'values', 'lockedClasses'));
     }
 
     public function save(Request $request, ClassEnrollment $enrollment): RedirectResponse
@@ -62,9 +72,9 @@ class TahfidzReportController extends Controller
         $final = $data['action'] === 'final';
         $this->workflow->save($request->user(), $enrollment, $data, $final, (int) $data['version']);
 
-        $message = $final ? 'Nilai final disimpan dan menunggu pemeriksaan wali kelas.' : 'Draf berhasil disimpan.';
+        $message = $final ? 'Nilai sudah dikirim ke wali kelas untuk diperiksa.' : 'Nilai disimpan sementara. Anda bisa melanjutkan nanti.';
 
-        return to_route('kabag-tahfidz.report.index', [
+        return to_route('guru.tahfidz-report.index', [
             'academic_term_id' => $enrollment->academic_term_id, 'classroom_term_id' => $enrollment->classroom_term_id,
         ])->with('status', $enrollment->student->name.' · '.$message);
     }
@@ -77,10 +87,11 @@ class TahfidzReportController extends Controller
             ->when($classroom, fn ($query) => $query->where('classroom_term_id', $classroom->id))
             ->with('student', 'classroomTerm')->orderBy('roll_number')->orderBy('student_id')->get()
             ->sortBy(fn ($enrollment) => $enrollment->classroomTerm->name, SORT_NATURAL | SORT_FLAG_CASE);
+        abort_if($enrollments->isEmpty(), 403, 'Belum ada anggota halaqoh yang dapat Anda isi pada pilihan ini.');
         $versions = $this->workflow->latestVersions($term->id, $enrollments->pluck('student_id'));
         $term->load('academicYear');
         $workbook = $workbooks->create($term, $classroom, $enrollments, $versions);
-        $scope = $classroom ? Str::slug($classroom->name).'-'.$classroom->id : 'semua-kelas';
+        $scope = $classroom ? Str::slug($classroom->name).'-'.$classroom->id : 'semua-anggota-halaqoh';
         $period = Str::slug($term->academicYear?->name.'-'.$term->name);
 
         return response()->streamDownload(function () use ($workbook) {
@@ -102,9 +113,9 @@ class TahfidzReportController extends Controller
 
         $counts = $this->workflow->import($request->user(), $term->id, $classId, $rows);
 
-        return to_route('kabag-tahfidz.report.index', [
+        return to_route('guru.tahfidz-report.index', [
             'academic_term_id' => $term->id, 'classroom_term_id' => $classId ?: null,
-        ])->with('status', "{$counts['final']} nilai final menunggu pemeriksaan wali kelas dan {$counts['draft']} draf disimpan.");
+        ])->with('status', "Nilai {$counts['final']} santri dikirim ke wali kelas. Nilai {$counts['draft']} santri disimpan sementara.");
     }
 
     public function monitor(Request $request, ClassroomTerm $classroom, DiniyyahLedgerAccess $access): View
@@ -120,11 +131,19 @@ class TahfidzReportController extends Controller
         $users = User::with('teacher')->whereIn('id', $states->pluck('entry.input_by')->filter()->unique())->get()
             ->mapWithKeys(fn ($user) => [$user->id => $user->teacher?->name ?? $user->name]);
         $locked = $this->workflow->isLocked($classroom);
-        $kabagStates = $states->filter(fn ($state) => $state['entry']?->input_role === 'kabag_tahfidz');
-        $kabagComplete = $kabagStates->whereIn('status', ['final', 'reviewed'])->count();
-        $kabagDrafts = $kabagStates->where('status', 'draft')->count();
+        $memberships = TahfidzHalaqahMember::activeInTerm($classroom->academic_term_id)
+            ->whereIn('student_id', $enrollments->pluck('student_id'))->with('halaqah.teacher')->get()->groupBy('student_id');
+        $filledByInstructor = $enrollments->mapWithKeys(function (ClassEnrollment $enrollment) use ($memberships, $states) {
+            $members = $memberships->get($enrollment->student_id);
+            $teacher = $members?->count() === 1 ? $members->first()->halaqah->teacher : null;
+            $entry = $states[$enrollment->id]['entry'];
 
-        return view('guru.tahfidz-report.monitor', compact('classroom', 'enrollments', 'states', 'users', 'locked', 'kabagComplete', 'kabagDrafts'));
+            return [$enrollment->id => $teacher?->status === 'active' && $teacher->gender === $enrollment->student->gender
+                && $teacher->user_id !== null && $teacher->user_id === $entry?->input_by
+                && $entry->input_role === TahfidzReportWorkflow::INPUT_ROLE];
+        });
+
+        return view('guru.tahfidz-report.monitor', compact('classroom', 'enrollments', 'states', 'users', 'locked', 'memberships', 'filledByInstructor'));
     }
 
     public function review(Request $request, ClassEnrollment $enrollment): RedirectResponse
@@ -132,6 +151,6 @@ class TahfidzReportController extends Controller
         $data = $request->validate(['version' => ['required', 'integer', 'min:1']]);
         $this->workflow->review($request->user(), $enrollment, (int) $data['version']);
 
-        return back()->with('status', 'Nilai final diperiksa. Segarkan leger agar memakai versi yang sudah diperiksa.');
+        return back()->with('status', 'Nilai ditandai sudah diperiksa. Buka Alur Nilai & Rapor untuk memperbarui rekap kelas.');
     }
 }

@@ -1,5 +1,10 @@
 @php /** @var array $card */ /** @var string $key */ @endphp
 <div wire:key="{{ $key }}" data-student-id="{{ $card['id'] }}" class="placement-card"
+     @if ($canDrag ?? false)
+         draggable="true"
+         x-on:dragstart="if (moving) { $event.preventDefault() } else { drag = { id: {{ $card['id'] }}, gender: @js($card['gender']) }; $event.dataTransfer.setData('text/plain', '{{ $card['id'] }}'); $event.dataTransfer.effectAllowed = 'move'; }"
+         x-on:dragend="drag = null; over = null"
+     @endif
      style="background:var(--ui-surface);border:1px solid var(--ui-line);border-radius:10px;padding:8px 10px;box-shadow:0 1px 2px rgba(0,0,0,.04);">
     <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;">
         <span style="font-size:14px;font-weight:500;color:var(--ui-heading);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;line-height:20px;">{{ $card['name'] }}</span>

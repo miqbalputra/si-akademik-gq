@@ -3,8 +3,11 @@
 namespace App\Services;
 
 use App\Models\ClassEnrollment;
+use App\Models\Student;
+use App\Models\TahfidzHalaqah;
 use App\Models\TahfidzHalaqahMember;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
 
 /**
  * Menangani persistensi penempatan santri ke kelas (`class_enrollments`) dan
@@ -22,8 +25,8 @@ class PlacementService
     /**
      * Tempatkan santri ke sebuah kelas pada periode tertentu.
      *
-     * @param  int  $termId           ID academic_term.
-     * @param  int  $studentId        ID santri.
+     * @param  int  $termId  ID academic_term.
+     * @param  int  $studentId  ID santri.
      * @param  int|null  $classroomTermId  ID classroom_term tujuan; null = "belum ditempatkan".
      */
     public function assignClass(int $termId, int $studentId, ?int $classroomTermId): ?ClassEnrollment
@@ -67,35 +70,56 @@ class PlacementService
     /**
      * Tempatkan santri ke sebuah halaqah pada periode tertentu (soft-move bila pindah).
      *
-     * @param  int  $termId       ID academic_term.
-     * @param  int  $studentId    ID santri.
+     * @param  int  $termId  ID academic_term.
+     * @param  int  $studentId  ID santri.
      * @param  int|null  $halaqahId  ID tahfidz_halaqah tujuan; null = "belum dihalaqah" (keluarkan).
      */
-    public function assignHalaqah(int $termId, int $studentId, ?int $halaqahId): ?TahfidzHalaqahMember
-    {
-        return DB::transaction(function () use ($termId, $studentId, $halaqahId): ?TahfidzHalaqahMember {
-            $active = $this->findActiveMember($termId, $studentId);
+    public function assignHalaqah(
+        int $termId,
+        int $studentId,
+        ?int $halaqahId,
+        ?int $classroomTermId = null,
+        ?int $teacherId = null,
+        ?int $fromHalaqahId = null,
+    ): ?TahfidzHalaqahMember {
+        return DB::transaction(function () use ($termId, $studentId, $halaqahId, $classroomTermId, $teacherId, $fromHalaqahId): ?TahfidzHalaqahMember {
+            $student = Student::whereKey($studentId)->lockForUpdate()->firstOrFail();
+            $active = TahfidzHalaqahMember::where('student_id', $studentId)->where('status', 'active')
+                ->whereHas('halaqah', fn ($query) => $query->where('academic_term_id', $termId))
+                ->when($fromHalaqahId, fn ($query) => $query->where('tahfidz_halaqah_id', $fromHalaqahId))
+                ->orderBy('id')->lockForUpdate()->get();
+
+            $enrollment = ClassEnrollment::where('academic_term_id', $termId)->where('student_id', $studentId)
+                ->where('status', 'active')->lockForUpdate()->first();
+            if ($classroomTermId && $enrollment?->classroom_term_id !== $classroomTermId) {
+                throw ValidationException::withMessages(['studentId' => 'Santri sudah tidak terdaftar di kelas yang dipilih.']);
+            }
 
             if ($halaqahId === null) {
-                // Keluarkan dari halaqah aktif (soft-move), tanpa membuat baru.
-                $this->softMove($active);
+                $active->each($this->softMove(...));
 
-                return $active?->fresh();
+                return $active->first();
             }
 
-            // Sudah aktif di halaqah yang sama → tidak perlu apa-apa.
-            if ($active && (int) $active->tahfidz_halaqah_id === $halaqahId) {
-                return $active;
+            $halaqah = TahfidzHalaqah::whereKey($halaqahId)
+                ->where('academic_term_id', $termId)->where('status', 'active')
+                ->when($teacherId, fn ($query) => $query->where('teacher_id', $teacherId))
+                ->lockForUpdate()->first();
+            $teacher = $halaqah?->teacher;
+            if (! $teacher || $teacher->status !== 'active' || ! in_array($teacher->gender, ['male', 'female'], true)) {
+                throw ValidationException::withMessages(['halaqahId' => 'Pilih halaqoh aktif dengan guru aktif yang sudah memiliki data jenis kelamin.']);
             }
+            if ($student->status !== 'active' || $student->gender !== $teacher->gender) {
+                throw ValidationException::withMessages(['studentId' => 'Pilih santri aktif dengan jenis kelamin yang sama dengan guru halaqoh.']);
+            }
+            $active->where('tahfidz_halaqah_id', '!=', $halaqahId)->each($this->softMove(...));
+            if ($current = $active->firstWhere('tahfidz_halaqah_id', $halaqahId)) {
+                if ($enrollment && $current->class_enrollment_id !== $enrollment->id) {
+                    $current->update(['class_enrollment_id' => $enrollment->id]);
+                }
 
-            // Pindah halaqah: soft-move yang lama, lalu aktifkan/buat member di tujuan.
-            $this->softMove($active);
-
-            $classEnrollmentId = ClassEnrollment::query()
-                ->where('academic_term_id', $termId)
-                ->where('student_id', $studentId)
-                ->where('status', 'active')
-                ->value('id');
+                return $current;
+            }
 
             // unique(tahfidz_halaqah_id, student_id) berlaku untuk SEMUA status,
             // jadi bila santri pernah di halaqah ini (sekarang moved/inactive),
@@ -111,7 +135,7 @@ class PlacementService
                     'status' => 'active',
                     'left_at' => null,
                     'joined_at' => now()->toDateString(),
-                    'class_enrollment_id' => $classEnrollmentId,
+                    'class_enrollment_id' => $enrollment?->id,
                 ]);
 
                 return $existing->fresh();
@@ -120,21 +144,11 @@ class PlacementService
             return TahfidzHalaqahMember::create([
                 'tahfidz_halaqah_id' => $halaqahId,
                 'student_id' => $studentId,
-                'class_enrollment_id' => $classEnrollmentId,
+                'class_enrollment_id' => $enrollment?->id,
                 'status' => 'active',
                 'joined_at' => now()->toDateString(),
             ]);
-        });
-    }
-
-    protected function findActiveMember(int $termId, int $studentId): ?TahfidzHalaqahMember
-    {
-        return TahfidzHalaqahMember::query()
-            ->where('student_id', $studentId)
-            ->where('status', 'active')
-            ->whereHas('halaqah', fn ($q) => $q->where('academic_term_id', $termId))
-            ->lockForUpdate()
-            ->first();
+        }, 3);
     }
 
     protected function softMove(?TahfidzHalaqahMember $member): void

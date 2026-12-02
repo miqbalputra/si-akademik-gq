@@ -31,11 +31,11 @@ class TahfidzReportWorkbook
         $sheet->mergeCells('A1:H1')->mergeCells('A2:H2')->mergeCells('A3:H3');
         $sheet->setCellValueExplicit(
             'A1',
-            implode(' · ', array_filter(['Nilai Tahfidz Rapor', $term->academicYear?->name, $term->name, $classroom?->name ?? 'Semua Kelas'])),
+            implode(' · ', array_filter(['Nilai Tahfidz Rapor', $term->academicYear?->name, $term->name, $classroom?->name ?? 'Semua Anggota Halaqoh'])),
             DataType::TYPE_STRING
         );
-        $sheet->setCellValue('A2', 'Isi juz yang diujikan dan nilai 0–100. Kolom kosong mempertahankan nilai yang sudah ada.');
-        $sheet->setCellValue('A3', 'Biarkan identitas dan judul kolom. Simpan sebagai .xlsx, lalu unggah dari portal Kabag Tahfidz.');
+        $sheet->setCellValue('A2', 'Isi kolom kuning dengan juz dan nilai 0–100. Kolom kosong memakai nilai yang sudah tersimpan.');
+        $sheet->setCellValue('A3', 'Biarkan identitas santri dan judul kolom. Simpan sebagai file Excel (.xlsx) dan unggah kembali dari Portal Guru.');
         $sheet->setCellValue('I1', self::FORMAT)->setCellValue('J1', $term->id)->setCellValue('K1', $classroom?->id ?? 0);
         $sheet->fromArray($this->headings(), null, 'A'.self::HEADER_ROW);
 

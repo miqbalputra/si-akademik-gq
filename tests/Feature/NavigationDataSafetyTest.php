@@ -61,7 +61,7 @@ class NavigationDataSafetyTest extends TestCase
         $this->actingAs($user, 'web')->get(route('guru.performa'))->assertOk()->assertSee('Rapor Kelas Saya');
         $this->get(route('guru.calendar'))->assertOk();
         $this->get(route('guru.jadwal.riwayat'))->assertOk();
-        $this->get(route('kabag-tahfidz.report.index'))->assertOk();
+        $this->get(route('guru.tahfidz-report.index'))->assertOk();
 
         foreach ($tables as $table) {
             $this->assertSame($before[$table], DB::table($table)->orderBy('id')->get()->toJson(), "Academic data changed in {$table}");

@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
@@ -18,6 +19,12 @@ class TahfidzHalaqahMember extends Model
         'joined_at' => 'date',
         'left_at' => 'date',
     ];
+
+    public function scopeActiveInTerm(Builder $query, int $termId): Builder
+    {
+        return $query->where('status', 'active')->whereHas('halaqah', fn (Builder $halaqah) => $halaqah
+            ->where('academic_term_id', $termId)->where('status', 'active'));
+    }
 
     public function halaqah(): BelongsTo
     {

@@ -12,9 +12,14 @@ class TahfidzReportSources
 {
     public function load(ClassroomTerm $classroom, Collection $studentIds): array
     {
-        $uas = TahfidzUasResult::where('academic_term_id', $classroom->academic_term_id)->whereIn('student_id', $studentIds)->orderBy('id')->get();
-        $recaps = TahfidzSemesterRecap::where('academic_term_id', $classroom->academic_term_id)->whereIn('student_id', $studentIds)->orderBy('id')->get();
-        $entries = TahfidzReportEntry::where('academic_term_id', $classroom->academic_term_id)->whereIn('student_id', $studentIds)
+        return $this->loadForTerm($classroom->academic_term_id, $studentIds);
+    }
+
+    public function loadForTerm(int $termId, Collection $studentIds): array
+    {
+        $uas = TahfidzUasResult::where('academic_term_id', $termId)->whereIn('student_id', $studentIds)->orderBy('id')->get();
+        $recaps = TahfidzSemesterRecap::where('academic_term_id', $termId)->whereIn('student_id', $studentIds)->orderBy('id')->get();
+        $entries = TahfidzReportEntry::where('academic_term_id', $termId)->whereIn('student_id', $studentIds)
             ->orderByDesc('version')->get()->unique('student_id')->sortBy('student_id')->values();
         $payload = [$uas->toArray(), $recaps->toArray()];
         // Preserve the fingerprint format of historical ledgers without manual entries.

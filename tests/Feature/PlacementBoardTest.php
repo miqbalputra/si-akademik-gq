@@ -4,6 +4,7 @@ namespace Tests\Feature;
 
 use App\Filament\Pages\ClassPlacementBoard;
 use App\Filament\Pages\HalaqahPlacementBoard;
+use App\Filament\Resources\TahfidzHalaqahs\Pages\EditTahfidzHalaqah;
 use App\Models\AcademicTerm;
 use App\Models\AcademicYear;
 use App\Models\ClassEnrollment;
@@ -13,8 +14,12 @@ use App\Models\School;
 use App\Models\Student;
 use App\Models\TahfidzHalaqah;
 use App\Models\TahfidzHalaqahMember;
+use App\Models\Teacher;
 use App\Models\User;
+use App\Services\PlacementService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Livewire\Livewire;
+use PHPUnit\Framework\Attributes\DataProvider;
 use Spatie\Permission\Models\Role;
 use Tests\TestCase;
 
@@ -79,11 +84,14 @@ class PlacementBoardTest extends TestCase
         ]);
     }
 
-    private function makeHalaqah(AcademicTerm $term, string $name): TahfidzHalaqah
+    private function makeHalaqah(AcademicTerm $term, string $name, string $gender = 'male'): TahfidzHalaqah
     {
+        $teacher = Teacher::create(['name' => 'Guru '.$name, 'gender' => $gender, 'status' => 'active']);
+
         return TahfidzHalaqah::create([
             'academic_term_id' => $term->id,
             'name' => $name,
+            'teacher_id' => $teacher->id,
         ]);
     }
 
@@ -95,7 +103,7 @@ class PlacementBoardTest extends TestCase
         $ct = $this->makeClassroomTerm($term, 'Kelas A');
         $student = $this->makeStudent('Ahmad', 'N001');
 
-        \Livewire\Livewire::actingAs($this->admin(), 'admin')
+        Livewire::actingAs($this->admin(), 'admin')
             ->test(ClassPlacementBoard::class)
             ->set('academicTermId', $term->id)
             ->call('assignToClass', $student->id, $ct->id)
@@ -116,7 +124,7 @@ class PlacementBoardTest extends TestCase
         $b = $this->makeClassroomTerm($term, 'Kelas B');
         $student = $this->makeStudent('Ahmad', 'N001');
 
-        $page = \Livewire\Livewire::actingAs($this->admin(), 'admin')->test(ClassPlacementBoard::class)
+        $page = Livewire::actingAs($this->admin(), 'admin')->test(ClassPlacementBoard::class)
             ->set('academicTermId', $term->id);
 
         $page->call('assignToClass', $student->id, $a->id);
@@ -136,7 +144,7 @@ class PlacementBoardTest extends TestCase
         $a = $this->makeClassroomTerm($term, 'Kelas A');
         $student = $this->makeStudent('Ahmad', 'N001');
 
-        $page = \Livewire\Livewire::actingAs($this->admin(), 'admin')->test(ClassPlacementBoard::class)
+        $page = Livewire::actingAs($this->admin(), 'admin')->test(ClassPlacementBoard::class)
             ->set('academicTermId', $term->id);
 
         $page->call('assignToClass', $student->id, $a->id);
@@ -163,8 +171,11 @@ class PlacementBoardTest extends TestCase
         $term = $this->makeTerm();
         $h = $this->makeHalaqah($term, 'Halaqah 1');
         $student = $this->makeStudent('Ahmad', 'N001');
+        $admin = $this->admin();
 
-        \Livewire\Livewire::actingAs($this->admin(), 'admin')
+        $this->actingAs($admin, 'admin')->get('/admin')->assertOk()->assertSee('Penempatan Halaqah');
+
+        Livewire::actingAs($admin, 'admin')
             ->test(HalaqahPlacementBoard::class)
             ->set('academicTermId', $term->id)
             ->call('assignToHalaqah', $student->id, $h->id)
@@ -191,7 +202,7 @@ class PlacementBoardTest extends TestCase
             'status' => 'active',
         ]);
 
-        \Livewire\Livewire::actingAs($this->admin(), 'admin')
+        Livewire::actingAs($this->admin(), 'admin')
             ->test(HalaqahPlacementBoard::class)
             ->set('academicTermId', $term->id)
             ->call('assignToHalaqah', $student->id, $h->id);
@@ -211,7 +222,7 @@ class PlacementBoardTest extends TestCase
         $h2 = $this->makeHalaqah($term, 'Halaqah 2');
         $student = $this->makeStudent('Ahmad', 'N001');
 
-        $page = \Livewire\Livewire::actingAs($this->admin(), 'admin')->test(HalaqahPlacementBoard::class)
+        $page = Livewire::actingAs($this->admin(), 'admin')->test(HalaqahPlacementBoard::class)
             ->set('academicTermId', $term->id);
 
         $page->call('assignToHalaqah', $student->id, $h1->id);
@@ -242,7 +253,7 @@ class PlacementBoardTest extends TestCase
         $h1 = $this->makeHalaqah($term, 'Halaqah 1');
         $student = $this->makeStudent('Ahmad', 'N001');
 
-        $page = \Livewire\Livewire::actingAs($this->admin(), 'admin')->test(HalaqahPlacementBoard::class)
+        $page = Livewire::actingAs($this->admin(), 'admin')->test(HalaqahPlacementBoard::class)
             ->set('academicTermId', $term->id);
 
         $page->call('assignToHalaqah', $student->id, $h1->id);
@@ -269,7 +280,7 @@ class PlacementBoardTest extends TestCase
         $h1 = $this->makeHalaqah($term, 'Halaqah 1');
         $student = $this->makeStudent('Ahmad', 'N001');
 
-        $page = \Livewire\Livewire::actingAs($this->admin(), 'admin')->test(HalaqahPlacementBoard::class)
+        $page = Livewire::actingAs($this->admin(), 'admin')->test(HalaqahPlacementBoard::class)
             ->set('academicTermId', $term->id);
 
         $page->call('assignToHalaqah', $student->id, $h1->id);
@@ -296,7 +307,7 @@ class PlacementBoardTest extends TestCase
         $h2 = $this->makeHalaqah($term, 'Halaqah 2');
         $student = $this->makeStudent('Ahmad', 'N001');
 
-        $page = \Livewire\Livewire::actingAs($this->admin(), 'admin')->test(HalaqahPlacementBoard::class)
+        $page = Livewire::actingAs($this->admin(), 'admin')->test(HalaqahPlacementBoard::class)
             ->set('academicTermId', $term->id);
 
         $page->call('assignToHalaqah', $student->id, $h1->id);
@@ -334,6 +345,79 @@ class PlacementBoardTest extends TestCase
         $this->actingAs($this->userWithRole('kabag_tahfidz'), 'admin')
             ->get('/admin/halaqah-placement-board')
             ->assertOk();
+    }
+
+    public static function placementRoles(): array
+    {
+        return [
+            'admin' => ['admin'],
+            'kabag tahfidz' => ['kabag_tahfidz'],
+        ];
+    }
+
+    #[DataProvider('placementRoles')]
+    public function test_placement_from_dropdown_accepts_same_gender_students_from_different_classes(string $role): void
+    {
+        $term = $this->makeTerm();
+        $halaqah = $this->makeHalaqah($term, 'Halaqoh Campuran Kelas');
+        $firstClass = $this->makeClassroomTerm($term, 'Kelas A');
+        $secondClass = $this->makeClassroomTerm($term, 'Kelas B');
+        $first = $this->makeStudent('Santri Kelas A', 'N100');
+        $second = $this->makeStudent('Santri Kelas B', 'N200');
+        $girl = $this->makeStudent('Santriwati Kelas A', 'N300', 'female');
+        foreach ([[$first, $firstClass], [$second, $secondClass], [$girl, $firstClass]] as [$student, $class]) {
+            ClassEnrollment::create(['academic_term_id' => $term->id, 'classroom_term_id' => $class->id, 'student_id' => $student->id, 'status' => 'active']);
+        }
+
+        $page = Livewire::actingAs($this->userWithRole($role), 'admin')
+            ->test(HalaqahPlacementBoard::class)
+            ->set('teacherId', $halaqah->teacher_id)->assertSet('halaqahId', $halaqah->id)
+            ->set('classroomTermId', $firstClass->id)->assertSee('Santri Kelas A')->assertDontSee('Santriwati Kelas A')->assertDontSee('Santri Kelas B')
+            ->set('studentId', $first->id)->call('assignDropdown')->assertHasNoErrors()
+            ->set('classroomTermId', $secondClass->id)->assertSee('Santri Kelas B')
+            ->set('studentId', $second->id)->call('assignDropdown')->assertHasNoErrors();
+        $this->assertSame(2, $halaqah->activeMembers()->count());
+        $page->set('classroomTermId', $firstClass->id)->set('studentId', $girl->id)->call('assignDropdown')->assertHasErrors('studentId');
+        $this->assertDatabaseMissing('tahfidz_halaqah_members', ['student_id' => $girl->id]);
+    }
+
+    #[DataProvider('placementRoles')]
+    public function test_drag_uses_the_selected_class_and_rejects_incompatible_targets(string $role): void
+    {
+        $term = $this->makeTerm();
+        $maleHalaqah = $this->makeHalaqah($term, 'Halaqah Laki-laki');
+        $femaleHalaqah = $this->makeHalaqah($term, 'Halaqah Perempuan', 'female');
+        $firstClass = $this->makeClassroomTerm($term, 'Kelas A');
+        $secondClass = $this->makeClassroomTerm($term, 'Kelas B');
+        $student = $this->makeStudent('Santri Tarik', 'N090');
+        ClassEnrollment::create(['academic_term_id' => $term->id, 'classroom_term_id' => $firstClass->id, 'student_id' => $student->id, 'status' => 'active']);
+        $page = Livewire::actingAs($this->userWithRole($role), 'admin')
+            ->test(HalaqahPlacementBoard::class)->set('mode', 'drag')
+            ->set('classroomTermId', $secondClass->id)->assertDontSee('Santri Tarik')
+            ->call('assignToHalaqah', $student->id, $maleHalaqah->id)->assertHasErrors('studentId')
+            ->set('classroomTermId', $firstClass->id)->assertSee('Santri Tarik')
+            ->call('assignToHalaqah', $student->id, $femaleHalaqah->id)->assertHasErrors('studentId');
+        $this->assertDatabaseCount('tahfidz_halaqah_members', 0);
+        $page->call('assignToHalaqah', $student->id, $maleHalaqah->id)->assertHasNoErrors();
+        $this->assertDatabaseHas('tahfidz_halaqah_members', ['student_id' => $student->id, 'tahfidz_halaqah_id' => $maleHalaqah->id, 'status' => 'active']);
+    }
+
+    public function test_editing_halaqah_cannot_replace_the_instructor_with_a_different_gender(): void
+    {
+        $term = $this->makeTerm();
+        $halaqah = $this->makeHalaqah($term, 'Halaqoh Laki-laki');
+        $student = $this->makeStudent('Santri Aktif', 'N928');
+        app(PlacementService::class)->assignHalaqah($term->id, $student->id, $halaqah->id);
+        $replacement = Teacher::create(['user_id' => $this->userWithRole('guru')->id,
+            'name' => 'Ustadzah Pengganti', 'gender' => 'female', 'status' => 'active']);
+
+        Livewire::actingAs($this->userWithRole('kabag_tahfidz'), 'admin')
+            ->test(EditTahfidzHalaqah::class, ['record' => $halaqah->getRouteKey()])
+            ->fillForm(['teacher_id' => $replacement->id])
+            ->call('save')->assertHasFormErrors(['teacher_id']);
+
+        $this->assertSame($halaqah->teacher_id, $halaqah->fresh()->teacher_id);
+        $this->assertSame(1, $halaqah->activeMembers()->count());
     }
 
     public function test_admin_can_access_class_board_page(): void
