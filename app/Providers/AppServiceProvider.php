@@ -40,7 +40,10 @@ use App\Services\ThemePaletteService;
 use Filament\Auth\Http\Responses\Contracts\LogoutResponse as LogoutResponseContract;
 use Filament\Forms\Components\Field;
 use Filament\Tables\Columns\Column;
+use Illuminate\Cache\RateLimiting\Limit;
+use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
+use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\Facades\View;
 use Illuminate\Support\ServiceProvider;
 use Illuminate\View\View as BladeView;
@@ -61,6 +64,16 @@ class AppServiceProvider extends ServiceProvider
      */
     public function boot(): void
     {
+        RateLimiter::for('pkbm-pin', function (Request $request): array {
+            $token = (string) $request->route()->originalParameter('link');
+
+            return [
+                Limit::perMinute(5)->by('link-ip:'.$token.':'.$request->ip()),
+                Limit::perMinute(30)->by('ip:'.$request->ip()),
+                Limit::perMinutes(15, 50)->by('link:'.$token),
+            ];
+        });
+
         Gate::policy(DiniyyahClassJournal::class, DiniyyahClassJournalPolicy::class);
         Gate::policy(ReportCard::class, ReportCardPolicy::class);
 

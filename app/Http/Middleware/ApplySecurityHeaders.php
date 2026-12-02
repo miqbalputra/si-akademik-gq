@@ -34,6 +34,12 @@ class ApplySecurityHeaders
         );
         $headers->remove('X-Powered-By');
 
+        if ($request->routeIs('pkbm.*')) {
+            $headers->set('Cache-Control', 'private, no-store, max-age=0');
+            $headers->set('Referrer-Policy', 'no-referrer');
+            $headers->set('X-Robots-Tag', 'noindex, nofollow');
+        }
+
         if (config('app.env') === 'production' && $request->secure()) {
             $headers->set('Strict-Transport-Security', 'max-age='.config('security.hsts_max_age').'; includeSubDomains');
         }

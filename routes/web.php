@@ -33,6 +33,7 @@ use App\Http\Controllers\KabagDiniyyahDashboardController;
 use App\Http\Controllers\KabagTahfidzDashboardController;
 use App\Http\Controllers\ManagementTasmiReportController;
 use App\Http\Controllers\NotificationController;
+use App\Http\Controllers\PkbmGradePortalController;
 use App\Http\Controllers\RekapJurnalGuruExportController;
 use App\Http\Controllers\ReportCardController;
 use App\Http\Controllers\SchoolCalendarController;
@@ -55,6 +56,13 @@ Route::get('/', function (Request $request) {
         ? $response->header('Cache-Control', 'private, no-store, max-age=0')
         : $response->header('Cache-Control', 'public, max-age=0, s-maxage=300, stale-while-revalidate=60');
 })->name('home');
+
+Route::prefix('pkbm/nilai/{link}')->name('pkbm.')->where(['link' => '[A-Za-z0-9]{32}'])->group(function (): void {
+    Route::get('/', [PkbmGradePortalController::class, 'index'])->block()->name('entry');
+    Route::post('/pin', [PkbmGradePortalController::class, 'unlock'])->middleware('throttle:pkbm-pin')->block()->name('unlock');
+    Route::post('/tutup', [PkbmGradePortalController::class, 'lock'])->block()->name('lock');
+    Route::get('/mapel/{subject}', [PkbmGradePortalController::class, 'show'])->whereNumber('subject')->block()->name('grades');
+});
 
 Route::get('/app', function (Request $request, WorkspaceRedirectService $workspaces) {
     return $workspaces->redirectAfterLogin($request, $request->user());

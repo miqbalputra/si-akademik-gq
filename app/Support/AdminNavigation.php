@@ -20,6 +20,7 @@ class AdminNavigation
         $groups = [
             'Khusus Admin' => [
                 Resources\Users\UserResource::class,
+                Resources\PkbmGradeLinks\PkbmGradeLinkResource::class,
                 Resources\StudentDepartures\StudentDepartureResource::class,
                 Pages\ClassPlacementBoard::class,
                 Pages\SessionTimeMatrix::class,
