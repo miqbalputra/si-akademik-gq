@@ -193,6 +193,45 @@ class ReportCardF4Test extends TestCase
         $this->assertSame('Delapan Puluh Lima Koma Tujuh', app(ReportCardTemplateData::class)->words(85.65));
     }
 
+    public function test_f4_total_adds_the_printed_scores_in_both_semesters(): void
+    {
+        [$snapshot, $user] = $this->context();
+        app(ReportCardAutomation::class)->createMissing($snapshot, $user->id);
+        $card = ReportCard::firstOrFail();
+        $data = app(ReportCardPrintService::class)->data($card);
+        $data['subjects'][0]['score'] = 80.04;
+        $data['subjects'][1]['score'] = 80.04;
+        foreach (range(3, 7) as $number) {
+            $data['subjects'][] = array_replace($data['subjects'][0], ['name' => 'Mapel '.$number, 'score' => 10.04]);
+        }
+        $data['practice'][0]['score'] = 72.05;
+        $data['practice'][] = array_replace($data['practice'][0], ['material' => 'Praktik kedua', 'score' => 12.25]);
+        $data['tahfidz'] = array_replace($data['tahfidz'], [
+            'tahfidz_uas' => 0, 'tahfidz_sabaq' => 81.55, 'tahfidz_sabqi' => 79.94, 'tahfidz_manzil' => 83.04,
+        ]);
+
+        $renderer = app(ReportCardTemplateRenderer::class);
+        foreach (['ganjil', 'genap'] as $semester) {
+            $data['semester'] = $semester;
+            $cells = collect($renderer->page($data)['cells']);
+            $this->assertSame('80', $cells->firstWhere('address', 'I16')['text']);
+            $this->assertSame('80', $cells->firstWhere('address', 'I17')['text']);
+            $this->assertSame(['10', '10'], $cells->where('address', 'I21')->pluck('text')->all());
+            $this->assertSame('0', $cells->firstWhere('address', 'J26')['text']);
+            $this->assertSame('81,6', $cells->firstWhere('address', 'J28')['text']);
+            $this->assertSame('79,9', $cells->firstWhere('address', 'J29')['text']);
+            $this->assertSame('83', $cells->firstWhere('address', 'J30')['text']);
+            $this->assertSame(['72,1', '12,3'], $cells->where('address', 'J33')->pluck('text')->all());
+            $this->assertSame('538,9', $cells->firstWhere('address', 'J35')['text']);
+        }
+
+        $data['tahfidz']['tahfidz_manzil'] = null;
+        $cells = collect($renderer->page($data)['cells']);
+        $this->assertSame('—', $cells->firstWhere('address', 'J35')['text']);
+        $this->assertSame('590.25', $card->fresh()->total_score);
+        $this->assertSame(2, $card->fresh()->rank_in_class);
+    }
+
     public function test_pdf_contains_one_f4_page_per_student_without_blank_pages(): void
     {
         [$snapshot, $user] = $this->context();

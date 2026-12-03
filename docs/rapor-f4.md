@@ -60,7 +60,8 @@ Acuan: `SAMPLE RAPOR KELAS 5 AKHWAT - TA 2025-2026.xlsx`, SHA-256:
 | UAS Tahfidz/juz | `tahfidz_juz`, `tahfidz_uas` dari sel leger gabungan | A26, J26 |
 | Harian Tahfidz | `tahfidz_sabaq`, `tahfidz_sabqi`, `tahfidz_manzil` | J28:J30 |
 | Ujian praktik | Penugasan bermetode `practical` atau mapel praktik, beserta materi ujian | A33, J33; baris bertambah jika lebih dari satu |
-| Jumlah dan peringkat | `combined_total` dan `combined_rank` yang sudah tersimpan di leger | J35 dan kalimat A36 |
+| Jumlah nilai cetak | Jumlah nilai mapel, Tahfidz, dan ujian praktik yang tampil setelah pembulatan cetak | J35 |
+| Peringkat | `combined_rank` yang sudah tersimpan di leger | Kalimat A36 |
 | Presensi | `attendance_sick`, `attendance_permission`, `attendance_absent` pada leger | F39:F41 |
 | Keputusan kenaikan | Pelengkap yang diputuskan wali kelas | N42/N43, hanya semester genap |
 | Tanggal/tanda tangan | Pelengkap cetak yang dibekukan | Posisi berbeda mengikuti masing-masing sheet |
@@ -69,7 +70,7 @@ Flag tampil di rapor pada penugasan dan set penilaian disalin ke leger baru dan 
 
 Baris mapel/praktik bertambah sesuai data. Nama mapel, materi ujian atau catatan panjang dapat mempertinggi baris; bagian berikutnya dan tanda tangan bergeser bersama. Jika konten memerlukan skala kurang dari 80% skala dasar template, sistem meminta versi layout yang lebih panjang dan tidak menyatakan rapor siap cetak.
 
-Formula template asli di A36: ganjil menyebut peringkat 1–2; genap peringkat 1–3. Sesuai permintaan terbaru, payload **rapor baru** bertanda `note_policy=top-three-v2` menyebut peringkat 1, 2, dan 3 pada kedua semester. Peringkat lainnya mendapat kalimat penyelesaian KBM. Payload lama tetap mengikuti aturan tersimpan, tanpa mengubah catatan yang sudah diisi. Peringkat dan jumlah mengikuti Legger final, tanpa menghitung ulang peringkat saat mencetak. Tahun ajaran rapor baru dibaca dari periode kelas dan dinormalisasi menjadi `YYYY/YYYY`; semester cetak tetap `1 (Satu)` atau `2 (Dua)`.
+Formula template asli di A36 menyebut peringkat 1–2 pada semester ganjil dan 1–3 pada semester genap. Payload **rapor baru** bertanda `note_policy=top-three-v2` menyebut peringkat 1, 2, dan 3 pada kedua semester. Peringkat lainnya mendapat kalimat penyelesaian KBM. Payload lama mengikuti aturan tersimpan. Peringkat dan total resmi menggunakan leger final. Baris Jumlah Nilai pada F4 menjumlahkan angka yang tampil sampai satu desimal. Tahun ajaran rapor baru dibaca dari periode kelas dan dinormalisasi menjadi `YYYY/YYYY`. Semester cetak memakai `1 (Satu)` atau `2 (Dua)`.
 
 ## Nilai final Tahfidz dan pemeriksaan wali kelas
 
@@ -90,7 +91,7 @@ Tanggal rapor bukan tanggal akhir periode. Admin menetapkannya sendiri pada peng
 
 Pada `NILAI SMT2!AB3`, formula `SUM(G3,H3,I3,J3,L3,V3,W3,X3,Y3,Z3,AA3)` melewatkan kolom K (Tajwid). Untuk baris contoh pertama, total tersimpan adalah 825,3; penjumlahan seluruh nilai yang ditampilkan menghasilkan 912,7.
 
-Excel sumber tidak diubah. Sistem tidak menyalin formula yang keliru: hasil cetak baru memakai `combined_total` dari leger. Contoh PDF untuk perbandingan visual sengaja mempertahankan angka cache pada Excel sumber; ini pratinjau template, bukan hasil penilaian operasional.
+Hasil cetak aplikasi menjumlahkan seluruh nilai yang tampil pada rapor, termasuk Tajwid ketika ditampilkan. Contoh PDF pembanding memakai angka cache di Excel sumber untuk memperlihatkan tampilan template asli.
 
 ## Ukuran dan cetak
 

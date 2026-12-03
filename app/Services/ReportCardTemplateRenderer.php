@@ -62,17 +62,23 @@ class ReportCardTemplateRenderer
             .'. Semoga apa yang didapatkan menjadi ilmu yang bermanfaat.';
         $date = empty($options['issue_date']) ? 'Tanggal belum diisi' : CarbonImmutable::parse($options['issue_date'])->locale('id')->translatedFormat('d F Y');
         $dateAddress = $semester === 1 ? 'N47' : 'N49';
+        $subjectScores = array_map(fn (array $line) => $this->number($line['score']), $data['subjects']);
+        $practiceScores = array_map(fn (array $line) => $this->number($line['score']), $data['practice']);
+        $tahfidzScores = [
+            'J26' => $this->number($data['tahfidz']['tahfidz_uas']),
+            'J28' => $this->number($data['tahfidz']['tahfidz_sabaq']),
+            'J29' => $this->number($data['tahfidz']['tahfidz_sabqi']),
+            'J30' => $this->number($data['tahfidz']['tahfidz_manzil']),
+        ];
         $values = [
             $dateAddress => $options['issue_place'].', '.$date,
             'D8' => $data['student_name'], 'D9' => $data['student_nis'], 'D10' => $data['classroom_name'],
             'Q8' => $semester === 1 ? '1 (Satu)' : '2 (Dua)', 'Q9' => $data['academic_year'],
             'I22' => $this->number($data['subject_average'], 2),
             'A26' => $data['tahfidz']['tahfidz_juz'] ?? '—',
-            'J26' => $this->number($data['tahfidz']['tahfidz_uas']),
-            'J28' => $this->number($data['tahfidz']['tahfidz_sabaq']),
-            'J29' => $this->number($data['tahfidz']['tahfidz_sabqi']),
-            'J30' => $this->number($data['tahfidz']['tahfidz_manzil']),
-            'J35' => $this->number($data['total']), 'A36' => $note,
+            ...$tahfidzScores,
+            'J35' => $subjectScores === [] ? '—' : $this->printedTotal([...$subjectScores, ...$tahfidzScores, ...$practiceScores]),
+            'A36' => $note,
             'F39' => $data['attendance']['sick_count'], 'F40' => $data['attendance']['permission_count'], 'F41' => $data['attendance']['absent_count'],
         ];
         if ($semester === 1) {
@@ -97,14 +103,15 @@ class ReportCardTemplateRenderer
                 $line = $data['subjects'][$i] ?? null;
                 $cell['text'] = $line ? match ($cell['col']) {
                     1 => $i + 1, 2 => $line['name'], 5 => $line['arabic_name'] ?? '',
-                    8 => $this->number($line['kkm']), 9 => $this->number($line['score']),
+                    8 => $this->number($line['kkm']), 9 => $subjectScores[$i],
                     10 => $words->words($line['score']), 17 => $this->number($line['class_average']), default => '',
                 } : '';
             }
             if ($cell['row'] === 33) {
-                $line = $data['practice'][$cell['practice_index'] ?? 0] ?? null;
+                $i = $cell['practice_index'] ?? 0;
+                $line = $data['practice'][$i] ?? null;
                 $cell['text'] = match ($cell['col']) {
-                    1 => $line ? ($line['material'] ?: $line['name']) : '—', 10 => $this->number($line['score'] ?? null), default => ''
+                    1 => $line ? ($line['material'] ?: $line['name']) : '—', 10 => $practiceScores[$i] ?? '—', default => ''
                 };
             }
             if (in_array($cell['address'], ['D8', 'D9', 'D10'])) {
@@ -203,5 +210,17 @@ class ReportCardTemplateRenderer
     private function number(mixed $value, int $precision = 1): string
     {
         return $value === null ? '—' : rtrim(rtrim(number_format((float) $value, $precision, ',', ''), '0'), ',');
+    }
+
+    private function printedTotal(array $scores): string
+    {
+        if (in_array('—', $scores, true)) {
+            return '—';
+        }
+
+        // Add the same one-decimal scores used by the template, as integer tenths.
+        $tenths = array_sum(array_map(fn (string $score): int => (int) round((float) str_replace(',', '.', $score) * 10), $scores));
+
+        return $this->number($tenths / 10);
     }
 }
