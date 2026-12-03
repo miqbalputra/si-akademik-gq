@@ -1,8 +1,9 @@
-@props(['journalOverdueReminder' => null])
+@props(['journalOverdueReminder' => null, 'showAsBanner' => false])
 
 @if(($journalOverdueReminder['count'] ?? 0) > 0)
     @php
         $isSnoozed = (bool) ($journalOverdueReminder['is_snoozed'] ?? false);
+        $opensAutomatically = ! $isSnoozed && ! $showAsBanner;
     @endphp
 
     <div
@@ -14,13 +15,15 @@
             role="status"
             aria-live="polite"
             data-journal-overdue-banner
-            @unless($isSnoozed) hidden @endunless
+            @if($opensAutomatically) hidden @endif
         >
             <div class="flex items-center gap-3">
                 <span class="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-neon text-base font-semibold text-neon-ink" aria-hidden="true">!</span>
                 <p class="text-theme-sm font-normal text-school-800">
                     <span class="font-semibold">{{ $journalOverdueReminder['count'] }} jurnal masih kosong.</span>
-                    Ingatkan lagi pukul <span class="font-semibold" data-journal-overdue-next-time>{{ $journalOverdueReminder['snoozed_until_label'] ?? '—' }}</span> WIB.
+                    <span data-journal-overdue-snoozed @unless($isSnoozed) hidden @endunless>
+                        Ingatkan lagi pukul <span class="font-semibold" data-journal-overdue-next-time>{{ $journalOverdueReminder['snoozed_until_label'] ?? '—' }}</span> WIB.
+                    </span>
                 </p>
             </div>
             <button
@@ -35,7 +38,7 @@
         <div
             class="fixed inset-0 z-[100] flex items-center justify-center p-4 sm:p-6"
             data-journal-overdue-modal
-            @if($isSnoozed) hidden @endif
+            @unless($opensAutomatically) hidden @endunless
         >
             <div class="absolute inset-0 bg-gray-950/55 backdrop-blur-sm" aria-hidden="true"></div>
 

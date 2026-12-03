@@ -482,6 +482,7 @@ function initJournalOverdueReminder() {
         const openButton = root.querySelector('[data-journal-overdue-open]');
         const snoozeButton = root.querySelector('[data-journal-overdue-snooze]');
         const error = root.querySelector('[data-journal-overdue-error]');
+        const snoozedMessage = root.querySelector('[data-journal-overdue-snoozed]');
         const nextTime = root.querySelector('[data-journal-overdue-next-time]');
         const snoozeUrl = root.dataset.snoozeUrl;
         if (!modal || !dialog || !banner || !openButton || !snoozeButton || !snoozeUrl) return;
@@ -574,7 +575,10 @@ function initJournalOverdueReminder() {
                 if (!response.ok) throw new Error('Gagal menyimpan penundaan pengingat.');
 
                 const payload = await response.json();
-                if (nextTime && payload.snoozed_until_label) nextTime.textContent = payload.snoozed_until_label;
+                if (nextTime && snoozedMessage && payload.snoozed_until_label) {
+                    nextTime.textContent = payload.snoozed_until_label;
+                    snoozedMessage.hidden = false;
+                }
                 showBanner();
             } catch (_) {
                 if (error) {

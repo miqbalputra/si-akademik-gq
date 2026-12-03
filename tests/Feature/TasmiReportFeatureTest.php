@@ -16,6 +16,7 @@ use App\Models\TasmiExaminerAssignment;
 use App\Models\TasmiRecord;
 use App\Models\Teacher;
 use App\Models\User;
+use App\Services\GuruPerformaService;
 use App\Services\NotificationDispatcher;
 use App\Services\TasmiReportService;
 use App\Services\TasmiReviewService;
@@ -165,7 +166,7 @@ class TasmiReportFeatureTest extends TestCase
 
         $this->actingAs($ctx['waliUser'])->get(route('guru.dashboard'))
             ->assertOk()
-            ->assertSee("Persetujuan Tasmi'", false);
+            ->assertSee(' data-tasmi-wali-modal>', false);
 
         $this->actingAs($ctx['waliUser'])->postJson(route('guru.tasmi-wali.reminder.dismiss'))
             ->assertOk();
@@ -181,7 +182,7 @@ class TasmiReportFeatureTest extends TestCase
 
         $this->actingAs($ctx['waliUser'])->get(route('guru.dashboard'))
             ->assertOk()
-            ->assertSee("Persetujuan Tasmi'", false)
+            ->assertSee(' data-tasmi-wali-modal>', false)
             ->assertSee('Santri Wali');
 
         $this->actingAs($ctx['waliUser'])->get(route('guru.tasmi-wali.show', $visibleRecord))
@@ -192,6 +193,48 @@ class TasmiReportFeatureTest extends TestCase
             'link_url' => route('guru.tasmi-wali.show', $visibleRecord),
             'status' => 'read',
         ]);
+    }
+
+    public function test_overdue_journal_does_not_block_wali_from_opening_and_approving_tasmi(): void
+    {
+        $ctx = $this->context();
+        $student = Student::create(['name' => 'Santri Tasmi Lama', 'gender' => 'male', 'nis' => '203', 'status' => 'active']);
+        $record = $this->record($ctx, $student, ['notes' => 'Catatan hasil lama']);
+        DB::table('tasmi_records')->where('id', $record->id)->update(['review_status' => null]);
+        $before = DB::table('tasmi_records')->where('id', $record->id)->first();
+
+        $this->partialMock(GuruPerformaService::class, function ($mock): void {
+            $mock->shouldReceive('overdueForActiveTerm')->andReturn([
+                'count' => 1, 'class_count' => 1, 'term_label' => 'Ganjil', 'empty_slots' => [],
+            ]);
+        });
+
+        $detailUrl = route('guru.tasmi-wali.show', $record);
+        $dashboard = $this->actingAs($ctx['waliUser'])->get(route('guru.dashboard'))
+            ->assertOk()->assertSee('data-tasmi-wali-modal', false)->assertSee('href="'.$detailUrl.'"', false);
+        $this->assertMatchesRegularExpression('/data-journal-overdue-modal\s+hidden/', $dashboard->getContent());
+
+        $index = $this->get(route('guru.tasmi-wali.index'))->assertOk()->assertSee($student->name);
+        $detail = $this->get($detailUrl)->assertOk()->assertSee('Catatan hasil lama')->assertSee('Setujui untuk piagam');
+        foreach ([$index, $detail] as $response) {
+            $this->assertMatchesRegularExpression('/data-journal-overdue-modal\s+hidden/', $response->getContent());
+            $this->assertDoesNotMatchRegularExpression('/data-journal-overdue-banner\s+hidden/', $response->getContent());
+        }
+
+        $this->postJson(route('guru.tasmi-wali.reminder.dismiss'))->assertOk();
+        $this->assertEquals($before, DB::table('tasmi_records')->where('id', $record->id)->first());
+        $dashboard = $this->get(route('guru.dashboard'))->assertOk()->assertDontSee(' data-tasmi-wali-modal>', false);
+        $this->assertDoesNotMatchRegularExpression('/data-journal-overdue-modal\s+hidden/', $dashboard->getContent());
+
+        $this->post(route('guru.tasmi-wali.review', $record), ['review_version' => 0, 'decision' => 'approved'])
+            ->assertRedirect($detailUrl)->assertSessionHasNoErrors();
+        $this->assertDatabaseHas('tasmi_records', [
+            'id' => $record->id, 'review_status' => 'approved', 'reviewed_by' => $ctx['waliUser']->id,
+        ]);
+        $originalFields = array_diff_key((array) $before, array_flip([
+            'review_status', 'review_version', 'reviewed_by', 'reviewed_at', 'correction_reason', 'updated_at',
+        ]));
+        $this->assertEquals($originalFields, (array) DB::table('tasmi_records')->where('id', $record->id)->first(array_keys($originalFields)));
     }
 
     public function test_kabag_can_read_and_export_all_reports_but_cannot_create_tasmi_record(): void

@@ -302,6 +302,7 @@
 
             <main class="school-main mx-auto w-full max-w-[1600px] px-4 py-6 sm:px-6 sm:py-8 xl:px-8">
                 @if($isGuruPortal)
+                    <x-tasmi-wali-reminder :tasmi-wali-reminder="$tasmiWaliReminder ?? null" />
                     <x-tasmi-correction-reminder :reminder="$tasmiCorrectionReminder ?? null" />
                 @endif
                 {{ $slot }}
@@ -313,8 +314,10 @@
     </div>
 
     @if($isGuruPortal)
-        <x-journal-overdue-reminder :journal-overdue-reminder="$journalOverdueReminder ?? null" />
-        <x-tasmi-wali-reminder :tasmi-wali-reminder="$tasmiWaliReminder ?? null" />
+        <x-journal-overdue-reminder
+            :journal-overdue-reminder="$journalOverdueReminder ?? null"
+            :show-as-banner="request()->routeIs('guru.tasmi-wali.*') || ($tasmiWaliReminder['should_show_modal'] ?? false) || ($tasmiCorrectionReminder['count'] ?? 0) > 0"
+        />
     @endif
     @stack('scripts')
 </body>
