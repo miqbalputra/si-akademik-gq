@@ -73,7 +73,7 @@ class TahfidzReportInputTest extends TestCase
 
     private function values(): array
     {
-        return ['juz_tested' => 'Juz 29 dan 30', 'uas_score' => 0, 'sabaq_score' => 80, 'sabqi_score' => 81.5, 'manzil_score' => 82];
+        return ['juz_tested' => 'Juz 30 & 29', 'uas_score' => 0, 'sabaq_score' => 80, 'sabqi_score' => 81.5, 'manzil_score' => 82];
     }
 
     public function test_only_the_current_instructor_can_input_or_download_their_members(): void
@@ -142,6 +142,56 @@ class TahfidzReportInputTest extends TestCase
         $this->post(route('guru.tahfidz-report.send', $term), ['drafts' => [$draft->id]])->assertSessionHasErrors('drafts');
         $this->assertDatabaseCount('tahfidz_report_entries', 1);
         $this->assertSame('draft', $draft->fresh()->status);
+    }
+
+    public function test_juz_format_guide_is_visible_and_saving_requires_valid_format(): void
+    {
+        [$user, $enrollment, $term] = $this->context();
+        $form = route('guru.tahfidz-report.index', ['academic_term_id' => $term->id, 'enrollment_id' => $enrollment->id]);
+        $save = route('guru.tahfidz-report.save', $enrollment);
+
+        $this->actingAs($user)->get($form)->assertOk()
+            ->assertSee('Panduan format Juz yang diujikan')
+            ->assertSee('Juz 30 & 29')->assertSee('Juz 30, 29 & 28')
+            ->assertSee("Juz 30, 29, 28 & 27 (Al Hadid - Al Waqi'ah)");
+
+        foreach (['30', 'Juz 29 dan 30', 'Juz 30, 29', 'Juz 30 & Juz 29', 'Juz 30 & 29 & 28', 'Juz 31', 'Juz 0',
+            'Juz 30 (Al Hadid - )', 'Juz 27 Al Hadid'] as $invalid) {
+            $this->from($form)->post($save, ['juz_tested' => $invalid, 'version' => 0])
+                ->assertRedirect($form)->assertSessionHasErrors('juz_tested');
+        }
+        $this->assertDatabaseCount('tahfidz_report_entries', 0);
+
+        $valid = ['Juz 30', 'Juz 30 & 29', 'Juz 30, 29 & 28', "Juz 30, 29, 28 & 27 (Al Hadid - Al Waqi'ah)", 'Juz 1 (Al-Baqarah)'];
+        foreach ($valid as $version => $juz) {
+            $this->post($save, ['juz_tested' => $juz, 'version' => $version])->assertSessionHasNoErrors();
+            $this->assertDatabaseHas('tahfidz_report_entries', ['student_id' => $enrollment->student_id,
+                'juz_tested' => $juz, 'version' => $version + 1]);
+        }
+    }
+
+    public function test_existing_draft_with_invalid_juz_format_must_be_corrected_before_sending(): void
+    {
+        [$user, $enrollment, $term] = $this->context();
+        $draft = TahfidzReportEntry::create(array_replace($this->values(), [
+            'academic_term_id' => $term->id, 'student_id' => $enrollment->student_id, 'version' => 1,
+            'status' => 'draft', 'juz_tested' => 'Juz 29 dan 30', 'input_role' => TahfidzReportWorkflow::INPUT_ROLE,
+            'input_by' => $user->id, 'recorded_by' => $user->id,
+        ]));
+        $form = route('guru.tahfidz-report.index', ['academic_term_id' => $term->id, 'enrollment_id' => $enrollment->id]);
+        $send = route('guru.tahfidz-report.send', $term);
+
+        $this->actingAs($user)->get($form)->assertOk()->assertSee('Perbaiki format juz sebelum dikirim.')
+            ->assertViewHas('readyToSend', fn ($ready) => $ready->isEmpty());
+        $this->post($send, ['drafts' => [$draft->id]])->assertSessionHasErrors('drafts');
+        $this->assertDatabaseCount('tahfidz_report_entries', 1);
+
+        $this->post(route('guru.tahfidz-report.save', $enrollment), $this->values() + ['version' => 1])->assertSessionHasNoErrors();
+        $correctedDraft = TahfidzReportEntry::where('version', 2)->sole();
+        $this->post($send, ['drafts' => [$correctedDraft->id]])->assertSessionHasNoErrors();
+        $this->assertSame('Juz 29 dan 30', $draft->fresh()->juz_tested);
+        $this->assertDatabaseHas('tahfidz_report_entries', ['student_id' => $enrollment->student_id,
+            'version' => 3, 'status' => 'final', 'juz_tested' => 'Juz 30 & 29']);
     }
 
     public function test_only_class_homeroom_can_review_and_monitor_shows_missing_children(): void
@@ -277,7 +327,7 @@ class TahfidzReportInputTest extends TestCase
         $this->post(route('guru.tahfidz-report.save', $enrollment), $this->values() + ['version' => 0, 'action' => 'final'])
             ->assertRedirect(route('guru.tahfidz-report.index', ['academic_term_id' => $term->id, 'classroom_term_id' => $class->id]));
         $this->get(route('guru.tahfidz-report.index', ['academic_term_id' => $term->id, 'classroom_term_id' => $class->id]))
-            ->assertOk()->assertViewHas('selectedEnrollment', null)->assertSee('Juz 29 dan 30')->assertDontSee('name="uas_score"', false);
+            ->assertOk()->assertViewHas('selectedEnrollment', null)->assertSee('Juz 30 & 29')->assertDontSee('name="uas_score"', false);
     }
 
     public function test_transfer_revokes_the_previous_instructor_and_preserves_their_existing_values(): void
@@ -365,7 +415,7 @@ class TahfidzReportInputTest extends TestCase
         $this->assertNotNull(TahfidzReportClaim::sole()->released_at);
         $this->post($save, $data)->assertForbidden();
         $this->actingAs($wali)->post($claim, ['enrollment_id' => $enrollment->id])->assertSessionHasNoErrors();
-        $this->get($list)->assertOk()->assertSee('Pilihan Anda')->assertSee('Juz 29 dan 30')
+        $this->get($list)->assertOk()->assertSee('Pilihan Anda')->assertSee('Juz 30 & 29')
             ->assertViewHas('readyToSend', fn ($ready) => $ready->isEmpty());
         $this->post(route('guru.tahfidz-report.send', $term), ['drafts' => [$oldValues['id']]])->assertSessionHasErrors('drafts');
         $this->assertSame($oldValues, TahfidzReportEntry::sole()->toArray());
@@ -374,7 +424,7 @@ class TahfidzReportInputTest extends TestCase
         $this->actingAs($admin);
         $term->update(['tahfidz_report_mode' => AcademicTerm::TAHFIDZ_HALAQAH]);
         $this->actingAs($other)->post($save, $data)->assertForbidden();
-        $this->actingAs($wali)->get($list)->assertOk()->assertSee('Juz 29 dan 30')->assertDontSee('Pilih santri dan isi nilai');
+        $this->actingAs($wali)->get($list)->assertOk()->assertSee('Juz 30 & 29')->assertDontSee('Pilih santri dan isi nilai');
         $this->assertSame($oldValues, TahfidzReportEntry::sole()->toArray());
     }
 
@@ -458,7 +508,7 @@ class TahfidzReportInputTest extends TestCase
         $this->post(route('diniyyah.ledger.lock', $snapshot))->assertSessionHasNoErrors();
         $card = ReportCard::where('class_enrollment_id', $enrollment->id)->firstOrFail();
         $this->assertSame([
-            'tahfidz_juz' => 'Juz 29 dan 30', 'tahfidz_uas' => '0.00', 'tahfidz_sabaq' => '80.00',
+            'tahfidz_juz' => 'Juz 30 & 29', 'tahfidz_uas' => '0.00', 'tahfidz_sabaq' => '80.00',
             'tahfidz_sabqi' => '81.50', 'tahfidz_manzil' => '82.00',
         ], $card->snapshots()->latest('id')->first()->snapshot_data['print']['tahfidz']);
     }
@@ -552,7 +602,7 @@ class TahfidzReportInputTest extends TestCase
         $entry = app(TahfidzReportWorkflow::class)->save($teacher, $enrollment, $this->values(), true, 0);
 
         $this->actingAs($teacher)->get(route('guru.tahfidz-report.index', ['classroom_term_id' => $class->id]))
-            ->assertOk()->assertSee('Unduh daftar santri')->assertSee('Juz 29 dan 30')
+            ->assertOk()->assertSee('Unduh daftar santri')->assertSee('Juz 30 & 29')
             ->assertDontSee('type="file"', false)->assertDontSee('Unggah nilai');
         $this->post("/guru/tahfidz-rapor/impor/{$term->id}", ['file' => UploadedFile::fake()->create('nilai-tahfidz.xlsx')])
             ->assertNotFound();

@@ -1,3 +1,5 @@
+@use('App\Services\TahfidzReportWorkflow')
+
 <x-layouts.portal title="Nilai Tahfidz Rapor" portalLabel="Portal Guru" breadcrumb="Nilai Tahfidz Rapor">
     <div class="space-y-5">
         <header class="flex flex-wrap items-end justify-between gap-3">
@@ -131,7 +133,7 @@
         @else
             @php
                 $classFilters = array_filter(['academic_term_id' => $term->id, 'classroom_term_id' => $classroom?->id]);
-                $fields = \App\Services\TahfidzReportWorkflow::FIELDS;
+                $fields = TahfidzReportWorkflow::FIELDS;
                 $fieldLabels = array_values($fields);
                 $readyEnrollmentIds = $readyToSend->keyBy('id');
                 $statusLabels = [
@@ -161,22 +163,53 @@
                             @endforeach
                         </dl>
                     @else
-                        <form class="space-y-4" method="POST" action="{{ route('guru.tahfidz-report.save', $selectedEnrollment) }}">
+                        @php
+                            $juzValue = old('juz_tested', $values['juz_tested']);
+                            $juzValue = is_string($juzValue) ? $juzValue : '';
+                            $juzInvalid = $errors->has('juz_tested') || TahfidzReportWorkflow::hasInvalidJuzFormat($juzValue);
+                        @endphp
+                        <form class="space-y-4" method="POST" action="{{ route('guru.tahfidz-report.save', $selectedEnrollment) }}"
+                            x-data="{ juzInvalid: @js($juzInvalid) }">
                             @csrf
                             <input type="hidden" name="version" value="{{ old('version', $entry?->version ?? 0) }}">
+                            <div class="grid items-start gap-3 lg:grid-cols-2">
+                                <div class="min-w-0 space-y-2">
+                                    <label class="ui-field" for="juz-tested">
+                                        <span>{{ $fields['juz_tested'] }}</span>
+                                        <input class="form-input" id="juz-tested" name="juz_tested" type="text" maxlength="255"
+                                            value="{{ $juzValue }}" placeholder="Juz 30 &amp; 29" pattern="{{ TahfidzReportWorkflow::JUZ_PATTERN }}"
+                                            aria-invalid="{{ $juzInvalid ? 'true' : 'false' }}" x-bind:aria-invalid="juzInvalid.toString()"
+                                            aria-describedby="juz-guide{{ $juzInvalid ? ' juz-format-error' : '' }}"
+                                            x-bind:aria-describedby="juzInvalid ? 'juz-guide juz-format-error' : 'juz-guide'"
+                                            x-on:input="juzInvalid = !$el.validity.valid" x-on:invalid="juzInvalid = true">
+                                    </label>
+                                    <p id="juz-format-error" class="inline-feedback inline-feedback-error" role="alert"
+                                        x-bind:hidden="juzInvalid ? null : ''" @unless($juzInvalid) hidden @endunless>
+                                        {{ $errors->first('juz_tested') ?: TahfidzReportWorkflow::JUZ_FORMAT_ERROR }}
+                                    </p>
+                                </div>
+                                <div id="juz-guide" class="rounded-lg border border-brand-line bg-surface-subtle p-3 text-theme-sm">
+                                    <p class="font-semibold text-heading">Panduan format Juz yang diujikan</p>
+                                    <ul class="mt-1 space-y-1 text-muted">
+                                        <li>1 juz <span class="font-medium text-heading">· Juz 30</span></li>
+                                        <li>2 juz <span class="font-medium text-heading">· Juz 30 &amp; 29</span></li>
+                                        <li>3 juz atau lebih <span class="font-medium text-heading">· Juz 30, 29 &amp; 28</span></li>
+                                        <li>Dengan surat <span class="font-medium text-heading">· Juz 30, 29, 28 &amp; 27 (Al Hadid - Al Waqi&#039;ah)</span></li>
+                                    </ul>
+                                </div>
+                            </div>
                             <p class="text-theme-sm text-muted">Gunakan nilai 0–100. Simpan dulu, lalu periksa draf yang sudah lengkap di bagian bawah daftar sebelum dikirim ke wali kelas.</p>
-                            <div class="grid gap-3 sm:grid-cols-2 xl:grid-cols-5">
-                                @foreach ($fields as $field => $label)
+                            <div class="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+                                @foreach (\Illuminate\Support\Arr::except($fields, ['juz_tested']) as $field => $label)
                                     <label class="ui-field">
                                         <span>{{ $label }}</span>
                                         <input class="form-input" name="{{ $field }}" value="{{ old($field, $values[$field]) }}"
-                                            @if ($field === 'juz_tested') type="text" maxlength="255" placeholder="Contoh Juz 29 dan 30"
-                                            @else type="number" min="0" max="100" step="0.01" inputmode="decimal" @endif>
+                                            type="number" min="0" max="100" step="0.01" inputmode="decimal">
                                     </label>
                                 @endforeach
                             </div>
                             <div class="flex flex-wrap gap-2">
-                                <button class="btn btn-primary" type="submit">Simpan sementara</button>
+                                <button class="btn btn-primary" type="submit" x-bind:disabled="juzInvalid">Simpan sementara</button>
                             </div>
                         </form>
                     @endif
@@ -205,6 +238,9 @@
                             <div>
                                 <p class="text-theme-sm font-medium {{ $state['ready'] ? 'text-success-ink' : 'text-heading' }}">{{ $status }}</p>
                                 <p class="text-theme-xs text-muted">{{ $filled }} dari {{ count($fields) }} kolom terisi</p>
+                                @if (!$locked && $state['status'] === 'draft' && TahfidzReportWorkflow::hasInvalidJuzFormat($state['values']['tahfidz_juz']))
+                                    <p class="mt-1 text-theme-xs text-danger-ink">Perbaiki format juz sebelum dikirim.</p>
+                                @endif
                             </div>
                             <div class="flex flex-wrap items-start gap-2 sm:justify-end">
                                 <a class="btn {{ $locked || $state['entry'] ? 'btn-outline' : 'btn-primary' }} min-w-28"

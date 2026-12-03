@@ -33,6 +33,19 @@ class TahfidzReportWorkflow
         'manzil_score' => 'Manzil',
     ];
 
+    private const JUZ_NUMBER = '(?:[1-9]|[12][0-9]|30)';
+
+    private const SURAH_WORD = '[\'‘’]?\p{L}[\p{L}\p{M}\'‘’]*';
+
+    private const SURAH_NAME = self::SURAH_WORD.'(?:[ \-]'.self::SURAH_WORD.')*';
+
+    public const JUZ_PATTERN = 'Juz '.self::JUZ_NUMBER.'(?:(?:, '.self::JUZ_NUMBER.')* & '.self::JUZ_NUMBER.')?'
+        .'(?: \('.self::SURAH_NAME.'(?: - '.self::SURAH_NAME.')?\))?';
+
+    public const JUZ_FORMAT_ERROR = 'Format juz belum sesuai. Ikuti contoh pada panduan pengisian.';
+
+    private const JUZ_REGEX = '/\A'.self::JUZ_PATTERN.'\z/u';
+
     public function eligibleEnrollments(User $user, int $termId): Builder
     {
         $teacher = $this->teacher($user);
@@ -113,14 +126,24 @@ class TahfidzReportWorkflow
 
     public static function valueRules(): array
     {
-        return ['juz_tested' => ['nullable', 'string', 'max:255']]
+        return ['juz_tested' => ['bail', 'nullable', 'string', 'max:255', 'regex:'.self::JUZ_REGEX]]
             + array_fill_keys(['uas_score', 'sabaq_score', 'sabqi_score', 'manzil_score'], ['nullable', 'numeric', 'between:0,100']);
+    }
+
+    public static function valueMessages(): array
+    {
+        return ['juz_tested.regex' => self::JUZ_FORMAT_ERROR];
+    }
+
+    public static function hasInvalidJuzFormat(?string $value): bool
+    {
+        return filled($value) && preg_match(self::JUZ_REGEX, $value) !== 1;
     }
 
     public function save(User $user, ClassEnrollment $enrollment, array $values, bool $final, int $expectedVersion): TahfidzReportEntry
     {
         abort_unless($this->enrollments($user, $enrollment->academicTerm)->whereKey($enrollment->id)->exists(), 403);
-        $values = Validator::make($values, self::valueRules())->validate();
+        $values = Validator::make($values, self::valueRules(), self::valueMessages())->validate();
 
         return DB::transaction(function () use ($user, $enrollment, $values, $final, $expectedVersion) {
             $term = $this->lockTerm($enrollment->academic_term_id);
@@ -141,7 +164,8 @@ class TahfidzReportWorkflow
     public function canSendDraft(?TahfidzReportEntry $entry, User $user, AcademicTerm $term): bool
     {
         return $entry?->status === 'draft' && $entry->input_by === $user->id
-            && $entry->input_role === $this->inputRole($term) && $this->complete($entry->only(array_keys(self::FIELDS)));
+            && $entry->input_role === $this->inputRole($term) && $this->complete($entry->only(array_keys(self::FIELDS)))
+            && ! self::hasInvalidJuzFormat($entry->juz_tested);
     }
 
     public function sendDrafts(User $user, AcademicTerm $term, array $draftIds, ?int $classroomId): void

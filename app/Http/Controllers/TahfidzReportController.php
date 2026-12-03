@@ -113,7 +113,7 @@ class TahfidzReportController extends Controller
     {
         $data = $request->validate(TahfidzReportWorkflow::valueRules() + [
             'version' => ['required', 'integer', 'min:0'],
-        ]);
+        ], TahfidzReportWorkflow::valueMessages());
         $this->workflow->save($request->user(), $enrollment, $data, false, (int) $data['version']);
 
         return to_route('guru.tahfidz-report.index', [
