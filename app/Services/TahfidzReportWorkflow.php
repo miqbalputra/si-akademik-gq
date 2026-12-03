@@ -15,7 +15,6 @@ use App\Models\TahfidzReportEntry;
 use App\Models\Teacher;
 use App\Models\User;
 use Illuminate\Database\Eloquent\Builder;
-use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Validator;
 use Illuminate\Validation\ValidationException;
@@ -112,12 +111,6 @@ class TahfidzReportWorkflow
             ? $teacher : null;
     }
 
-    public function latestVersions(int $termId, Collection $studentIds): Collection
-    {
-        return TahfidzReportEntry::where('academic_term_id', $termId)->whereIn('student_id', $studentIds)
-            ->selectRaw('student_id, MAX(version) AS latest_version')->groupBy('student_id')->pluck('latest_version', 'student_id');
-    }
-
     public static function valueRules(): array
     {
         return ['juz_tested' => ['nullable', 'string', 'max:255']]
@@ -142,58 +135,6 @@ class TahfidzReportWorkflow
             }
 
             return $this->record($user, $enrollment, $previous, $values, $final, $this->inputRole($term));
-        }, 3);
-    }
-
-    public function import(User $user, AcademicTerm $term, int $classId, Collection $rows): array
-    {
-        $enrollments = $this->enrollments($user, $term)->whereKey($rows->keys()->all())
-            ->with('student', 'classroomTerm.academicTerm')->get()->keyBy('id');
-        foreach ($rows as $id => $row) {
-            $enrollment = $enrollments->get($id);
-            if (! $enrollment || $enrollment->classroom_term_id !== $row['class_id']
-                || ($classId && $enrollment->classroom_term_id !== $classId)
-                || (string) $enrollment->student->nis !== $row['nis']) {
-                throw ValidationException::withMessages(['file' => "Baris {$row['number']}: santri di luar daftar Anda atau data kelas berubah. Unduh template terbaru."]);
-            }
-        }
-
-        return DB::transaction(function () use ($user, $term, $enrollments, $rows) {
-            $currentTerm = $this->lockTerm($term->id);
-            $counts = ['draft' => 0, 'final' => 0];
-            foreach ($enrollments->groupBy('classroom_term_id')->sortKeys() as $members) {
-                $classroom = $members->first()->classroomTerm;
-                $this->lockClass($classroom);
-                if ($this->isLocked($classroom, forUpdate: true)) {
-                    throw ValidationException::withMessages(['file' => "Leger/rapor kelas {$classroom->name} sudah dikunci. Kosongkan nilai untuk kelas tersebut."]);
-                }
-
-                $sources = app(TahfidzReportSources::class);
-                $classSources = $sources->load($classroom, $members->pluck('student_id'));
-                foreach ($members->sortBy('student_id') as $enrollment) {
-                    $row = $rows[$enrollment->id];
-                    try {
-                        $student = Student::whereKey($enrollment->student_id)->lockForUpdate()->first();
-                        if (! $student || (string) $student->nis !== $row['nis'] || ! $this->currentEnrollment($enrollment)) {
-                            throw ValidationException::withMessages(['file' => 'Identitas santri atau kelas berubah. Unduh template terbaru.']);
-                        }
-                        if (! $this->isInstructor($user, $currentTerm, $student)) {
-                            throw ValidationException::withMessages(['file' => 'Santri sudah di luar daftar pengisian Anda. Unduh template terbaru.']);
-                        }
-                        $previous = $this->latest($enrollment->academic_term_id, $enrollment->student_id);
-                        $this->ensureVersion($previous, $row['version']);
-                        $existing = $previous?->only(array_keys(self::FIELDS))
-                            ?? $sources->entryValues($classSources, $enrollment->student_id);
-                        $values = array_replace($existing, $row['values']);
-                        $entry = $this->record($user, $enrollment, $previous, $values, $this->complete($values), $this->inputRole($currentTerm));
-                        $counts[$entry->status]++;
-                    } catch (ValidationException $exception) {
-                        throw ValidationException::withMessages(['file' => "Baris {$row['number']}: ".$exception->getMessage()]);
-                    }
-                }
-            }
-
-            return $counts;
         }, 3);
     }
 
@@ -245,7 +186,7 @@ class TahfidzReportWorkflow
 
     private function lockTerm(int $id): AcademicTerm
     {
-        // Keep the selected mode stable for the entire save, import or claim.
+        // Keep the selected mode stable while saving a grade or changing a selection.
         return AcademicTerm::whereKey($id)->sharedLock()->firstOrFail();
     }
 

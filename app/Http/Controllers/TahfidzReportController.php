@@ -40,16 +40,24 @@ class TahfidzReportController extends Controller
 
         $selfSelection = $term?->usesTeacherTahfidzSelection() ?? false;
         $roster = $term ? $this->workflow->enrollments($request->user(), $term) : null;
-        $eligible = $selfSelection ? $this->workflow->eligibleEnrollments($request->user(), $term->id) : null;
-        $classOptions = $eligible ?? $roster;
+        $eligible = $term ? $this->workflow->eligibleEnrollments($request->user(), $term->id) : null;
+        $classOptions = $selfSelection ? $eligible : $roster;
         $classrooms = $classOptions ? ClassroomTerm::whereIn('id', (clone $classOptions)->select('classroom_term_id'))
             ->orderBy('name')->orderBy('id')->get() : collect();
         $classroom = $classrooms->firstWhere('id', $filters['classroom_term_id'] ?? null);
         abort_if(isset($filters['classroom_term_id']) && ! $classroom, 403);
         $candidates = $eligible && $classroom ? $eligible->where('classroom_term_id', $classroom->id)->with('student')->get()
             ->sortBy('student.name', SORT_NATURAL | SORT_FLAG_CASE) : collect();
-        $candidateClaims = $candidates->isNotEmpty() ? TahfidzReportClaim::activeInTerm($term->id)
-            ->whereIn('student_id', $candidates->pluck('student_id'))->with('teacher')->get()->keyBy('student_id') : collect();
+        $candidateTeachers = collect();
+        if ($candidates->isNotEmpty()) {
+            $studentIds = $candidates->pluck('student_id');
+            $candidateTeachers = $selfSelection
+                ? TahfidzReportClaim::activeInTerm($term->id)->whereIn('student_id', $studentIds)
+                    ->with('teacher')->get()->keyBy('student_id')->map->teacher
+                : TahfidzHalaqahMember::activeInTerm($term->id)->whereIn('student_id', $studentIds)
+                    ->with('halaqah.teacher')->get()->groupBy('student_id')
+                    ->map(fn ($members) => $members->count() === 1 ? $members->first()->halaqah->teacher : null);
+        }
         $enrollments = $roster ? $roster->when($classroom, fn ($query) => $query->where('classroom_term_id', $classroom->id))
             ->with('student', 'classroomTerm')->orderBy('roll_number')->orderBy('student_id')->get()
             ->sortBy(fn (ClassEnrollment $enrollment) => $enrollment->classroomTerm->name, SORT_NATURAL | SORT_FLAG_CASE) : collect();
@@ -71,7 +79,7 @@ class TahfidzReportController extends Controller
 
         return view('guru.tahfidz-report.index', compact(
             'terms', 'term', 'classrooms', 'classroom', 'enrollments', 'selectedEnrollment', 'states', 'values',
-            'lockedClasses', 'selfSelection', 'candidates', 'candidateClaims'
+            'lockedClasses', 'selfSelection', 'candidates', 'candidateTeachers'
         ));
     }
 
@@ -124,9 +132,8 @@ class TahfidzReportController extends Controller
             ->with('student', 'classroomTerm')->orderBy('roll_number')->orderBy('student_id')->get()
             ->sortBy(fn ($enrollment) => $enrollment->classroomTerm->name, SORT_NATURAL | SORT_FLAG_CASE);
         abort_if($enrollments->isEmpty(), 403, 'Belum ada santri yang dapat Anda isi pada pilihan ini.');
-        $versions = $this->workflow->latestVersions($term->id, $enrollments->pluck('student_id'));
         $term->load('academicYear');
-        $workbook = $workbooks->create($term, $classroom, $enrollments, $versions);
+        $workbook = $workbooks->create($term, $classroom, $enrollments);
         $scope = $classroom ? Str::slug($classroom->name).'-'.$classroom->id
             : ($term->usesTeacherTahfidzSelection() ? 'semua-santri-pilihan' : 'semua-anggota-halaqoh');
         $period = Str::slug($term->academicYear?->name.'-'.$term->name);
@@ -141,18 +148,6 @@ class TahfidzReportController extends Controller
             'Content-Type' => 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
             'Cache-Control' => 'private, no-store',
         ]);
-    }
-
-    public function import(Request $request, AcademicTerm $term, TahfidzReportWorkbook $workbooks): RedirectResponse
-    {
-        $data = $request->validate(['file' => ['required', 'file', 'mimes:xlsx', 'max:5120']]);
-        [$classId, $rows] = $workbooks->read($data['file']->getPathname(), $term->id);
-
-        $counts = $this->workflow->import($request->user(), $term, $classId, $rows);
-
-        return to_route('guru.tahfidz-report.index', [
-            'academic_term_id' => $term->id, 'classroom_term_id' => $classId ?: null,
-        ])->with('status', "Nilai {$counts['final']} santri dikirim ke wali kelas. Nilai {$counts['draft']} santri disimpan sementara.");
     }
 
     public function monitor(Request $request, ClassroomTerm $classroom, DiniyyahLedgerAccess $access): View

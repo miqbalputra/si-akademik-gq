@@ -41,7 +41,6 @@ use Illuminate\Validation\ValidationException;
 use Livewire\Livewire;
 use PhpOffice\PhpSpreadsheet\IOFactory;
 use PhpOffice\PhpSpreadsheet\Spreadsheet;
-use PhpOffice\PhpSpreadsheet\Writer\Xlsx;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Spatie\Permission\Models\Role;
 use Tests\TestCase;
@@ -99,7 +98,6 @@ class TahfidzReportInputTest extends TestCase
         $kabag->assignRole('kabag_tahfidz');
         $this->actingAs($kabag)->get(route('kabag-tahfidz.dashboard'))->assertOk()->assertSee('Penempatan Halaqah');
         $this->get($index)->assertForbidden();
-        $this->post(route('guru.tahfidz-report.import', $term))->assertForbidden();
 
         $this->actingAs($instructor)->get($index)->assertOk()->assertSee('Santri Ikhwan')->assertDontSee('Santri Akhwat');
         $this->post(route('guru.tahfidz-report.save', $girlEnrollment), $data)->assertForbidden();
@@ -256,6 +254,7 @@ class TahfidzReportInputTest extends TestCase
     {
         [$user, $enrollment, $term, $class] = $this->context();
         $this->actingAs($user)->get(route('guru.tahfidz-report.index'))->assertOk()
+            ->assertSee('onchange="this.form.requestSubmit()"', false)
             ->assertViewHas('selectedEnrollment', null)->assertDontSee('name="uas_score"', false);
         $this->get(route('guru.tahfidz-report.index', ['classroom_term_id' => $class->id]))->assertOk()
             ->assertSee('Santri Ikhwan')->assertDontSee('name="uas_score"', false);
@@ -282,13 +281,9 @@ class TahfidzReportInputTest extends TestCase
         $first = $workflow->save($user, $enrollment, $this->values(), true, 0);
         $before = $first->fresh()->toArray();
         $this->actingAs($user);
-        $workbook = $this->downloadTemplate($term);
-        $workbook->getActiveSheet()->setCellValue('E5', 75);
-
         $other = $this->instructor('Guru Baru');
         $this->place($other, $enrollment);
         $this->post(route('guru.tahfidz-report.save', $enrollment), $this->values() + ['version' => 1, 'action' => 'final'])->assertForbidden();
-        $this->post(route('guru.tahfidz-report.import', $term), ['file' => $this->excelUpload($workbook)])->assertSessionHasErrors('file');
         $this->get(route('guru.tahfidz-report.monitor', $class))->assertOk()->assertSee('Guru Baru')->assertSee('Isian sebelumnya');
         $workflow->save($other, $enrollment, array_replace($this->values(), ['uas_score' => 55]), true, 1);
 
@@ -348,7 +343,8 @@ class TahfidzReportInputTest extends TestCase
         $this->assertDatabaseHas('tahfidz_report_entries', ['student_id' => $enrollment->student_id, 'input_role' => 'guru_pilih_santri', 'input_by' => $other->id]);
         $oldValues = TahfidzReportEntry::sole()->toArray();
 
-        $this->actingAs($wali)->get($list)->assertOk()->assertSee('Dipilih Ustadz Pemilih')
+        $this->actingAs($wali)->get($list)->assertOk()->assertSee('Terkunci · Pengampu: Ustadz Pemilih')
+            ->assertSee('Lihat guru pengampu')
             ->assertSee('value="'.$enrollment->id.'" disabled', false);
         $this->from($list)->post($claim, ['enrollment_id' => $enrollment->id])
             ->assertSessionHasErrors(['student' => 'Santri ini sudah dipilih oleh Ustadz Pemilih.']);
@@ -383,7 +379,7 @@ class TahfidzReportInputTest extends TestCase
     }
 
     #[DataProvider('reportModes')]
-    public function test_downloads_class_and_full_excel_and_reviewed_upload_reaches_rapor(string $mode, string $inputRole): void
+    public function test_downloads_class_and_full_excel_and_reviewed_form_reaches_rapor(string $mode, string $inputRole): void
     {
         [$wali, $enrollment, $term, $class] = $this->context();
         $term->update(['tahfidz_report_mode' => $mode]);
@@ -415,18 +411,21 @@ class TahfidzReportInputTest extends TestCase
         $full = $this->downloadTemplate($term);
         $sheet = $full->getActiveSheet();
         $this->assertSame(6, $sheet->getHighestDataRow());
+        $this->assertSame('H', $sheet->getHighestDataColumn());
         $this->assertSame(['002', 'Santri Kelas Kedua', 'Kelas Lanjutan'], $sheet->rangeToArray('A6:C6')[0]);
-        $sheet->fromArray(['Juz 29 dan 30', 0, 80, '81,5', 82], null, 'D5', true);
-        $sheet->setCellValue('F6', 70);
-        $this->post(route('guru.tahfidz-report.import', $term), ['file' => $this->excelUpload($full)])
-            ->assertRedirect(route('guru.tahfidz-report.index', ['academic_term_id' => $term->id]))
-            ->assertSessionHasNoErrors()->assertSessionHas('status', 'Nilai 1 santri dikirim ke wali kelas. Nilai 1 santri disimpan sementara.');
+        $full->disconnectWorksheets();
+
+        $this->post(route('guru.tahfidz-report.save', $enrollment), $this->values() + ['version' => 0, 'action' => 'final'])
+            ->assertSessionHasNoErrors();
+        $this->post(route('guru.tahfidz-report.save', $other), ['sabaq_score' => 70, 'version' => 0, 'action' => 'draft'])
+            ->assertSessionHasNoErrors();
         $this->assertDatabaseHas('tahfidz_report_entries', ['student_id' => $enrollment->student_id, 'input_by' => $instructor->id, 'input_role' => $inputRole, 'status' => 'final']);
         $this->assertDatabaseHas('tahfidz_report_entries', ['student_id' => $other->student_id, 'status' => 'draft', 'sabaq_score' => 70]);
 
         $this->actingAs($wali)->get(route('guru.tahfidz-report.monitor', $class))->assertOk()
             ->assertViewHas('filledByInstructor', fn ($filled) => $filled[$enrollment->id])
-            ->assertSee('Siap diperiksa')->assertSee('Guru Lintas Kelas')->assertDontSee('Santri Kelas Kedua');
+            ->assertViewHas('enrollments', fn ($classEnrollments) => $classEnrollments->modelKeys() === [$enrollment->id])
+            ->assertSee('Siap diperiksa')->assertSee('Guru Lintas Kelas');
         $this->post(route('guru.tahfidz-report.review', $enrollment), ['version' => 1])->assertSessionHasNoErrors();
         $this->assertDatabaseHas('tahfidz_report_entries', ['student_id' => $enrollment->student_id, 'status' => 'reviewed', 'input_role' => $inputRole]);
 
@@ -449,49 +448,38 @@ class TahfidzReportInputTest extends TestCase
         ], $card->snapshots()->latest('id')->first()->snapshot_data['print']['tahfidz']);
     }
 
-    public function test_partial_updates_preserve_scores_and_stale_full_upload_rolls_back_every_row(): void
+    public function test_halaqah_selector_names_the_other_teacher_and_disables_their_student(): void
     {
-        [$instructor, $enrollment, $term, $class] = $this->context();
-        $other = $this->enrollInSecondClass($term);
-        $this->place($instructor, $other);
-        $this->actingAs($instructor);
-        $stale = $this->downloadTemplate($term);
-        $stale->getActiveSheet()->setCellValue('F5', 95)->setCellValue('F6', 96);
-        app(TahfidzReportWorkflow::class)->save($instructor, $other, ['sabaq_score' => 64], false, 0);
+        [$teacher, $ownEnrollment, $term, $class] = $this->context();
+        $otherTeacher = $this->instructor('Ustadz Kelas Sebelah');
+        $student = Student::create(['name' => 'Santri Halaqoh Lain', 'nis' => '006', 'gender' => 'male', 'status' => 'active']);
+        $otherEnrollment = ClassEnrollment::create(['academic_term_id' => $term->id, 'classroom_term_id' => $class->id,
+            'student_id' => $student->id, 'status' => 'active']);
+        $this->place($otherTeacher, $otherEnrollment);
+        $filters = ['academic_term_id' => $term->id, 'classroom_term_id' => $class->id];
 
-        $import = route('guru.tahfidz-report.import', $term);
-        $this->post($import, ['file' => $this->excelUpload($stale)])->assertSessionHasErrors('file');
-        $this->assertDatabaseCount('tahfidz_report_entries', 1);
-
-        app(TahfidzReportWorkflow::class)->save($instructor, $enrollment, $this->values(), true, 0);
-        $correction = $this->downloadTemplate($term, $class);
-        $correction->getActiveSheet()->setCellValue('G5', 100);
-        $this->post($import, ['file' => $this->excelUpload($correction)])->assertSessionHasNoErrors();
-        $entry = TahfidzReportEntry::where('student_id', $enrollment->student_id)->where('version', 2)->firstOrFail();
-        $this->assertSame('100.00', $entry->sabqi_score);
-        $this->assertSame('0.00', $entry->uas_score);
-        $this->assertSame('final', $entry->status);
-
-        $locked = $this->downloadTemplate($term, $class);
-        $locked->getActiveSheet()->setCellValue('G5', 82);
-        DiniyyahLedgerSnapshot::create(['academic_term_id' => $term->id, 'classroom_term_id' => $class->id, 'title' => 'Leger', 'status' => 'locked']);
-        $this->post($import, ['file' => $this->excelUpload($locked)])->assertSessionHasErrors('file');
-        $this->assertDatabaseCount('tahfidz_report_entries', 3);
+        $this->actingAs($teacher)->get(route('guru.tahfidz-report.index', $filters))->assertOk()
+            ->assertSee('Pilih santri dari Kelas Ikhwan')
+            ->assertSee('Santri Ikhwan · NIS 001 · Halaqoh Anda')
+            ->assertSee('Santri Halaqoh Lain · NIS 006 · Terkunci · Pengampu: Ustadz Kelas Sebelah')
+            ->assertSee('value="'.$otherEnrollment->id.'" disabled', false);
+        $this->get(route('guru.tahfidz-report.index', $filters + ['enrollment_id' => $ownEnrollment->id]))->assertOk()
+            ->assertSee('Nilai Santri Ikhwan');
+        $this->get(route('guru.tahfidz-report.index', $filters + ['enrollment_id' => $otherEnrollment->id]))->assertForbidden();
     }
 
-    public function test_import_rejects_wrong_semester_and_invalid_scores_before_saving(): void
+    public function test_excel_upload_is_unavailable_and_existing_scores_remain_visible(): void
     {
-        [$instructor, , $term, $class] = $this->context();
-        $otherTerm = AcademicTerm::create(['academic_year_id' => $term->academic_year_id, 'name' => 'Genap', 'semester' => 'genap']);
-        $this->actingAs($instructor);
-        $workbook = $this->downloadTemplate($term, $class);
-        $sheet = $workbook->getActiveSheet();
-        $sheet->setCellValue('E5', 101);
-        $this->post(route('guru.tahfidz-report.import', $term), ['file' => $this->excelUpload($workbook)])->assertSessionHasErrors('file');
+        [$teacher, $enrollment, $term, $class] = $this->context();
+        $entry = app(TahfidzReportWorkflow::class)->save($teacher, $enrollment, $this->values(), true, 0);
 
-        $sheet->setCellValue('E5', 90);
-        $this->post(route('guru.tahfidz-report.import', $otherTerm), ['file' => $this->excelUpload($workbook)])->assertSessionHasErrors('file');
-        $this->assertDatabaseCount('tahfidz_report_entries', 0);
+        $this->actingAs($teacher)->get(route('guru.tahfidz-report.index', ['classroom_term_id' => $class->id]))
+            ->assertOk()->assertSee('Unduh daftar santri')->assertSee('Juz 29 dan 30')
+            ->assertDontSee('type="file"', false)->assertDontSee('Unggah nilai');
+        $this->post("/guru/tahfidz-rapor/impor/{$term->id}", ['file' => UploadedFile::fake()->create('nilai-tahfidz.xlsx')])
+            ->assertNotFound();
+
+        $this->assertSame($entry->fresh()->toArray(), TahfidzReportEntry::sole()->toArray());
     }
 
     private function enrollInSecondClass(AcademicTerm $term): ClassEnrollment
@@ -530,18 +518,6 @@ class TahfidzReportInputTest extends TestCase
             file_put_contents($path, $response->streamedContent());
 
             return IOFactory::createReader('Xlsx')->load($path);
-        } finally {
-            unlink($path);
-        }
-    }
-
-    private function excelUpload(Spreadsheet $workbook): UploadedFile
-    {
-        $path = tempnam(sys_get_temp_dir(), 'tahfidz-');
-        try {
-            (new Xlsx($workbook))->save($path);
-
-            return UploadedFile::fake()->createWithContent('nilai-tahfidz.xlsx', file_get_contents($path));
         } finally {
             unlink($path);
         }
