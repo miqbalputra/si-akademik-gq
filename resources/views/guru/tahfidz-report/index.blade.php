@@ -6,7 +6,12 @@
                 <p class="mt-2 text-muted">{{ $selfSelection ? 'Pilih kelas, lalu nama santri untuk mulai mengisi nilai.' : 'Pilih kelas dan santri halaqoh Anda untuk mengisi nilainya.' }}</p>
             </div>
             @if ($enrollments->isNotEmpty())
-                <a class="btn btn-outline" href="#unduh-daftar-santri">Unduh daftar santri</a>
+                <div class="flex flex-wrap gap-2">
+                    @if ($readyToSend->isNotEmpty())
+                        <a class="btn btn-outline" href="#kirim-nilai">Siap dikirim ({{ $readyToSend->count() }})</a>
+                    @endif
+                    <a class="btn btn-outline" href="#unduh-daftar-santri">Unduh daftar santri</a>
+                </div>
             @endif
         </header>
 
@@ -38,7 +43,7 @@
                         <label class="ui-field min-w-0 flex-1">
                             <span>Kelas santri</span>
                             <select class="form-input" name="classroom_term_id" onchange="this.form.requestSubmit()">
-                                <option value="">{{ $selfSelection ? 'Pilih kelas' : 'Semua kelas' }}</option>
+                                <option value="">Semua kelas</option>
                                 @foreach ($classrooms as $option)
                                     <option value="{{ $option->id }}" @selected($classroom?->is($option))>{{ $option->name }}</option>
                                 @endforeach
@@ -128,6 +133,7 @@
                 $classFilters = array_filter(['academic_term_id' => $term->id, 'classroom_term_id' => $classroom?->id]);
                 $fields = \App\Services\TahfidzReportWorkflow::FIELDS;
                 $fieldLabels = array_values($fields);
+                $readyEnrollmentIds = $readyToSend->keyBy('id');
                 $statusLabels = [
                     'draft' => 'Disimpan sementara', 'final' => 'Dikirim ke wali kelas',
                     'reviewed' => 'Sudah diperiksa', 'legacy_validated' => 'Nilai lama sudah diperiksa',
@@ -158,7 +164,7 @@
                         <form class="space-y-4" method="POST" action="{{ route('guru.tahfidz-report.save', $selectedEnrollment) }}">
                             @csrf
                             <input type="hidden" name="version" value="{{ old('version', $entry?->version ?? 0) }}">
-                            <p class="text-theme-sm text-muted">Gunakan nilai 0–100. Isi kelima kolom saat siap mengirim ke wali kelas.</p>
+                            <p class="text-theme-sm text-muted">Gunakan nilai 0–100. Simpan dulu, lalu periksa draf yang sudah lengkap di bagian bawah daftar sebelum dikirim ke wali kelas.</p>
                             <div class="grid gap-3 sm:grid-cols-2 xl:grid-cols-5">
                                 @foreach ($fields as $field => $label)
                                     <label class="ui-field">
@@ -170,8 +176,7 @@
                                 @endforeach
                             </div>
                             <div class="flex flex-wrap gap-2">
-                                <button class="btn btn-outline" type="submit" name="action" value="draft">Simpan sementara</button>
-                                <button class="btn btn-primary" type="submit" name="action" value="final">Kirim ke wali kelas</button>
+                                <button class="btn btn-primary" type="submit">Simpan sementara</button>
                             </div>
                         </form>
                     @endif
@@ -189,7 +194,7 @@
                             $state = $states[$enrollment->id];
                             $filled = collect($state['values'])->filter(fn ($value) => filled($value))->count();
                             $locked = $lockedClasses[$enrollment->classroom_term_id];
-                            $status = $statusLabels[$state['status']] ?? ($filled ? 'Belum lengkap' : 'Belum diisi');
+                            $status = $readyEnrollmentIds->has($enrollment->id) ? 'Siap dikirim' : ($statusLabels[$state['status']] ?? ($filled ? 'Belum lengkap' : 'Belum diisi'));
                             $rowUrl = route('guru.tahfidz-report.index', $classFilters + ['enrollment_id' => $enrollment->id]).'#isi-nilai';
                         @endphp
                         <li class="grid items-start gap-3 p-4 sm:grid-cols-[minmax(0,1fr)_minmax(10rem,0.6fr)_auto] sm:px-5">
@@ -207,10 +212,21 @@
                                     {{ $locked ? 'Lihat nilai' : ($state['status'] === 'draft' ? 'Lanjutkan isi' : ($filled ? 'Lihat / ubah' : 'Isi nilai')) }}
                                 </a>
                                 @if ($selfSelection && !$locked)
-                                    <form method="POST" action="{{ route('guru.tahfidz-report.release', $enrollment) }}">
-                                        @csrf
-                                        <button class="btn btn-outline" type="submit" aria-label="Lepas pilihan {{ $enrollment->student->name }}">Lepas pilihan</button>
-                                    </form>
+                                    <div x-data>
+                                        <button class="btn btn-outline" type="button" aria-haspopup="dialog" aria-controls="lepas-pilihan-{{ $enrollment->id }}"
+                                            aria-label="Lepas pilihan {{ $enrollment->student->name }}" x-on:click="$refs.releaseDialog.showModal()">Lepas pilihan</button>
+                                        <dialog id="lepas-pilihan-{{ $enrollment->id }}" x-ref="releaseDialog"
+                                            class="m-auto w-11/12 max-w-md space-y-4 rounded-2xl border border-line bg-surface p-5 text-body shadow-2xl backdrop:bg-gray-950/55 sm:p-6"
+                                            aria-labelledby="lepas-pilihan-judul-{{ $enrollment->id }}" aria-describedby="lepas-pilihan-info-{{ $enrollment->id }}">
+                                            <h3 id="lepas-pilihan-judul-{{ $enrollment->id }}" class="ui-card-title text-heading">Lepas pilihan {{ $enrollment->student->name }}?</h3>
+                                            <p id="lepas-pilihan-info-{{ $enrollment->id }}" class="text-theme-sm text-muted">Jika dilepas, santri ini tidak lagi masuk halaqoh Anda. Nilai yang sudah disimpan tetap ada.</p>
+                                            <form method="POST" action="{{ route('guru.tahfidz-report.release', $enrollment) }}" class="flex flex-wrap justify-end gap-2">
+                                                @csrf
+                                                <button class="btn btn-outline" type="button" x-on:click="$refs.releaseDialog.close()" autofocus>Batal</button>
+                                                <button class="btn btn-danger" type="submit">Lanjutkan</button>
+                                            </form>
+                                        </dialog>
+                                    </div>
                                 @endif
                             </div>
                             @if ($filled)
@@ -230,6 +246,47 @@
                     @endforeach
                 </ul>
             </section>
+
+            @if ($readyToSend->isNotEmpty())
+                <section id="kirim-nilai" class="card-lg scroll-mt-36 space-y-3 p-4 sm:scroll-mt-24 sm:p-5" aria-labelledby="kirim-nilai-heading">
+                    <h2 id="kirim-nilai-heading" class="ui-card-title text-heading">Periksa nilai sebelum dikirim</h2>
+                    <p class="text-theme-sm text-muted">Periksa kelima isian setiap santri di daftar ini, lalu centang <strong>Sudah benar</strong> satu per satu.</p>
+                    <form method="POST" action="{{ route('guru.tahfidz-report.send', $term) }}" class="space-y-4" x-data="{ selected: [] }">
+                        @csrf
+                        @if ($classroom)
+                            <input type="hidden" name="classroom_term_id" value="{{ $classroom->id }}">
+                        @endif
+                        <fieldset class="divide-y divide-line rounded-xl border border-line">
+                            <legend class="sr-only">Santri dengan nilai lengkap</legend>
+                            @foreach ($readyToSend as $enrollment)
+                                @php $entry = $states[$enrollment->id]['entry']; @endphp
+                                <div class="space-y-3 px-4 py-3">
+                                    <div>
+                                        <h3 class="font-medium text-heading">{{ $enrollment->student->name }}</h3>
+                                        <p class="text-theme-xs text-muted">{{ $enrollment->classroomTerm->name }} · NIS {{ $enrollment->student->nis ?? '—' }}</p>
+                                    </div>
+                                    <dl class="grid grid-cols-2 gap-2 rounded-lg bg-surface-subtle p-3 sm:grid-cols-3 xl:grid-cols-5">
+                                        @foreach ($fields as $field => $label)
+                                            <div class="min-w-0">
+                                                <dt class="text-theme-xs text-muted">{{ $label }}</dt>
+                                                <dd class="break-words text-theme-sm font-medium text-heading">{{ $entry->$field }}</dd>
+                                            </div>
+                                        @endforeach
+                                    </dl>
+                                    <label class="inline-flex cursor-pointer items-center gap-2 py-1 text-theme-sm font-medium text-heading">
+                                        <input type="checkbox" name="drafts[]" value="{{ $entry->id }}" x-model="selected" required class="h-4 w-4 shrink-0 accent-brand-600">
+                                        <span>Sudah benar<span class="sr-only"> untuk {{ $enrollment->student->name }}</span></span>
+                                    </label>
+                                </div>
+                            @endforeach
+                        </fieldset>
+                        <div class="flex flex-wrap items-center gap-3">
+                            <button class="btn btn-primary" type="submit" x-bind:disabled="selected.length !== {{ $readyToSend->count() }}">Kirim ke Wali Kelas</button>
+                            <p class="text-theme-sm text-muted" x-cloak aria-live="polite"><span x-text="selected.length">0</span> dari {{ $readyToSend->count() }} sudah benar</p>
+                        </div>
+                    </form>
+                </section>
+            @endif
 
             <section id="unduh-daftar-santri" class="card-lg scroll-mt-36 space-y-3 p-4 sm:scroll-mt-24 sm:p-5" aria-labelledby="unduh-santri-heading">
                 <h2 id="unduh-santri-heading" class="ui-card-title text-heading">Unduh daftar santri</h2>

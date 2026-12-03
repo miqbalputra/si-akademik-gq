@@ -76,10 +76,12 @@ class TahfidzReportController extends Controller
                 $values = $this->sources->entryValues($sources, $selectedEnrollment->student_id);
             }
         }
+        $readyToSend = $enrollments->filter(fn (ClassEnrollment $enrollment) => ! $lockedClasses[$enrollment->classroom_term_id]
+            && $this->workflow->canSendDraft($states[$enrollment->id]['entry'], $request->user(), $term));
 
         return view('guru.tahfidz-report.index', compact(
             'terms', 'term', 'classrooms', 'classroom', 'enrollments', 'selectedEnrollment', 'states', 'values',
-            'lockedClasses', 'selfSelection', 'candidates', 'candidateTeachers'
+            'lockedClasses', 'selfSelection', 'candidates', 'candidateTeachers', 'readyToSend'
         ));
     }
 
@@ -111,16 +113,26 @@ class TahfidzReportController extends Controller
     {
         $data = $request->validate(TahfidzReportWorkflow::valueRules() + [
             'version' => ['required', 'integer', 'min:0'],
-            'action' => ['required', 'in:draft,final'],
         ]);
-        $final = $data['action'] === 'final';
-        $this->workflow->save($request->user(), $enrollment, $data, $final, (int) $data['version']);
-
-        $message = $final ? 'Nilai sudah dikirim ke wali kelas untuk diperiksa.' : 'Nilai disimpan sementara. Anda bisa melanjutkan nanti.';
+        $this->workflow->save($request->user(), $enrollment, $data, false, (int) $data['version']);
 
         return to_route('guru.tahfidz-report.index', [
             'academic_term_id' => $enrollment->academic_term_id, 'classroom_term_id' => $enrollment->classroom_term_id,
-        ])->with('status', $enrollment->student->name.' · '.$message);
+        ])->with('status', $enrollment->student->name.' · Nilai disimpan sementara.');
+    }
+
+    public function send(Request $request, AcademicTerm $term): RedirectResponse
+    {
+        $data = $request->validate([
+            'classroom_term_id' => ['nullable', 'integer', 'min:1'],
+            'drafts' => ['required', 'array', 'list', 'min:1'],
+            'drafts.*' => ['required', 'integer', 'min:1', 'distinct'],
+        ], ['drafts.required' => 'Centang “Sudah benar” untuk setiap santri sebelum mengirim.']);
+        $classroomId = isset($data['classroom_term_id']) ? (int) $data['classroom_term_id'] : null;
+        $this->workflow->sendDrafts($request->user(), $term, $data['drafts'], $classroomId);
+
+        return to_route('guru.tahfidz-report.index', ['academic_term_id' => $term->id, 'classroom_term_id' => $classroomId])
+            ->with('status', 'Nilai '.count($data['drafts']).' santri sudah dikirim ke wali kelas untuk diperiksa.');
     }
 
     public function template(Request $request, AcademicTerm $term, TahfidzReportWorkbook $workbooks): StreamedResponse

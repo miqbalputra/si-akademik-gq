@@ -132,10 +132,16 @@ class TahfidzReportInputTest extends TestCase
 
     public function test_final_requires_all_values_and_score_bounds_are_validated(): void
     {
-        [$user, $enrollment] = $this->context();
-        $this->actingAs($user)->post(route('guru.tahfidz-report.save', $enrollment), ['action' => 'final', 'version' => 0])->assertSessionHasErrors('tahfidz');
-        $this->actingAs($user)->post(route('guru.tahfidz-report.save', $enrollment), array_replace($this->values(), ['uas_score' => 101, 'action' => 'final', 'version' => 0]))->assertSessionHasErrors('uas_score');
+        [$user, $enrollment, $term] = $this->context();
+        $save = route('guru.tahfidz-report.save', $enrollment);
+        $this->actingAs($user)->post($save, array_replace($this->values(), ['uas_score' => 101, 'version' => 0]))->assertSessionHasErrors('uas_score');
         $this->assertDatabaseCount('tahfidz_report_entries', 0);
+
+        $this->post($save, ['juz_tested' => 'Juz 30', 'version' => 0])->assertSessionHasNoErrors();
+        $draft = TahfidzReportEntry::sole();
+        $this->post(route('guru.tahfidz-report.send', $term), ['drafts' => [$draft->id]])->assertSessionHasErrors('drafts');
+        $this->assertDatabaseCount('tahfidz_report_entries', 1);
+        $this->assertSame('draft', $draft->fresh()->status);
     }
 
     public function test_only_class_homeroom_can_review_and_monitor_shows_missing_children(): void
@@ -359,7 +365,9 @@ class TahfidzReportInputTest extends TestCase
         $this->assertNotNull(TahfidzReportClaim::sole()->released_at);
         $this->post($save, $data)->assertForbidden();
         $this->actingAs($wali)->post($claim, ['enrollment_id' => $enrollment->id])->assertSessionHasNoErrors();
-        $this->get($list)->assertOk()->assertSee('Pilihan Anda')->assertSee('Juz 29 dan 30');
+        $this->get($list)->assertOk()->assertSee('Pilihan Anda')->assertSee('Juz 29 dan 30')
+            ->assertViewHas('readyToSend', fn ($ready) => $ready->isEmpty());
+        $this->post(route('guru.tahfidz-report.send', $term), ['drafts' => [$oldValues['id']]])->assertSessionHasErrors('drafts');
         $this->assertSame($oldValues, TahfidzReportEntry::sole()->toArray());
         $this->assertDatabaseCount('tahfidz_report_claims', 1);
 
@@ -419,6 +427,13 @@ class TahfidzReportInputTest extends TestCase
             ->assertSessionHasNoErrors();
         $this->post(route('guru.tahfidz-report.save', $other), ['sabaq_score' => 70, 'version' => 0, 'action' => 'draft'])
             ->assertSessionHasNoErrors();
+        $draft = TahfidzReportEntry::where('student_id', $enrollment->student_id)->sole();
+        $this->assertSame('draft', $draft->status);
+        $this->get(route('guru.tahfidz-report.index', ['academic_term_id' => $term->id]))->assertOk()
+            ->assertViewHas('readyToSend', fn ($ready) => $ready->modelKeys() === [$enrollment->id])
+            ->assertSee('Periksa nilai sebelum dikirim')->assertSee('Sudah benar')->assertSee('Kirim ke Wali Kelas');
+        $this->post(route('guru.tahfidz-report.send', $term), ['drafts' => [$draft->id], 'classroom_term_id' => $class->id])
+            ->assertSessionHasNoErrors()->assertSessionHas('status', 'Nilai 1 santri sudah dikirim ke wali kelas untuk diperiksa.');
         $this->assertDatabaseHas('tahfidz_report_entries', ['student_id' => $enrollment->student_id, 'input_by' => $instructor->id, 'input_role' => $inputRole, 'status' => 'final']);
         $this->assertDatabaseHas('tahfidz_report_entries', ['student_id' => $other->student_id, 'status' => 'draft', 'sabaq_score' => 70]);
 
@@ -426,7 +441,7 @@ class TahfidzReportInputTest extends TestCase
             ->assertViewHas('filledByInstructor', fn ($filled) => $filled[$enrollment->id])
             ->assertViewHas('enrollments', fn ($classEnrollments) => $classEnrollments->modelKeys() === [$enrollment->id])
             ->assertSee('Siap diperiksa')->assertSee('Guru Lintas Kelas');
-        $this->post(route('guru.tahfidz-report.review', $enrollment), ['version' => 1])->assertSessionHasNoErrors();
+        $this->post(route('guru.tahfidz-report.review', $enrollment), ['version' => 2])->assertSessionHasNoErrors();
         $this->assertDatabaseHas('tahfidz_report_entries', ['student_id' => $enrollment->student_id, 'status' => 'reviewed', 'input_role' => $inputRole]);
 
         $subject = DiniyyahSubject::create(['code' => 'fiqih', 'name' => 'Fiqih']);
@@ -446,6 +461,69 @@ class TahfidzReportInputTest extends TestCase
             'tahfidz_juz' => 'Juz 29 dan 30', 'tahfidz_uas' => '0.00', 'tahfidz_sabaq' => '80.00',
             'tahfidz_sabqi' => '81.50', 'tahfidz_manzil' => '82.00',
         ], $card->snapshots()->latest('id')->first()->snapshot_data['print']['tahfidz']);
+    }
+
+    public function test_send_requires_every_complete_draft_and_preserves_incomplete_drafts_and_prior_versions(): void
+    {
+        [$teacher, $first, $term, $class] = $this->context();
+        $second = $this->enrollInSecondClass($term);
+        $this->place($teacher, $second);
+        $student = Student::create(['name' => 'Santri Draf Belum Lengkap', 'nis' => '008', 'gender' => 'male', 'status' => 'active']);
+        $third = ClassEnrollment::create(['academic_term_id' => $term->id, 'classroom_term_id' => $class->id,
+            'student_id' => $student->id, 'status' => 'active']);
+        $this->place($teacher, $third);
+        $workflow = app(TahfidzReportWorkflow::class);
+        $firstDraft = $workflow->save($teacher, $first, $this->values(), false, 0);
+        $secondDraft = $workflow->save($teacher, $second, $this->values(), false, 0);
+        $incomplete = $workflow->save($teacher, $third, ['sabaq_score' => 76], false, 0);
+        $originals = [$firstDraft->fresh()->toArray(), $secondDraft->fresh()->toArray(), $incomplete->fresh()->toArray()];
+        $send = route('guru.tahfidz-report.send', $term);
+
+        $this->actingAs($teacher)->get(route('guru.tahfidz-report.monitor', $class))->assertOk()
+            ->assertViewHas('states', fn ($states) => $states[$first->id]['status'] === 'draft');
+        $this->post($send, [])->assertSessionHasErrors('drafts');
+        $this->post($send, ['drafts' => [$firstDraft->id]])->assertSessionHasErrors('drafts');
+        $payload = ['drafts' => [$firstDraft->id, $secondDraft->id]];
+        $this->post($send, $payload + ['classroom_term_id' => $class->id])->assertSessionHasErrors('drafts');
+        $this->assertDatabaseCount('tahfidz_report_entries', 3);
+        $this->post($send, $payload)->assertSessionHasNoErrors()
+            ->assertSessionHas('status', 'Nilai 2 santri sudah dikirim ke wali kelas untuk diperiksa.');
+        $this->assertSame($originals[0], $firstDraft->fresh()->toArray());
+        $this->assertSame($originals[1], $secondDraft->fresh()->toArray());
+        $this->assertSame($originals[2], TahfidzReportEntry::where('student_id', $third->student_id)->sole()->toArray());
+        foreach ([$first, $second] as $enrollment) {
+            $this->assertDatabaseHas('tahfidz_report_entries', ['student_id' => $enrollment->student_id,
+                'status' => 'final', 'version' => 2, 'input_by' => $teacher->id, 'uas_score' => 0]);
+        }
+        $this->post($send, $payload)->assertSessionHasErrors('drafts');
+        $this->assertDatabaseCount('tahfidz_report_entries', 5);
+    }
+
+    public function test_batch_send_rolls_back_when_a_draft_changes_or_its_class_locks(): void
+    {
+        [$teacher, $first, $term] = $this->context();
+        $second = $this->enrollInSecondClass($term);
+        $this->place($teacher, $second);
+        $workflow = app(TahfidzReportWorkflow::class);
+        $firstDraft = $workflow->save($teacher, $first, $this->values(), false, 0);
+        $oldSecondDraft = $workflow->save($teacher, $second, $this->values(), false, 0);
+        $newSecondDraft = $workflow->save($teacher, $second, array_replace($this->values(), ['sabaq_score' => 95]), false, 1);
+        $send = route('guru.tahfidz-report.send', $term);
+
+        $this->actingAs($teacher)->post($send, ['drafts' => [$firstDraft->id, $oldSecondDraft->id]])
+            ->assertSessionHasErrors('drafts');
+        $this->assertDatabaseCount('tahfidz_report_entries', 3);
+
+        DiniyyahLedgerSnapshot::create(['academic_term_id' => $term->id, 'classroom_term_id' => $second->classroom_term_id,
+            'title' => 'Leger terkunci', 'status' => 'locked']);
+        $this->post($send, ['drafts' => [$firstDraft->id, $newSecondDraft->id]])->assertSessionHasErrors('drafts');
+        $this->assertDatabaseCount('tahfidz_report_entries', 3);
+        $this->assertSame('95.00', $newSecondDraft->fresh()->sabaq_score);
+        $this->assertSame('draft', $newSecondDraft->fresh()->status);
+
+        $this->place($this->instructor('Pengampu Pengganti'), $first);
+        $this->post($send, ['drafts' => [$firstDraft->id]])->assertSessionHasErrors('drafts');
+        $this->assertDatabaseCount('tahfidz_report_entries', 3);
     }
 
     public function test_halaqah_selector_names_the_other_teacher_and_disables_their_student(): void

@@ -138,6 +138,51 @@ class TahfidzReportWorkflow
         }, 3);
     }
 
+    public function canSendDraft(?TahfidzReportEntry $entry, User $user, AcademicTerm $term): bool
+    {
+        return $entry?->status === 'draft' && $entry->input_by === $user->id
+            && $entry->input_role === $this->inputRole($term) && $this->complete($entry->only(array_keys(self::FIELDS)));
+    }
+
+    public function sendDrafts(User $user, AcademicTerm $term, array $draftIds, ?int $classroomId): void
+    {
+        DB::transaction(function () use ($user, $term, $draftIds, $classroomId): void {
+            $term = $this->lockTerm($term->id);
+            $enrollments = $this->enrollments($user, $term)->when($classroomId, fn ($query) => $query->where('classroom_term_id', $classroomId))
+                ->with('classroomTerm')->get();
+            $ready = [];
+
+            foreach ($enrollments->groupBy('classroom_term_id')->sortKeys() as $members) {
+                $classroom = $members->first()->classroomTerm;
+                $this->lockClass($classroom);
+                if ($this->isLocked($classroom, forUpdate: true)) {
+                    continue;
+                }
+
+                foreach ($members->sortBy('student_id') as $enrollment) {
+                    $student = Student::whereKey($enrollment->student_id)->lockForUpdate()->first();
+                    $entry = $this->latest($term->id, $enrollment->student_id);
+                    if ($student && $this->canSendDraft($entry, $user, $term)
+                        && $this->currentEnrollment($enrollment) && $this->isInstructor($user, $term, $student)) {
+                        $ready[$entry->id] = [$enrollment, $entry];
+                    }
+                }
+            }
+
+            $confirmedIds = array_map('intval', $draftIds);
+            $readyIds = array_keys($ready);
+            sort($confirmedIds);
+            sort($readyIds);
+            if ($confirmedIds === [] || $confirmedIds !== $readyIds) {
+                throw ValidationException::withMessages(['drafts' => 'Periksa daftar terbaru dan centang “Sudah benar” untuk setiap santri sebelum mengirim.']);
+            }
+
+            foreach ($ready as [$enrollment, $entry]) {
+                $this->record($user, $enrollment, $entry, $entry->only(array_keys(self::FIELDS)), true, $entry->input_role);
+            }
+        }, 3);
+    }
+
     public function review(User $user, ClassEnrollment $enrollment, int $expectedVersion): TahfidzReportEntry
     {
         abort_unless(app(DiniyyahLedgerAccess::class)->allows($user, $enrollment->classroom_term_id), 403);
@@ -186,7 +231,7 @@ class TahfidzReportWorkflow
 
     private function lockTerm(int $id): AcademicTerm
     {
-        // Keep the selected mode stable while saving a grade or changing a selection.
+        // Keep the selected mode stable while saving, sending or changing a selection.
         return AcademicTerm::whereKey($id)->sharedLock()->firstOrFail();
     }
 
@@ -242,7 +287,7 @@ class TahfidzReportWorkflow
     private function ensureVersion(?TahfidzReportEntry $entry, int $version): void
     {
         if (($entry?->version ?? 0) !== $version) {
-            throw ValidationException::withMessages(['tahfidz' => 'Data telah diperbarui. Muat ulang halaman atau unduh template terbaru sebelum menyimpan.']);
+            throw ValidationException::withMessages(['tahfidz' => 'Data telah diperbarui. Muat ulang halaman sebelum menyimpan.']);
         }
     }
 }

@@ -156,6 +156,7 @@ Route::middleware(['auth:web', 'role:guru'])->prefix('guru')->name('guru.')->gro
         Route::get('/', [TahfidzReportController::class, 'index'])->name('index');
         Route::get('/template/{term}', [TahfidzReportController::class, 'template'])->name('template');
         Route::post('/pilih/{classroom}', [TahfidzReportController::class, 'claim'])->name('claim');
+        Route::post('/kirim/{term}', [TahfidzReportController::class, 'send'])->name('send');
         Route::post('/{enrollment}/lepas', [TahfidzReportController::class, 'release'])->name('release');
         Route::post('/{enrollment}', [TahfidzReportController::class, 'save'])->name('save');
     });
