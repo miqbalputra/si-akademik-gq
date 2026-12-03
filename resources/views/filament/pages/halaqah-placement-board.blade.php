@@ -24,6 +24,9 @@
                 </div>
             @endif
         </div>
+        @if ($hasTerm && $selfSelection)
+            <p class="mt-3 text-theme-sm text-muted">Guru memilih sendiri santri untuk nilai rapor semester ini. Daftar di halaman ini dipakai untuk kegiatan halaqoh.</p>
+        @endif
     </x-filament::section>
 
     @if (!$hasTerm)
@@ -31,8 +34,12 @@
     @elseif ($halaqahs->isEmpty())
         <x-filament::section>
             <p class="text-muted">Belum ada halaqoh yang siap diisi. Buka daftar halaqoh, lalu pilih guru pengampu yang profilnya sudah lengkap.</p>
-            <x-filament::button tag="a" color="gray" class="mt-3"
-                :href="\App\Filament\Resources\TahfidzHalaqahs\TahfidzHalaqahResource::getUrl()">Kelola halaqoh</x-filament::button>
+            @if (\App\Filament\Resources\TahfidzHalaqahs\TahfidzHalaqahResource::canAccess())
+                <x-filament::button tag="a" color="gray" class="mt-3"
+                    :href="\App\Filament\Resources\TahfidzHalaqahs\TahfidzHalaqahResource::getUrl()">Kelola halaqoh</x-filament::button>
+            @else
+                <p class="mt-2 text-theme-sm text-muted">Minta Admin atau Kabag Tahfidz menyiapkan halaqoh dan guru pengampunya.</p>
+            @endif
         </x-filament::section>
     @elseif ($mode === 'dropdown')
         @php

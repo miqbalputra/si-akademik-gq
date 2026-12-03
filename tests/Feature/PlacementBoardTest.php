@@ -30,7 +30,7 @@ class PlacementBoardTest extends TestCase
     protected function setUp(): void
     {
         parent::setUp();
-        foreach (['admin', 'kabag_tahfidz', 'kepala_sekolah', 'guru'] as $r) {
+        foreach (['admin', 'kabag_diniyyah', 'kabag_tahfidz', 'kepala_sekolah', 'guru'] as $r) {
             Role::firstOrCreate(['name' => $r, 'guard_name' => 'web']);
         }
     }
@@ -351,6 +351,7 @@ class PlacementBoardTest extends TestCase
     {
         return [
             'admin' => ['admin'],
+            'kabag diniyyah' => ['kabag_diniyyah'],
             'kabag tahfidz' => ['kabag_tahfidz'],
         ];
     }

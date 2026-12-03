@@ -9,10 +9,19 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 
-#[Fillable(['academic_year_id', 'name', 'semester', 'starts_at', 'ends_at', 'is_active', 'kkm_workflow_enabled', 'report_issue_date'])]
+#[Fillable(['academic_year_id', 'name', 'semester', 'starts_at', 'ends_at', 'is_active', 'kkm_workflow_enabled', 'report_issue_date', 'tahfidz_report_mode'])]
 class AcademicTerm extends Model
 {
     use HasFactory;
+
+    public const TAHFIDZ_HALAQAH = 'halaqah';
+
+    public const TAHFIDZ_TEACHER_SELECTION = 'teacher_selection';
+
+    public const TAHFIDZ_REPORT_MODES = [
+        self::TAHFIDZ_HALAQAH => 'Menurut penempatan halaqoh',
+        self::TAHFIDZ_TEACHER_SELECTION => 'Guru pilih santri sendiri',
+    ];
 
     protected static function booted(): void
     {
@@ -20,6 +29,9 @@ class AcademicTerm extends Model
             $actor = auth()->user();
             if ($term->isDirty('report_issue_date') && $actor && ! $actor->hasRole('admin')) {
                 throw new AuthorizationException('Tanggal rapor hanya ditentukan admin.');
+            }
+            if ($term->isDirty('tahfidz_report_mode') && $actor && ! $actor->hasRole('admin')) {
+                throw new AuthorizationException('Cara pengisian nilai Tahfidz hanya ditentukan admin.');
             }
         });
     }
@@ -38,6 +50,11 @@ class AcademicTerm extends Model
     public function academicYear(): BelongsTo
     {
         return $this->belongsTo(AcademicYear::class);
+    }
+
+    public function usesTeacherTahfidzSelection(): bool
+    {
+        return $this->tahfidz_report_mode === self::TAHFIDZ_TEACHER_SELECTION;
     }
 
     public function getKkmLabelAttribute(): string

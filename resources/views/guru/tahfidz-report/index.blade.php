@@ -3,7 +3,7 @@
         <header class="flex flex-wrap items-end justify-between gap-3">
             <div>
                 <h1 class="ui-page-title text-heading">Isi nilai Tahfidz</h1>
-                <p class="mt-2 text-muted">Pilih santri untuk mengisi nilainya. Jika ingin mengisi banyak santri sekaligus, gunakan Excel.</p>
+                <p class="mt-2 text-muted">{{ $selfSelection ? 'Pilih kelas dan nama santri. Santri yang Anda pilih akan masuk ke daftar pengisian nilai Anda.' : 'Pilih santri halaqoh untuk mengisi nilainya. Jika ingin mengisi banyak santri sekaligus, gunakan Excel.' }}</p>
             </div>
             @if ($enrollments->isNotEmpty())
                 <a class="btn btn-outline" href="#isi-lewat-excel">Isi lewat Excel</a>
@@ -38,7 +38,7 @@
                         <label class="ui-field min-w-0 flex-1">
                             <span>Kelas santri</span>
                             <select class="form-input" name="classroom_term_id">
-                                <option value="">Semua kelas</option>
+                                <option value="">{{ $selfSelection ? 'Pilih kelas' : 'Semua kelas' }}</option>
                                 @foreach ($classrooms as $option)
                                     <option value="{{ $option->id }}" @selected($classroom?->is($option))>{{ $option->name }}</option>
                                 @endforeach
@@ -50,10 +50,53 @@
             </section>
         @endif
 
+        @if ($selfSelection && $classroom)
+            @php
+                $teacherId = auth()->user()->teacher?->id;
+                $canChoose = $candidates->contains(fn ($candidate) => ! $candidateClaims->has($candidate->student_id)
+                    || $candidateClaims[$candidate->student_id]->teacher_id === $teacherId);
+            @endphp
+            <section class="card-lg space-y-3 p-4 sm:p-5" aria-labelledby="pilih-santri-heading">
+                <h2 id="pilih-santri-heading" class="ui-card-title text-heading">Pilih santri dari {{ $classroom->name }}</h2>
+                @if ($lockedClasses[$classroom->id])
+                    <p class="text-theme-sm text-muted">Rekap nilai atau rapor kelas ini sudah dikunci. Nilai yang tersimpan dapat dilihat dari daftar Anda.</p>
+                @else
+                    <p class="text-theme-sm text-muted">Nama guru tercantum di samping santri yang sudah dipilih. Hubungi guru tersebut jika pilihannya perlu dikoreksi.</p>
+                    <form method="POST" action="{{ route('guru.tahfidz-report.claim', $classroom) }}" class="flex flex-wrap items-end gap-3">
+                        @csrf
+                        <label class="ui-field min-w-0 w-full sm:flex-1">
+                            <span>Nama dan NIS santri</span>
+                            <select name="enrollment_id" class="form-input" required>
+                                <option value="">Pilih nama santri</option>
+                                @foreach ($candidates as $candidate)
+                                    @php
+                                        $claim = $candidateClaims->get($candidate->student_id);
+                                        $taken = $claim && $claim->teacher_id !== $teacherId;
+                                    @endphp
+                                    <option value="{{ $candidate->id }}" @disabled($taken) @selected(!$taken && old('enrollment_id') == $candidate->id)>
+                                        {{ $candidate->student->name }} · NIS {{ $candidate->student->nis ?? '—' }}{{ $taken ? ' · Dipilih '.$claim->teacher->name : ($claim ? ' · Pilihan Anda' : '') }}
+                                    </option>
+                                @endforeach
+                            </select>
+                        </label>
+                        <button class="btn btn-primary" type="submit" @disabled(!$canChoose)>Pilih santri dan isi nilai</button>
+                    </form>
+                    @if (!$canChoose)
+                        <p class="text-theme-sm text-muted">Semua santri yang sesuai di kelas ini sudah dipilih guru lain.</p>
+                    @endif
+                @endif
+            </section>
+        @endif
+
         @if ($enrollments->isEmpty())
             <section class="card-lg p-5">
-                <h2 class="ui-card-title text-heading">{{ $term ? 'Belum ada anggota halaqoh' : 'Belum ada semester' }}</h2>
-                <p class="mt-2 text-muted">{{ $term ? 'Jika Anda mengampu halaqoh semester ini, minta Kabag Tahfidz memeriksa daftar anggotanya.' : 'Minta Admin memilih semester untuk pengisian nilai.' }}</p>
+                @if ($selfSelection)
+                    <h2 class="ui-card-title text-heading">Belum ada santri pilihan Anda{{ $classroom ? ' di kelas ini' : '' }}</h2>
+                    <p class="mt-2 text-muted">{{ $classrooms->isEmpty() ? 'Minta Admin memeriksa profil guru dan daftar santri semester ini.' : 'Santri yang Anda pilih akan tampil di sini. Daftar ini juga dipakai untuk membuat template Excel.' }}</p>
+                @else
+                    <h2 class="ui-card-title text-heading">{{ $term ? 'Belum ada anggota halaqoh' : 'Belum ada semester' }}</h2>
+                    <p class="mt-2 text-muted">{{ $term ? 'Jika Anda mengampu halaqoh semester ini, minta Kabag Tahfidz memeriksa daftar anggotanya.' : 'Minta Admin memilih semester untuk pengisian nilai.' }}</p>
+                @endif
             </section>
         @else
             @php
@@ -112,7 +155,7 @@
 
             <section id="daftar-santri" class="card-lg scroll-mt-36 sm:scroll-mt-24" aria-labelledby="class-heading">
                 <div class="flex flex-wrap items-baseline justify-between gap-2 border-b border-line p-4 sm:p-5">
-                    <h2 class="ui-card-title text-heading" id="class-heading">{{ $classroom?->name ?? 'Santri halaqoh Anda' }}</h2>
+                    <h2 class="ui-card-title text-heading" id="class-heading">{{ $selfSelection ? 'Santri pilihan Anda'.($classroom ? ' · '.$classroom->name : '') : ($classroom?->name ?? 'Santri halaqoh Anda') }}</h2>
                     <p class="text-theme-sm text-muted">{{ $enrollments->count() }} santri</p>
                 </div>
                 <ul class="divide-y divide-line">
@@ -133,10 +176,18 @@
                                 <p class="text-theme-sm font-medium {{ $state['ready'] ? 'text-success-ink' : 'text-heading' }}">{{ $status }}</p>
                                 <p class="text-theme-xs text-muted">{{ $filled }} dari {{ count($fields) }} kolom terisi</p>
                             </div>
-                            <a class="btn {{ $locked || $state['entry'] ? 'btn-outline' : 'btn-primary' }} min-w-28 justify-self-start sm:justify-self-end"
-                                aria-label="Buka nilai {{ $enrollment->student->name }}" href="{{ $rowUrl }}">
-                                {{ $locked ? 'Lihat nilai' : ($state['status'] === 'draft' ? 'Lanjutkan isi' : ($filled ? 'Lihat / ubah' : 'Isi nilai')) }}
-                            </a>
+                            <div class="flex flex-wrap items-start gap-2 sm:justify-end">
+                                <a class="btn {{ $locked || $state['entry'] ? 'btn-outline' : 'btn-primary' }} min-w-28"
+                                    aria-label="Buka nilai {{ $enrollment->student->name }}" href="{{ $rowUrl }}">
+                                    {{ $locked ? 'Lihat nilai' : ($state['status'] === 'draft' ? 'Lanjutkan isi' : ($filled ? 'Lihat / ubah' : 'Isi nilai')) }}
+                                </a>
+                                @if ($selfSelection && !$locked)
+                                    <form method="POST" action="{{ route('guru.tahfidz-report.release', $enrollment) }}">
+                                        @csrf
+                                        <button class="btn btn-outline" type="submit" aria-label="Lepas pilihan {{ $enrollment->student->name }}">Lepas pilihan</button>
+                                    </form>
+                                @endif
+                            </div>
                             @if ($filled)
                                 <details class="text-theme-sm text-muted sm:col-span-3">
                                     <summary class="w-fit cursor-pointer rounded-sm font-medium text-brand-ink focus-visible:outline-2">Lihat nilai tersimpan</summary>
@@ -164,7 +215,7 @@
                             @if ($classroom)
                                 <a class="btn btn-outline" href="{{ route('guru.tahfidz-report.template', ['term' => $term, 'classroom_term_id' => $classroom->id]) }}">Unduh {{ $classroom->name }}</a>
                             @endif
-                            <a class="btn btn-outline" href="{{ route('guru.tahfidz-report.template', $term) }}">Unduh semua anggota</a>
+                            <a class="btn btn-outline" href="{{ route('guru.tahfidz-report.template', $term) }}">{{ $selfSelection ? 'Unduh semua santri pilihan' : 'Unduh semua anggota' }}</a>
                         </div>
                         @unless ($classroom)<p class="text-theme-xs text-muted">Untuk mengunduh satu kelas, pilih kelas di bagian atas halaman.</p>@endunless
                     </li>

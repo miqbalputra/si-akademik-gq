@@ -48,7 +48,7 @@ class HalaqahPlacementBoard extends Page
 
     public static function canAccess(): bool
     {
-        return auth()->user()?->hasAnyRole(['admin', 'kabag_tahfidz']) ?? false;
+        return auth()->user()?->hasAnyRole(['admin', 'kabag_diniyyah', 'kabag_tahfidz']) ?? false;
     }
 
     public function getTitle(): string|Htmlable
@@ -126,13 +126,16 @@ class HalaqahPlacementBoard extends Page
 
     protected function getViewData(): array
     {
-        $academicTerms = AcademicTerm::with('academicYear')->orderByDesc('id')->get()
+        $terms = AcademicTerm::with('academicYear')->orderByDesc('id')->get();
+        $academicTerms = $terms
             ->mapWithKeys(fn (AcademicTerm $term) => [$term->id => ($term->academicYear?->name ?? '—').' · '.$term->name]);
-        $hasTerm = $academicTerms->has($this->academicTermId);
+        $term = $terms->find($this->academicTermId);
+        $hasTerm = $term !== null;
         if (! $hasTerm) {
             return compact('academicTerms', 'hasTerm');
         }
 
+        $selfSelection = $term->usesTeacherTahfidzSelection();
         $halaqahs = $this->availableHalaqahs()->with('teacher')->orderBy('name')->get();
         $teachers = $halaqahs->pluck('teacher')->unique('id')->sortBy('name', SORT_NATURAL | SORT_FLAG_CASE);
         $classrooms = ClassroomTerm::where('academic_term_id', $this->academicTermId)->orderBy('name')->get(['id', 'name']);
@@ -166,7 +169,7 @@ class HalaqahPlacementBoard extends Page
                 ->map(fn (Student $student) => $this->card($student, $enrollments->get($student->id)));
         }
 
-        return compact('academicTerms', 'hasTerm', 'halaqahs', 'teachers', 'classrooms', 'teacherHalaqahs', 'target', 'targetMembers',
+        return compact('academicTerms', 'hasTerm', 'selfSelection', 'halaqahs', 'teachers', 'classrooms', 'teacherHalaqahs', 'target', 'targetMembers',
             'studentOptions', 'classCandidates', 'assignedNames', 'studentClasses', 'placed', 'unassigned');
     }
 

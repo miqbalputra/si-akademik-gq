@@ -31,7 +31,8 @@ class TahfidzReportWorkbook
         $sheet->mergeCells('A1:H1')->mergeCells('A2:H2')->mergeCells('A3:H3');
         $sheet->setCellValueExplicit(
             'A1',
-            implode(' · ', array_filter(['Nilai Tahfidz Rapor', $term->academicYear?->name, $term->name, $classroom?->name ?? 'Semua Anggota Halaqoh'])),
+            implode(' · ', array_filter(['Nilai Tahfidz Rapor', $term->academicYear?->name, $term->name,
+                $classroom?->name ?? ($term->usesTeacherTahfidzSelection() ? 'Semua Santri Pilihan' : 'Semua Anggota Halaqoh')])),
             DataType::TYPE_STRING
         );
         $sheet->setCellValue('A2', 'Isi kolom kuning dengan juz dan nilai 0–100. Kolom kosong memakai nilai yang sudah tersimpan.');

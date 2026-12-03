@@ -29,7 +29,7 @@ class AdminNavigationTest extends TestCase
     {
         return [
             'admin' => ['admin', AdminNavigation::GROUPS],
-            'kabag diniyyah' => ['kabag_diniyyah', ['Rapor', 'Data Sekolah', 'Diniyyah']],
+            'kabag diniyyah' => ['kabag_diniyyah', ['Rapor', 'Data Sekolah', 'Diniyyah', 'Tahfidz']],
             'kabag tahfidz' => ['kabag_tahfidz', ['Tahfidz']],
             'kepala sekolah' => ['kepala_sekolah', ['Rapor', 'Data Sekolah', 'Diniyyah', 'Tahfidz']],
         ];
@@ -104,6 +104,7 @@ class AdminNavigationTest extends TestCase
         return [
             'diniyyah assignment' => ['kabag_diniyyah', 'DiniyyahClassSubjectResource'],
             'diniyyah report cards' => ['kabag_diniyyah', 'ReportCardResource'],
+            'diniyyah halaqah placement' => ['kabag_diniyyah', 'HalaqahPlacementBoard'],
             'tahfidz halaqah' => ['kabag_tahfidz', 'TahfidzHalaqahResource'],
             'tahfidz report' => ['kabag_tahfidz', 'tasmi-report'],
             'read only school data' => ['kepala_sekolah', 'StudentResource'],

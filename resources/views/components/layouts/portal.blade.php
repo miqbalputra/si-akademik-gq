@@ -59,6 +59,7 @@
         ['label' => 'Jadwal Mengajar', 'href' => \App\Filament\Resources\DiniyyahTeachingSchedules\DiniyyahTeachingScheduleResource::getUrl(), 'match' => ['filament.admin.resources.diniyyah-teaching-schedules.*']],
     ];
     $diniyyahManagementItems = [
+        ['label' => 'Penempatan Halaqah', 'href' => \App\Filament\Pages\HalaqahPlacementBoard::getUrl(), 'match' => ['filament.admin.pages.halaqah-placement-board']],
         ['label' => 'Penugasan Guru', 'href' => \App\Filament\Resources\DiniyyahTeacherAssignments\DiniyyahTeacherAssignmentResource::getUrl(), 'match' => ['filament.admin.resources.diniyyah-teacher-assignments.*']],
         ['label' => 'Mapel & Kelas', 'href' => \App\Filament\Resources\DiniyyahClassSubjects\DiniyyahClassSubjectResource::getUrl(), 'match' => ['filament.admin.resources.diniyyah-class-subjects.*']],
         ['label' => 'Set & Validasi Nilai', 'href' => \App\Filament\Resources\DiniyyahAssessmentSets\DiniyyahAssessmentSetResource::getUrl(), 'match' => ['filament.admin.resources.diniyyah-assessment-sets.*', 'filament.admin.resources.diniyyah-score-validations.*']],

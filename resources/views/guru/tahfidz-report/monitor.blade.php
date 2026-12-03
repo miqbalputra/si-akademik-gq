@@ -4,6 +4,7 @@
         $reviewed = $states->where('ready', true)->count();
         $incomplete = $enrollments->count() - $needsReview - $reviewed;
         $labels = ['tahfidz_juz' => 'Juz yang diujikan', 'tahfidz_uas' => 'Ujian Tahfidz', 'tahfidz_sabaq' => 'Sabaq', 'tahfidz_sabqi' => 'Sabqi', 'tahfidz_manzil' => 'Manzil'];
+        $teacherLabel = $selfSelection ? 'Guru pengisi' : 'Guru halaqoh';
     @endphp
     <div class="space-y-5">
         <header class="flex flex-wrap items-end justify-between gap-3">
@@ -83,10 +84,10 @@
                     </div>
 
                     <div class="xl:overflow-x-auto">
-                        <table class="block w-full text-left text-theme-sm xl:table xl:min-w-[860px]" role="table" aria-label="Nilai dan guru halaqoh tiap santri">
+                        <table class="block w-full text-left text-theme-sm xl:table xl:min-w-[860px]" role="table" aria-label="Nilai dan guru tiap santri">
                             <thead class="sr-only bg-surface-subtle text-muted xl:not-sr-only xl:table-header-group" role="rowgroup">
                                 <tr role="row">
-                                    @foreach (['Santri / NIS', 'Guru halaqoh', ...array_values($labels), 'Status', 'Tindakan'] as $heading)
+                                    @foreach (['Santri / NIS', $teacherLabel, ...array_values($labels), 'Status', 'Tindakan'] as $heading)
                                         <th scope="col" class="p-3" role="columnheader">{{ $heading }}</th>
                                     @endforeach
                                 </tr>
@@ -98,6 +99,7 @@
                                         $entry = $state['entry'];
                                         $members = $memberships->get($enrollment->student_id, collect());
                                         $halaqah = $members->count() === 1 ? $members->first()->halaqah : null;
+                                        $claimTeacher = $claims->get($enrollment->student_id)?->teacher;
                                         $hasValues = collect($state['values'])->contains(fn ($value) => filled($value));
                                         $filter = $state['ready'] ? 'ready' : ($state['status'] === 'final' ? 'review' : 'incomplete');
                                         [$status, $tone] = match ($state['status']) {
@@ -115,8 +117,17 @@
                                             <span class="block text-theme-xs font-normal text-muted">NIS {{ $enrollment->student->nis ?? '—' }}</span>
                                         </th>
                                         <td role="cell" class="col-span-2 block border-b border-line pb-3 xl:table-cell xl:border-0 xl:p-3">
-                                            <span class="block text-theme-xs text-muted xl:hidden">Guru halaqoh</span>
-                                            @if ($halaqah)
+                                            <span class="block text-theme-xs text-muted xl:hidden">{{ $teacherLabel }}</span>
+                                            @if ($selfSelection)
+                                                @if ($claimTeacher)
+                                                    <span class="block font-medium">{{ $claimTeacher->name }}</span>
+                                                    @if ($claimTeacher->trashed() || $claimTeacher->status !== 'active')
+                                                        <span class="block text-theme-xs text-warning-ink">Guru nonaktif</span>
+                                                    @endif
+                                                @else
+                                                    <span class="text-muted">Belum dipilih guru</span>
+                                                @endif
+                                            @elseif ($halaqah)
                                                 <span class="block font-medium">{{ $halaqah->teacher?->name ?? 'Guru belum ditetapkan' }}</span>
                                                 <span class="block text-theme-xs text-muted">{{ $halaqah->name }}</span>
                                                 @if ($halaqah->teacher && ($halaqah->teacher->gender !== $enrollment->student->gender || $halaqah->teacher->status !== 'active'))

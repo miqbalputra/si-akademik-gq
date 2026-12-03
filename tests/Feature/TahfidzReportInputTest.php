@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Filament\Resources\AcademicTerms\Pages\EditAcademicTerm;
 use App\Models\AcademicTerm;
 use App\Models\AcademicYear;
 use App\Models\ClassEnrollment;
@@ -18,6 +19,7 @@ use App\Models\School;
 use App\Models\Student;
 use App\Models\StudentAttendance;
 use App\Models\TahfidzHalaqah;
+use App\Models\TahfidzReportClaim;
 use App\Models\TahfidzReportEntry;
 use App\Models\TahfidzUasResult;
 use App\Models\Teacher;
@@ -36,9 +38,11 @@ use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Validation\ValidationException;
+use Livewire\Livewire;
 use PhpOffice\PhpSpreadsheet\IOFactory;
 use PhpOffice\PhpSpreadsheet\Spreadsheet;
 use PhpOffice\PhpSpreadsheet\Writer\Xlsx;
+use PHPUnit\Framework\Attributes\DataProvider;
 use Spatie\Permission\Models\Role;
 use Tests\TestCase;
 
@@ -294,9 +298,95 @@ class TahfidzReportInputTest extends TestCase
         $this->assertDatabaseCount('tahfidz_report_entries', 2);
     }
 
-    public function test_downloads_class_and_full_excel_and_reviewed_upload_reaches_rapor(): void
+    public function test_admin_can_change_the_mode_for_one_semester(): void
+    {
+        [$guru, , $term] = $this->context();
+        $otherTerm = AcademicTerm::create(['academic_year_id' => $term->academic_year_id, 'name' => 'Genap', 'semester' => 'genap']);
+        $this->assertSame(AcademicTerm::TAHFIDZ_HALAQAH, $term->fresh()->tahfidz_report_mode);
+        $admin = User::factory()->create();
+        $admin->assignRole('admin');
+
+        Livewire::actingAs($admin, 'admin')->test(EditAcademicTerm::class, ['record' => $term->getRouteKey()])
+            ->assertSee('Cara mengisi nilai Tahfidz')
+            ->fillForm(['tahfidz_report_mode' => AcademicTerm::TAHFIDZ_TEACHER_SELECTION])
+            ->call('save')->assertHasNoFormErrors();
+        $this->assertTrue($term->fresh()->usesTeacherTahfidzSelection());
+        $this->assertFalse($otherTerm->fresh()->usesTeacherTahfidzSelection());
+
+        $this->actingAs($guru);
+        $this->expectException(AuthorizationException::class);
+        $term->fresh()->update(['tahfidz_report_mode' => AcademicTerm::TAHFIDZ_HALAQAH]);
+    }
+
+    public function test_teacher_selection_blocks_other_teachers_and_preserves_values_when_released(): void
     {
         [$wali, $enrollment, $term, $class] = $this->context();
+        $other = $this->instructor('Ustadz Pemilih');
+        $girl = Student::create(['name' => 'Santriwati', 'nis' => '004', 'gender' => 'female', 'status' => 'active']);
+        $girlEnrollment = ClassEnrollment::create(['academic_term_id' => $term->id, 'classroom_term_id' => $class->id,
+            'student_id' => $girl->id, 'status' => 'active']);
+        $claim = route('guru.tahfidz-report.claim', $class);
+        $release = route('guru.tahfidz-report.release', $enrollment);
+        $save = route('guru.tahfidz-report.save', $enrollment);
+        $list = route('guru.tahfidz-report.index', ['classroom_term_id' => $class->id]);
+        $data = $this->values() + ['version' => 0, 'action' => 'final'];
+
+        $this->actingAs($other)->post($claim, ['enrollment_id' => $enrollment->id])->assertForbidden();
+        $admin = User::factory()->create();
+        $admin->assignRole('admin');
+        $this->actingAs($admin);
+        $term->update(['tahfidz_report_mode' => AcademicTerm::TAHFIDZ_TEACHER_SELECTION]);
+
+        $this->actingAs($wali)->post($save, $data)->assertForbidden();
+        $this->actingAs($other)->get($list)->assertOk()->assertSee('Santri Ikhwan')->assertDontSee('Santriwati');
+        $this->post($claim, ['enrollment_id' => $girlEnrollment->id])->assertForbidden();
+        $this->post($claim, ['enrollment_id' => $enrollment->id])->assertSessionHasNoErrors()
+            ->assertRedirect(route('guru.tahfidz-report.index', [
+                'academic_term_id' => $term->id, 'classroom_term_id' => $class->id, 'enrollment_id' => $enrollment->id,
+            ]).'#isi-nilai');
+        $this->post($save, $data)->assertSessionHasNoErrors();
+        $this->assertDatabaseHas('tahfidz_report_entries', ['student_id' => $enrollment->student_id, 'input_role' => 'guru_pilih_santri', 'input_by' => $other->id]);
+        $oldValues = TahfidzReportEntry::sole()->toArray();
+
+        $this->actingAs($wali)->get($list)->assertOk()->assertSee('Dipilih Ustadz Pemilih')
+            ->assertSee('value="'.$enrollment->id.'" disabled', false);
+        $this->from($list)->post($claim, ['enrollment_id' => $enrollment->id])
+            ->assertSessionHasErrors(['student' => 'Santri ini sudah dipilih oleh Ustadz Pemilih.']);
+        $this->post($release)->assertForbidden();
+        $this->post($save, $data)->assertForbidden();
+        $this->get(route('guru.tahfidz-report.template', $term))->assertForbidden();
+        $this->get(route('guru.tahfidz-report.monitor', $class))->assertOk()->assertSee('Guru pengisi')->assertSee('Ustadz Pemilih')
+            ->assertViewHas('filledByInstructor', fn ($filled) => $filled[$enrollment->id]);
+        $this->assertDatabaseCount('tahfidz_report_claims', 1);
+
+        $this->actingAs($other)->post($release)->assertSessionHasNoErrors();
+        $this->assertNotNull(TahfidzReportClaim::sole()->released_at);
+        $this->post($save, $data)->assertForbidden();
+        $this->actingAs($wali)->post($claim, ['enrollment_id' => $enrollment->id])->assertSessionHasNoErrors();
+        $this->get($list)->assertOk()->assertSee('Pilihan Anda')->assertSee('Juz 29 dan 30');
+        $this->assertSame($oldValues, TahfidzReportEntry::sole()->toArray());
+        $this->assertDatabaseCount('tahfidz_report_claims', 1);
+
+        $this->actingAs($admin);
+        $term->update(['tahfidz_report_mode' => AcademicTerm::TAHFIDZ_HALAQAH]);
+        $this->actingAs($other)->post($save, $data)->assertForbidden();
+        $this->actingAs($wali)->get($list)->assertOk()->assertSee('Juz 29 dan 30')->assertDontSee('Pilih santri dan isi nilai');
+        $this->assertSame($oldValues, TahfidzReportEntry::sole()->toArray());
+    }
+
+    public static function reportModes(): array
+    {
+        return [
+            'halaqoh' => [AcademicTerm::TAHFIDZ_HALAQAH, 'guru_halaqah'],
+            'pilih sendiri' => [AcademicTerm::TAHFIDZ_TEACHER_SELECTION, 'guru_pilih_santri'],
+        ];
+    }
+
+    #[DataProvider('reportModes')]
+    public function test_downloads_class_and_full_excel_and_reviewed_upload_reaches_rapor(string $mode, string $inputRole): void
+    {
+        [$wali, $enrollment, $term, $class] = $this->context();
+        $term->update(['tahfidz_report_mode' => $mode]);
         $instructor = $this->instructor('Guru Lintas Kelas');
         $this->place($instructor, $enrollment);
         $other = $this->enrollInSecondClass($term);
@@ -306,6 +396,12 @@ class TahfidzReportInputTest extends TestCase
         $archived = Student::create(['name' => 'Santri Arsip', 'nis' => '003', 'gender' => 'female', 'status' => 'inactive']);
         ClassEnrollment::create(['academic_term_id' => $term->id, 'classroom_term_id' => $class->id, 'student_id' => $archived->id, 'status' => 'active']);
 
+        $this->actingAs($instructor);
+        if ($term->usesTeacherTahfidzSelection()) {
+            foreach ([$enrollment, $other] as $candidate) {
+                $this->post(route('guru.tahfidz-report.claim', $candidate->classroomTerm), ['enrollment_id' => $candidate->id])->assertSessionHasNoErrors();
+            }
+        }
         $this->actingAs($instructor)->get(route('guru.tahfidz-report.index'))->assertOk()
             ->assertSee('Santri Ikhwan')->assertSee('Santri Kelas Kedua')->assertDontSee('Santri Bukan Anggota');
         $classWorkbook = $this->downloadTemplate($term, $class);
@@ -325,14 +421,14 @@ class TahfidzReportInputTest extends TestCase
         $this->post(route('guru.tahfidz-report.import', $term), ['file' => $this->excelUpload($full)])
             ->assertRedirect(route('guru.tahfidz-report.index', ['academic_term_id' => $term->id]))
             ->assertSessionHasNoErrors()->assertSessionHas('status', 'Nilai 1 santri dikirim ke wali kelas. Nilai 1 santri disimpan sementara.');
-        $this->assertDatabaseHas('tahfidz_report_entries', ['student_id' => $enrollment->student_id, 'input_by' => $instructor->id, 'input_role' => 'guru_halaqah', 'status' => 'final']);
+        $this->assertDatabaseHas('tahfidz_report_entries', ['student_id' => $enrollment->student_id, 'input_by' => $instructor->id, 'input_role' => $inputRole, 'status' => 'final']);
         $this->assertDatabaseHas('tahfidz_report_entries', ['student_id' => $other->student_id, 'status' => 'draft', 'sabaq_score' => 70]);
 
         $this->actingAs($wali)->get(route('guru.tahfidz-report.monitor', $class))->assertOk()
             ->assertViewHas('filledByInstructor', fn ($filled) => $filled[$enrollment->id])
             ->assertSee('Siap diperiksa')->assertSee('Guru Lintas Kelas')->assertDontSee('Santri Kelas Kedua');
         $this->post(route('guru.tahfidz-report.review', $enrollment), ['version' => 1])->assertSessionHasNoErrors();
-        $this->assertDatabaseHas('tahfidz_report_entries', ['student_id' => $enrollment->student_id, 'status' => 'reviewed', 'input_role' => 'guru_halaqah']);
+        $this->assertDatabaseHas('tahfidz_report_entries', ['student_id' => $enrollment->student_id, 'status' => 'reviewed', 'input_role' => $inputRole]);
 
         $subject = DiniyyahSubject::create(['code' => 'fiqih', 'name' => 'Fiqih']);
         $classSubject = DiniyyahClassSubject::create(['classroom_term_id' => $class->id, 'subject_id' => $subject->id,

@@ -2,6 +2,7 @@
 
 namespace App\Filament\Resources\AcademicTerms\Tables;
 
+use App\Models\AcademicTerm;
 use Filament\Actions\BulkActionGroup;
 use Filament\Actions\DeleteBulkAction;
 use Filament\Actions\EditAction;
@@ -21,6 +22,8 @@ class AcademicTermsTable
                     ->searchable(),
                 TextColumn::make('semester')->label('Semester')
                     ->searchable(),
+                TextColumn::make('tahfidz_report_mode')->label('Pengisian Tahfidz')
+                    ->formatStateUsing(fn (string $state): string => AcademicTerm::TAHFIDZ_REPORT_MODES[$state]),
                 TextColumn::make('starts_at')->label('Dimulai Pada')
                     ->date()
                     ->sortable(),

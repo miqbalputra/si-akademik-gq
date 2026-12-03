@@ -2,6 +2,7 @@
 
 namespace App\Filament\Resources\AcademicTerms\Schemas;
 
+use App\Models\AcademicTerm;
 use Filament\Forms\Components\DatePicker;
 use Filament\Forms\Components\Hidden;
 use Filament\Forms\Components\Select;
@@ -26,6 +27,11 @@ class AcademicTermForm
                 DatePicker::make('starts_at')->label('Dimulai Pada'),
                 DatePicker::make('ends_at')->label('Selesai Pada'),
                 DatePicker::make('report_issue_date')->label('Tanggal Rapor')->helperText('Ditetapkan admin untuk rapor baru pada periode ini. Rapor lama/terkunci tetap memakai tanggal tersimpan.'),
+                Select::make('tahfidz_report_mode')->label('Cara mengisi nilai Tahfidz')
+                    ->options(AcademicTerm::TAHFIDZ_REPORT_MODES)
+                    ->default(AcademicTerm::TAHFIDZ_HALAQAH)
+                    ->required()
+                    ->helperText('Pilih cara guru mendapat daftar santri untuk semester ini. Nilai Tahfidz yang sudah disimpan tetap tersedia.'),
                 Toggle::make('is_active')->label('Status Aktif')
                     ->required(),
             ]);
