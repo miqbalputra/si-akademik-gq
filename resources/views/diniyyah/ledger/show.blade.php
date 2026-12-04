@@ -51,7 +51,11 @@
                 <a href="{{ route('report-cards.classroom', $snapshot) }}" class="btn btn-primary min-h-11">Lanjut ke rapor kelas</a>
             @else
                 <form method="POST" action="{{ route('diniyyah.ledger.generate', $snapshot->classroom_term_id) }}">@csrf<button class="btn">Segarkan draf leger</button></form>
-                <form method="POST" action="{{ route('diniyyah.ledger.lock', $snapshot) }}">@csrf<button class="btn btn-primary" @disabled($blockingReason !== null) aria-describedby="ledger-completion">Kunci leger final</button></form>
+                <form method="POST" action="{{ route('diniyyah.ledger.lock', $snapshot) }}"
+                    @if($combined) onsubmit="return window.confirm('Kunci rekap kelas ini? Nilai pada rekap akan menjadi final dan rapor yang belum ada akan dibuat.')" @endif>
+                    @csrf
+                    <button class="btn btn-primary" @disabled($blockingReason !== null) aria-describedby="ledger-completion">{{ $combined ? 'Kunci rekap dan buat rapor' : 'Kunci leger final' }}</button>
+                </form>
             @endif
         </div>
         @unless ($frozen)

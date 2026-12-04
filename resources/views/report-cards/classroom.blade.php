@@ -16,7 +16,7 @@
                 @if($canGenerate && $missingCount > 0)
                 <form method="POST" action="{{ route('report-cards.generate', $snapshot) }}">@csrf<button class="btn btn-outline">Buat rapor yang belum ada</button></form>
                 @endif
-                @if($cards->isNotEmpty() && $missingCount === 0 && $readiness->every(fn ($items) => count($items) === 0))
+                @if($cards->isNotEmpty() && $missingCount === 0 && !$archiveIds && $readiness->every(fn ($items) => count($items) === 0))
                     <a class="btn btn-primary" href="{{ route('report-cards.classroom.print', $snapshot) }}" target="_blank" rel="noopener">Cetak seluruh kelas</a>
                     <a class="btn btn-outline" href="{{ route('report-cards.classroom.pdf', $snapshot) }}">Unduh PDF seluruh kelas</a>
                 @endif
@@ -28,11 +28,18 @@
         @endif
         <div class="card-lg overflow-x-auto">
             <table class="w-full text-left"><thead><tr class="border-b border-line"><th class="p-4">Santri / NIS</th><th class="p-4">Status</th><th class="p-4">Kesiapan cetak</th><th class="p-4">Tindakan</th></tr></thead>
-            <tbody>@forelse($cards as $card)<tr class="border-b border-line">
+            <tbody>@forelse($cards as $card)
+            @php $isArchive = in_array($card->id, $archiveIds, true); @endphp
+            <tr class="border-b border-line">
                 <td class="p-4 font-semibold">{{ $card->student?->name }}<span class="block text-muted text-sm">{{ $card->student?->nis }}</span></td>
                 <td class="p-4">{{ \App\Support\UiLabel::statusLabel($card->status) }}</td>
-                <td class="p-4">{{ count($readiness[$card->id]) ? 'Lengkapi: '.implode(', ', $readiness[$card->id]) : 'Siap cetak F4' }}</td>
-                <td class="p-4"><a class="btn btn-outline" href="{{ route('report-cards.show', $card) }}">Tinjau rapor</a></td>
+                <td class="p-4">
+                    @if($isArchive) Rapor arsip · cetak per santri
+                    @elseif($readiness[$card->id]) Lengkapi {{ implode(', ', $readiness[$card->id]) }}
+                    @else Siap cetak F4
+                    @endif
+                </td>
+                <td class="p-4"><a class="btn btn-outline" href="{{ route('report-cards.show', $card) }}">{{ $isArchive ? 'Buka arsip' : 'Tinjau rapor' }}</a></td>
             </tr>@empty<tr><td colspan="4" class="p-6 text-muted">Belum ada rapor untuk kelas ini.</td></tr>@endforelse</tbody></table>
         </div>
     </div>

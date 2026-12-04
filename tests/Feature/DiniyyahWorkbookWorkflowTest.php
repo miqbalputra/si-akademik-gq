@@ -23,6 +23,7 @@ use App\Models\School;
 use App\Models\Student;
 use App\Models\TahfidzHalaqah;
 use App\Models\TahfidzHalaqahMember;
+use App\Models\TahfidzReportEntry;
 use App\Models\TahfidzSemesterRecap;
 use App\Models\TahfidzUasResult;
 use App\Models\Teacher;
@@ -109,11 +110,16 @@ class DiniyyahWorkbookWorkflowTest extends TestCase
         $this->get(route('guru.diniyyah-scores.index', ['classroom_term_id' => $c['ct']->id + 100]))->assertForbidden();
 
         $this->actingAs($wali)->get($guide)->assertOk()
-            ->assertSee('Tinjau leger kelas')->assertSee('Periksa presensi');
+            ->assertSee('Buat dan tinjau rekap')->assertSee('Periksa presensi');
         $this->assertDatabaseCount('diniyyah_ledger_snapshots', 0);
         $this->assertDatabaseCount('report_cards', 0);
         $this->post(route('diniyyah.ledger.generate', $c['ct']))->assertRedirect();
         $snapshot = DiniyyahLedgerSnapshot::sole();
+        $this->get($guide)->assertOk()->assertSee('Tinjau rekap sebelum dikunci')->assertDontSee('Perbarui dan tinjau rekap');
+        $c['uas']->update(['final_score' => 71]);
+        $savedSnapshot = $snapshot->fresh(['rows.cells'])->toArray();
+        $this->get($guide)->assertOk()->assertSee('Data Tahfidz berubah')->assertSee('Perbarui dan tinjau rekap');
+        $this->assertSame($savedSnapshot, $snapshot->fresh(['rows.cells'])->toArray());
 
         $subject = DiniyyahSubject::create(['code' => 'adab', 'name' => 'Adab']);
         $c['ct']->diniyyahClassSubjects()->create(['subject_id' => $subject->id, 'assessment_method' => 'direct_final']);
@@ -123,6 +129,30 @@ class DiniyyahWorkbookWorkflowTest extends TestCase
         $this->assertSame('draft', $snapshot->fresh()->status);
         $this->assertDatabaseCount('report_cards', 0);
         $this->assertSame('80.00', $c['sets']['suluk']->results()->sole()->final_score);
+    }
+
+    public function test_homeroom_guide_prioritizes_available_tahfidz_review_while_other_scores_wait(): void
+    {
+        $c = $this->context();
+        $c['term']->update(['is_active' => true]);
+        $c['sets']['fiqih']->update(['status' => 'submitted']);
+        $second = Student::create(['name' => 'Santri Belum Dikirim', 'nis' => 'GAB-002', 'gender' => 'female', 'status' => 'active']);
+        ClassEnrollment::create(['academic_term_id' => $c['term']->id, 'classroom_term_id' => $c['ct']->id,
+            'student_id' => $second->id, 'status' => 'active']);
+        $first = TahfidzReportEntry::create(['academic_term_id' => $c['term']->id, 'student_id' => $c['student']->id,
+            'status' => 'final', 'version' => 1, 'input_by' => $c['teachers']['other']->user_id, 'recorded_by' => $c['teachers']['other']->user_id,
+            'juz_tested' => 'Juz 30', 'uas_score' => 80, 'sabaq_score' => 80, 'sabqi_score' => 80, 'manzil_score' => 80]);
+
+        $this->actingAs($c['teachers']['wali']->user)->get(route('guru.report-workflow'))->assertOk()
+            ->assertViewHas('classroom', fn ($class) => $class->is($c['ct']))
+            ->assertSee('Menunggu validasi Kabag Diniyyah atau Admin.')
+            ->assertSee('Santri Belum Dikirim')->assertSee('Periksa Tahfidz 1 santri')
+            ->assertSee(route('guru.tahfidz-report.monitor', ['classroom' => $c['ct'], 'status' => 'review']))
+            ->assertDontSee('Buat dan tinjau rekap');
+        $this->assertSame('final', $first->fresh()->status);
+        $this->assertDatabaseCount('tahfidz_report_entries', 1);
+        $this->assertDatabaseCount('diniyyah_ledger_snapshots', 0);
+        $this->assertDatabaseCount('report_cards', 0);
     }
 
     public function test_only_the_homeroom_can_generate_read_and_export_the_combined_ledger(): void

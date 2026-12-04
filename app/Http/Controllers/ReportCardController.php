@@ -176,10 +176,12 @@ class ReportCardController extends Controller
         $this->authorizeClass($request, $snapshot);
         $service = app(ReportCardPrintService::class);
         $cards = $service->classCards($snapshot);
-        $readiness = $cards->mapWithKeys(fn ($card) => [$card->id => $service->readiness($card)]);
+        [$f4Cards, $archives] = $cards->partition(fn (ReportCard $card) => $service->data($card) !== null);
+        $readiness = $f4Cards->mapWithKeys(fn (ReportCard $card) => [$card->id => $service->readiness($card)]);
+        $archiveIds = $archives->modelKeys();
         $missingCount = $snapshot->rows()->whereHas('classEnrollment.student', fn ($q) => $q->where('status', 'active'))->count() - $cards->count();
 
-        return view('report-cards.classroom', compact('snapshot', 'cards', 'readiness', 'missingCount'));
+        return view('report-cards.classroom', compact('snapshot', 'cards', 'readiness', 'missingCount', 'archiveIds'));
     }
 
     public function printClass(Request $request, DiniyyahLedgerSnapshot $snapshot): View|RedirectResponse

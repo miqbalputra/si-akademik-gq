@@ -4,7 +4,7 @@ Admin dapat memantau peringkat lintas kelas beserta unduhan Excel/PDF melalui **
 
 ## Alur Nilai & Rapor
 
-Di **Portal Guru → Rapor → Alur Nilai & Rapor**, pilih kelas beserta tahun ajaran dan semester. Halaman menampilkan tahap saat ini dan tautan tindakan berdasarkan penugasan aktif.
+Di **Portal Guru → Rapor → Alur Nilai & Rapor**, pilih kelas dan semester. Jika wali kelas hanya punya satu kelas wali pada semester aktif, kelas itu langsung tampil. Bagian **Langkah berikutnya** menunjukkan satu tindakan utama. Di bawahnya, wali kelas dapat melihat penilaian Diniyyah yang masih perlu perhatian, status pemeriksaan Tahfidz, atau nama santri dan kendala cetaknya setelah rekap dikunci.
 
 | Tahap | Pelaksana dan syarat melanjutkan |
 | --- | --- |
@@ -19,7 +19,7 @@ Leger atau rapor yang telah terkunci mempertahankan snapshot dan riwayatnya. Rap
 ## Penggunaan oleh wali kelas
 
 1. Buka **Leger Kelas Saya**, periksa kelengkapan nilai Diniyyah, praktik, Tahfidz, KKM, dan presensi.
-2. Klik **Kunci leger final**. Penguncian leger gabungan sekaligus membuat rapor santri aktif yang belum memiliki rapor. Keduanya berada dalam transaksi: kegagalan pembuatan rapor membatalkan penguncian dan seluruh penambahan dalam transaksi tersebut.
+2. Klik **Kunci rekap dan buat rapor** pada leger gabungan. Penguncian sekaligus membuat rapor santri aktif yang belum memiliki rapor. Keduanya berada dalam transaksi: kegagalan pembuatan rapor membatalkan penguncian dan seluruh penambahan dalam transaksi tersebut.
 3. Buka **Rapor Kelas Saya** atau **Rapor kelas · F4** dari halaman leger.
 4. Pilih **Tinjau rapor**. Tanggal ditentukan admin melalui **Data Sekolah → Periode → Tanggal Rapor**, wali kelas dari penugasan aktif, nama kepala/tempat penerbitan dari konfigurasi. Wali kelas dapat melengkapi catatan dan identitas tanda tangan, tetapi tidak mengubah tanggal, nilai atau KKM.
 5. Untuk semester genap, lengkapi keputusan naik kelas, tinggal kelas, atau lulus. Kelas tujuan wajib diisi jika naik kelas. Keputusan ini sengaja tidak ditebak dari nilai.

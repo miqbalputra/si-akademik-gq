@@ -1,7 +1,15 @@
-<x-layouts.portal title="Rapor {{ $reportCard->student?->name }}" portalLabel="Portal Wali Santri" breadcrumb="Rapor">
+@php
+    $isHomeroom = app(\App\Services\DiniyyahLedgerAccess::class)->allows(auth()->user(), $reportCard->classroom_term_id);
+@endphp
+
+<x-layouts.portal title="Rapor {{ $reportCard->student?->name }}" :portalLabel="$isHomeroom ? 'Portal Guru' : 'Portal Wali Santri'" breadcrumb="Rapor">
     <div class="animate-fade-in-up">
         <div class="mb-4 flex flex-wrap items-center justify-between gap-3">
-            <a href="{{ route('wali.dashboard') }}" class="btn btn-outline min-h-11 text-theme-sm font-medium">Kembali ke Dashboard</a>
+            @if ($isHomeroom)
+                <a href="{{ route('guru.report-workflow', ['classroom_term_id' => $reportCard->classroom_term_id]) }}" class="btn btn-outline min-h-11 text-theme-sm font-medium">Kembali ke Alur Nilai &amp; Rapor</a>
+            @else
+                <a href="{{ route('wali.dashboard') }}" class="btn btn-outline min-h-11 text-theme-sm font-medium">Kembali ke Dashboard</a>
+            @endif
             <a href="{{ route('report-cards.download-pdf', $reportCard) }}" class="btn btn-primary min-h-11 text-theme-sm font-medium">Unduh PDF</a>
         </div>
         

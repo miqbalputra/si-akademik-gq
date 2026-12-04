@@ -73,9 +73,49 @@ class ReportCardF4Test extends TestCase
                 app(ReportCardWorkflow::class)->publish($card, $user);
             }
             $before = $card->fresh(['lines', 'attendance', 'snapshots'])->toArray();
+            $this->actingAs($user)->get(route('guru.report-workflow', ['classroom_term_id' => $snapshot->classroom_term_id]))
+                ->assertOk()->assertSee('Rapor kelas siap cetak')->assertSee('Unduh PDF seluruh kelas');
+            $this->assertSame($before, $card->fresh(['lines', 'attendance', 'snapshots'])->toArray());
             $this->assertSame(0, $automation->createMissing($snapshot->fresh(), $user->id));
             $this->assertSame($before, $card->fresh(['lines', 'attendance', 'snapshots'])->toArray());
         }
+    }
+
+    public function test_homeroom_guide_keeps_legacy_reports_on_their_original_print_path(): void
+    {
+        [$snapshot, $user] = $this->context();
+        $snapshot->update(['snapshot_data' => array_replace($snapshot->snapshot_data, ['layout_version' => 'legacy'])]);
+        app(ReportCardAutomation::class)->createMissing($snapshot, $user->id);
+        $card = ReportCard::sole();
+        $archive = $card->snapshots()->sole();
+        $archiveData = $archive->snapshot_data;
+        unset($archiveData['print']);
+        $archive->update(['layout_version' => 'legacy', 'snapshot_data' => $archiveData]);
+        $workflow = app(ReportCardWorkflow::class);
+        $workflow->lock($card, $user);
+        $workflow->publish($card, $user);
+        $reportBefore = $card->fresh(['lines', 'attendance', 'snapshots'])->toArray();
+        $ledgerBefore = $snapshot->fresh(['rows.cells'])->toArray();
+
+        $this->actingAs($user)->get(route('guru.report-workflow', ['classroom_term_id' => $snapshot->classroom_term_id]))
+            ->assertOk()->assertSee('Buka rapor arsip')->assertSee('1 rapor arsip')->assertDontSee('Unduh PDF seluruh kelas');
+        $this->get(route('report-cards.classroom', $snapshot))->assertOk()->assertSee('Rapor arsip · cetak per santri')
+            ->assertDontSee('Unduh PDF seluruh kelas');
+        $this->get(route('report-cards.show', $card))->assertOk()->assertViewIs('report-cards.show')->assertSee('Kembali ke Alur Nilai & Rapor');
+        $this->get(route('report-cards.print', $card))->assertOk()->assertViewIs('report-cards.print')->assertSee('Santri Test');
+        $this->assertSame($reportBefore, $card->fresh(['lines', 'attendance', 'snapshots'])->toArray());
+        $this->assertSame($ledgerBefore, $snapshot->fresh(['rows.cells'])->toArray());
+    }
+
+    public function test_homeroom_guide_points_to_admin_when_the_report_date_is_missing(): void
+    {
+        [$snapshot, $user] = $this->context();
+        $snapshot->academicTerm->update(['report_issue_date' => null]);
+        app(ReportCardAutomation::class)->createMissing($snapshot, $user->id);
+
+        $this->actingAs($user)->get(route('guru.report-workflow', ['classroom_term_id' => $snapshot->classroom_term_id]))
+            ->assertOk()->assertSee('Menunggu tanggal rapor')->assertSee('Hubungi Admin')->assertSee('Santri Test')
+            ->assertDontSee('Unduh PDF seluruh kelas');
     }
 
     public function test_wali_kelas_can_only_access_the_assigned_class_and_cannot_edit_scores(): void
@@ -279,9 +319,13 @@ class ReportCardF4Test extends TestCase
         $enrollment = ClassEnrollment::create(['academic_term_id' => $snapshot->academic_term_id, 'classroom_term_id' => $snapshot->classroom_term_id, 'student_id' => $student->id, 'status' => 'active']);
         $row = $snapshot->rows()->first()->replicate();
         $row->class_enrollment_id = $enrollment->id;
+        $row->student_name = $student->name;
+        $row->student_nis = $student->nis;
         $row->save();
         $this->actingAs($user)->from(route('report-cards.classroom', $snapshot))->get(route('report-cards.classroom.pdf', $snapshot))->assertRedirect()->assertSessionHasErrors('print');
         $this->actingAs($user)->get(route('report-cards.classroom', $snapshot))->assertOk()->assertSee('1 santri belum memiliki rapor');
+        $this->get(route('guru.report-workflow', ['classroom_term_id' => $snapshot->classroom_term_id]))->assertOk()
+            ->assertSee('Buat rapor yang belum ada')->assertSee('Santri Kedua')->assertDontSee('Unduh PDF seluruh kelas');
     }
 
     public function test_new_notes_cover_top_three_in_both_semesters_and_period_format_is_automatic(): void
