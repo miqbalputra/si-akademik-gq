@@ -1,3 +1,4 @@
+@use('App\Services\TahfidzReportSources')
 @use('App\Services\TahfidzReportWorkflow')
 
 @php
@@ -11,13 +12,13 @@
                 <h1 class="ui-page-title text-heading">Isi nilai Tahfidz</h1>
                 <p class="mt-2 text-muted">{{ $selfSelection ? 'Pilih kelas, lalu nama santri untuk mulai mengisi nilai.' : 'Pilih kelas dan santri halaqoh Anda untuk mengisi nilainya.' }}</p>
             </div>
-            @if ($enrollments->isNotEmpty() || $readyToSend->isNotEmpty())
+            @if ($canDownloadReport || $readyToSend->isNotEmpty())
                 <div class="flex flex-wrap gap-2">
                     @if ($readyToSend->isNotEmpty())
                         <a class="btn btn-outline" href="#kirim-nilai">Siap dikirim ({{ $readyToSend->count() }})</a>
                     @endif
-                    @if ($enrollments->isNotEmpty())
-                        <a class="btn btn-outline" href="#unduh-daftar-santri">Unduh daftar santri</a>
+                    @if ($canDownloadReport)
+                        <a class="btn btn-outline" href="#unduh-laporan-nilai">Unduh laporan nilai</a>
                     @endif
                 </div>
             @endif
@@ -141,10 +142,7 @@
                 $classFilters = array_filter(['academic_term_id' => $term->id, 'classroom_term_id' => $classroom?->id]);
                 $fieldLabels = array_values($fields);
                 $readyEnrollmentIds = $readyToSend->keyBy('id');
-                $statusLabels = [
-                    'draft' => 'Disimpan sementara', 'final' => 'Dikirim ke wali kelas',
-                    'reviewed' => 'Sudah diperiksa', 'legacy_validated' => 'Nilai lama sudah diperiksa',
-                ];
+                $statusLabels = TahfidzReportSources::STATUS_LABELS;
             @endphp
 
             @if ($selectedEnrollment)
@@ -327,16 +325,23 @@
             </section>
         @endif
 
-        @if ($enrollments->isNotEmpty())
-            <section id="unduh-daftar-santri" class="card-lg scroll-mt-36 space-y-3 p-4 sm:scroll-mt-24 sm:p-5" aria-labelledby="unduh-santri-heading">
-                <h2 id="unduh-santri-heading" class="ui-card-title text-heading">Unduh daftar santri</h2>
-                <p class="text-theme-sm text-muted">File Excel untuk catatan Anda. Isi dan simpan nilai rapor lewat formulir di halaman ini.</p>
-                <div class="flex flex-wrap gap-2">
-                    @if ($classroom)
-                        <a class="btn btn-outline" href="{{ route('guru.tahfidz-report.template', ['term' => $term, 'classroom_term_id' => $classroom->id]) }}">Unduh {{ $classroom->name }}</a>
+        @if ($canDownloadReport || $enrollments->isNotEmpty())
+            <section id="unduh-laporan-nilai" class="card-lg scroll-mt-36 space-y-3 p-4 sm:scroll-mt-24 sm:p-5" aria-labelledby="unduh-laporan-heading">
+                <h2 id="unduh-laporan-heading" class="ui-card-title text-heading">Unduh laporan nilai Tahfidz</h2>
+                @if ($canDownloadReport)
+                    <p class="text-theme-sm text-muted">File Excel berisi santri yang sudah punya nilai tersimpan, termasuk draf. Bisa diunduh sebelum dikirim ke wali kelas.</p>
+                    @if ($classroom && !$canDownloadClassReport)
+                        <p class="text-theme-sm text-muted">Belum ada nilai tersimpan untuk {{ $classroom->name }}.</p>
                     @endif
-                    <a class="btn btn-outline" href="{{ route('guru.tahfidz-report.template', $term) }}">Unduh semua santri saya</a>
-                </div>
+                    <div class="flex flex-wrap gap-2">
+                        @if ($canDownloadClassReport)
+                            <a class="btn btn-outline" href="{{ route('guru.tahfidz-report.template', ['term' => $term, 'classroom_term_id' => $classroom->id]) }}">Unduh {{ $classroom->name }}</a>
+                        @endif
+                        <a class="btn btn-outline" href="{{ route('guru.tahfidz-report.template', $term) }}">Unduh semua kelas</a>
+                    </div>
+                @else
+                    <p class="text-theme-sm text-muted">Laporan Excel tersedia setelah Anda menyimpan nilai Tahfidz.</p>
+                @endif
             </section>
         @endif
     </div>

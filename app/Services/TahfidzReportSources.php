@@ -10,6 +10,13 @@ use Illuminate\Support\Collection;
 
 class TahfidzReportSources
 {
+    public const STATUS_LABELS = [
+        'draft' => 'Disimpan sementara',
+        'final' => 'Dikirim ke wali kelas',
+        'reviewed' => 'Sudah diperiksa',
+        'legacy_validated' => 'Nilai lama sudah diperiksa',
+    ];
+
     public function load(ClassroomTerm $classroom, Collection $studentIds): array
     {
         return $this->loadForTerm($classroom->academic_term_id, $studentIds);
@@ -52,6 +59,15 @@ class TahfidzReportSources
 
         return ['values' => $values, 'ready' => $complete && $ready, 'status' => $entry?->status ?? ($complete && $ready ? 'legacy_validated' : 'missing'),
             'entry' => $entry, 'uas_id' => $result?->id, 'recap_id' => $recap?->id];
+    }
+
+    public function hasSavedScores(array $state): bool
+    {
+        $values = $state['values'];
+
+        return ($state['entry'] !== null || $state['status'] === 'legacy_validated')
+            && (filled($values['tahfidz_uas']) || filled($values['tahfidz_sabaq'])
+                || filled($values['tahfidz_sabqi']) || filled($values['tahfidz_manzil']));
     }
 
     public function entryValues(array $sources, int $studentId): array

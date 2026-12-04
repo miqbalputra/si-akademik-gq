@@ -78,10 +78,13 @@ class TahfidzReportController extends Controller
         }
         $readyToSend = $semesterEnrollments->filter(fn (ClassEnrollment $enrollment) => ! $lockedClasses[$enrollment->classroom_term_id]
             && $this->workflow->canSendDraft($states[$enrollment->id]['entry'], $request->user(), $term))->values();
+        $reportEnrollments = $semesterEnrollments->filter(fn (ClassEnrollment $enrollment) => $this->sources->hasSavedScores($states[$enrollment->id]));
+        $canDownloadReport = $reportEnrollments->isNotEmpty();
+        $canDownloadClassReport = $classroom && $reportEnrollments->contains('classroom_term_id', $classroom->id);
 
         return view('guru.tahfidz-report.index', compact(
             'terms', 'term', 'classrooms', 'classroom', 'enrollments', 'selectedEnrollment', 'states', 'values',
-            'lockedClasses', 'selfSelection', 'candidates', 'candidateTeachers', 'readyToSend'
+            'lockedClasses', 'selfSelection', 'candidates', 'candidateTeachers', 'readyToSend', 'canDownloadReport', 'canDownloadClassReport'
         ));
     }
 
@@ -135,7 +138,7 @@ class TahfidzReportController extends Controller
             ->with('status', 'Nilai '.count($data['drafts']).' santri sudah dikirim ke wali kelas untuk diperiksa.');
     }
 
-    public function template(Request $request, AcademicTerm $term, TahfidzReportWorkbook $workbooks): StreamedResponse
+    public function download(Request $request, AcademicTerm $term, TahfidzReportWorkbook $workbooks): StreamedResponse|RedirectResponse
     {
         $classId = $request->validate(['classroom_term_id' => ['nullable', 'integer', 'min:1']])['classroom_term_id'] ?? null;
         $classroom = $classId ? ClassroomTerm::where('academic_term_id', $term->id)->findOrFail($classId) : null;
@@ -144,8 +147,17 @@ class TahfidzReportController extends Controller
             ->with('student', 'classroomTerm')->orderBy('roll_number')->orderBy('student_id')->get()
             ->sortBy(fn ($enrollment) => $enrollment->classroomTerm->name, SORT_NATURAL | SORT_FLAG_CASE);
         abort_if($enrollments->isEmpty(), 403, 'Belum ada santri yang dapat Anda isi pada pilihan ini.');
+        $sources = $this->sources->loadForTerm($term->id, $enrollments->pluck('student_id'));
+        $states = $enrollments->mapWithKeys(fn (ClassEnrollment $enrollment) => [
+            $enrollment->id => $this->sources->resolve($sources, $enrollment->student_id),
+        ])->filter(fn (array $state) => $this->sources->hasSavedScores($state));
+        if ($states->isEmpty()) {
+            return to_route('guru.tahfidz-report.index', ['academic_term_id' => $term->id, 'classroom_term_id' => $classId])
+                ->withErrors(['report' => 'Belum ada nilai Tahfidz tersimpan untuk pilihan ini.']);
+        }
+
         $term->load('academicYear');
-        $workbook = $workbooks->create($term, $classroom, $enrollments);
+        $workbook = $workbooks->create($term, $classroom, $enrollments->whereIn('id', $states->keys()), $states->all());
         $scope = $classroom ? Str::slug($classroom->name).'-'.$classroom->id
             : ($term->usesTeacherTahfidzSelection() ? 'semua-santri-pilihan' : 'semua-anggota-halaqoh');
         $period = Str::slug($term->academicYear?->name.'-'.$term->name);
@@ -156,7 +168,7 @@ class TahfidzReportController extends Controller
             } finally {
                 $workbook->disconnectWorksheets();
             }
-        }, "nilai-tahfidz-{$period}-{$scope}.xlsx", [
+        }, "laporan-nilai-tahfidz-{$period}-{$scope}.xlsx", [
             'Content-Type' => 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
             'Cache-Control' => 'private, no-store',
         ]);
