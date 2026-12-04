@@ -8,6 +8,8 @@ use Illuminate\Database\Eloquent\Model;
 /** Append-only revisions. Legacy Tahfidz tables are never written by this flow. */
 class TahfidzReportEntry extends Model
 {
+    public const STATUS_CLEARED = 'cleared';
+
     protected $guarded = ['id'];
 
     protected function casts(): array

@@ -78,12 +78,12 @@ class TahfidzReportWorkflow
         return $term->usesTeacherTahfidzSelection() ? self::SELECTION_INPUT_ROLE : self::INPUT_ROLE;
     }
 
-    public function updateSelection(User $user, ClassEnrollment $enrollment, bool $release = false): void
+    public function updateSelection(User $user, ClassEnrollment $enrollment, bool $release = false, int $expectedVersion = 0): void
     {
         $teacher = $this->teacher($user);
         abort_unless($teacher, 403);
 
-        DB::transaction(function () use ($user, $enrollment, $teacher, $release): void {
+        DB::transaction(function () use ($user, $enrollment, $teacher, $release, $expectedVersion): void {
             $term = $this->lockTerm($enrollment->academic_term_id);
             abort_unless($term->usesTeacherTahfidzSelection(), 403, 'Semester ini memakai penempatan halaqoh.');
             $this->lockClass($enrollment->classroomTerm);
@@ -95,9 +95,12 @@ class TahfidzReportWorkflow
                 ->lockForUpdate()->first();
             if ($release) {
                 abort_unless($claim && $claim->released_at === null && $claim->teacher_id === $teacher->id, 403);
+                $previous = $this->latest($term->id, $student->id);
+                $this->ensureVersion($previous, $expectedVersion);
+                $cleared = $this->record($user, $enrollment, $previous, [], TahfidzReportEntry::STATUS_CLEARED, $this->inputRole($term));
                 $claim->update(['released_at' => now()]);
                 activity('report_cards')->performedOn($claim)->causedBy($user)
-                    ->withProperties(['teacher_id' => $teacher->id])->log('tahfidz_report_student_released');
+                    ->withProperties(['teacher_id' => $teacher->id, 'cleared_entry_id' => $cleared->id])->log('tahfidz_report_student_released');
 
                 return;
             }
@@ -157,7 +160,7 @@ class TahfidzReportWorkflow
                 throw ValidationException::withMessages(['tahfidz' => 'Lengkapi juz dan seluruh nilai sebelum menyimpan final. Nilai nol tetap diterima.']);
             }
 
-            return $this->record($user, $enrollment, $previous, $values, $final, $this->inputRole($term));
+            return $this->record($user, $enrollment, $previous, $values, $final ? 'final' : 'draft', $this->inputRole($term));
         }, 3);
     }
 
@@ -202,7 +205,7 @@ class TahfidzReportWorkflow
             }
 
             foreach ($ready as [$enrollment, $entry]) {
-                $this->record($user, $enrollment, $entry, $entry->only(array_keys(self::FIELDS)), true, $entry->input_role);
+                $this->record($user, $enrollment, $entry, $entry->only(array_keys(self::FIELDS)), 'final', $entry->input_role);
             }
         }, 3);
     }
@@ -296,14 +299,15 @@ class TahfidzReportWorkflow
         return collect(array_keys(self::FIELDS))->every(fn ($field) => filled($values[$field] ?? null));
     }
 
-    private function record(User $user, ClassEnrollment $enrollment, ?TahfidzReportEntry $previous, array $values, bool $final, string $inputRole): TahfidzReportEntry
+    private function record(User $user, ClassEnrollment $enrollment, ?TahfidzReportEntry $previous, array $values, string $status, string $inputRole): TahfidzReportEntry
     {
         $entry = TahfidzReportEntry::create(array_merge(array_fill_keys(array_keys(self::FIELDS), null), $values, [
             'academic_term_id' => $enrollment->academic_term_id, 'student_id' => $enrollment->student_id,
-            'version' => ($previous?->version ?? 0) + 1, 'status' => $final ? 'final' : 'draft',
+            'version' => ($previous?->version ?? 0) + 1, 'status' => $status,
             'input_by' => $user->id, 'input_role' => $inputRole, 'recorded_by' => $user->id,
         ]));
-        activity('report_cards')->performedOn($entry)->causedBy($user)->withProperties(['previous_entry_id' => $previous?->id])->log('tahfidz_report_saved');
+        activity('report_cards')->performedOn($entry)->causedBy($user)->withProperties(['previous_entry_id' => $previous?->id])
+            ->log($status === TahfidzReportEntry::STATUS_CLEARED ? 'tahfidz_report_scores_cleared' : 'tahfidz_report_saved');
 
         return $entry;
     }
@@ -311,7 +315,7 @@ class TahfidzReportWorkflow
     private function ensureVersion(?TahfidzReportEntry $entry, int $version): void
     {
         if (($entry?->version ?? 0) !== $version) {
-            throw ValidationException::withMessages(['tahfidz' => 'Data telah diperbarui. Muat ulang halaman sebelum menyimpan.']);
+            throw ValidationException::withMessages(['tahfidz' => 'Data telah diperbarui. Muat ulang halaman sebelum melanjutkan.']);
         }
     }
 }

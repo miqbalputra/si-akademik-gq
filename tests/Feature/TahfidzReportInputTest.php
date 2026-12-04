@@ -395,7 +395,7 @@ class TahfidzReportInputTest extends TestCase
         $term->fresh()->update(['tahfidz_report_mode' => AcademicTerm::TAHFIDZ_HALAQAH]);
     }
 
-    public function test_teacher_selection_blocks_other_teachers_and_preserves_values_when_released(): void
+    public function test_teacher_selection_blocks_other_teachers_and_clears_scores_when_released(): void
     {
         [$wali, $enrollment, $term, $class] = $this->context();
         $other = $this->instructor('Ustadz Pemilih');
@@ -430,28 +430,106 @@ class TahfidzReportInputTest extends TestCase
             ->assertSee('value="'.$enrollment->id.'" disabled', false);
         $this->from($list)->post($claim, ['enrollment_id' => $enrollment->id])
             ->assertSessionHasErrors(['student' => 'Santri ini sudah dipilih oleh Ustadz Pemilih.']);
-        $this->post($release)->assertForbidden();
+        $this->post($release, ['release_version' => 1])->assertForbidden();
         $this->post($save, $data)->assertForbidden();
         $this->get(route('guru.tahfidz-report.template', $term))->assertForbidden();
         $this->get(route('guru.tahfidz-report.monitor', $class))->assertOk()->assertSee('Guru pengisi')->assertSee('Ustadz Pemilih')
             ->assertViewHas('filledByInstructor', fn ($filled) => $filled[$enrollment->id]);
         $this->assertDatabaseCount('tahfidz_report_claims', 1);
 
-        $this->actingAs($other)->post($release)->assertSessionHasNoErrors();
+        $this->actingAs($other)->get($list)->assertOk()
+            ->assertSee('Semua isian Nilai Tahfidz Rapor santri ini akan dikosongkan.')
+            ->assertSee('Lepas dan kosongkan nilai');
+        $this->post($release, ['release_version' => 0])->assertSessionHasErrors('tahfidz');
+        $this->assertNull(TahfidzReportClaim::sole()->released_at);
+        $this->assertDatabaseCount('tahfidz_report_entries', 1);
+        $this->post($release, ['release_version' => 1])->assertSessionHasNoErrors()
+            ->assertSessionHas('status', 'Pilihan untuk Santri Ikhwan dilepas. Semua isian Nilai Tahfidz Rapor dikosongkan.');
         $this->assertNotNull(TahfidzReportClaim::sole()->released_at);
+        $this->post($release, ['release_version' => 1])->assertForbidden();
         $this->post($save, $data)->assertForbidden();
+
+        $cleared = TahfidzReportEntry::where('version', 2)->sole();
+        $emptyScores = array_fill_keys(array_keys(TahfidzReportWorkflow::FIELDS), null);
+        $this->assertSame(TahfidzReportEntry::STATUS_CLEARED, $cleared->status);
+        $this->assertSame($emptyScores, $cleared->only(array_keys($emptyScores)));
+        $this->assertSame($oldValues, TahfidzReportEntry::findOrFail($oldValues['id'])->toArray());
+
         $this->actingAs($wali)->post($claim, ['enrollment_id' => $enrollment->id])->assertSessionHasNoErrors();
-        $this->get($list)->assertOk()->assertSee('Pilihan Anda')->assertSee('Juz 30 & 29')
-            ->assertViewHas('readyToSend', fn ($ready) => $ready->isEmpty());
+        $this->get($list)->assertOk()->assertSee('Pilihan Anda')->assertSee('0 dari 5 kolom terisi')->assertDontSee('Juz 30 & 29')
+            ->assertViewHas('readyToSend', fn ($ready) => $ready->isEmpty())->assertViewHas('canDownloadReport', false);
+        $this->get(route('guru.tahfidz-report.index', ['classroom_term_id' => $class->id, 'enrollment_id' => $enrollment->id]))
+            ->assertOk()->assertViewHas('values', $emptyScores);
+        $this->get(route('guru.tahfidz-report.monitor', $class))->assertOk()->assertDontSee('Isian sebelumnya')
+            ->assertViewHas('filledByInstructor', fn ($filled) => ! $filled[$enrollment->id]);
         $this->post(route('guru.tahfidz-report.send', $term), ['drafts' => [$oldValues['id']]])->assertSessionHasErrors('drafts');
-        $this->assertSame($oldValues, TahfidzReportEntry::sole()->toArray());
+        $this->post($save, $data)->assertSessionHasErrors('tahfidz');
+        $this->assertDatabaseCount('tahfidz_report_entries', 2);
+        $this->post($save, array_replace($data, ['version' => 2, 'juz_tested' => 'Juz 27']))->assertSessionHasNoErrors();
+        $this->assertDatabaseHas('tahfidz_report_entries', ['version' => 3, 'status' => 'draft', 'input_by' => $wali->id, 'juz_tested' => 'Juz 27']);
         $this->assertDatabaseCount('tahfidz_report_claims', 1);
 
         $this->actingAs($admin);
         $term->update(['tahfidz_report_mode' => AcademicTerm::TAHFIDZ_HALAQAH]);
         $this->actingAs($other)->post($save, $data)->assertForbidden();
-        $this->actingAs($wali)->get($list)->assertOk()->assertSee('Juz 30 & 29')->assertDontSee('Pilih santri dan isi nilai');
-        $this->assertSame($oldValues, TahfidzReportEntry::sole()->toArray());
+        $this->actingAs($wali)->get($list)->assertOk()->assertSee('Juz 27')->assertDontSee('Pilih santri dan isi nilai');
+        $this->assertSame($oldValues, TahfidzReportEntry::findOrFail($oldValues['id'])->toArray());
+    }
+
+    public function test_release_clears_reviewed_scores_only_while_the_class_is_open(): void
+    {
+        [$wali, $enrollment, $term, $class] = $this->context();
+        $admin = User::factory()->create();
+        $admin->assignRole('admin');
+        $this->actingAs($admin);
+        $term->update(['tahfidz_report_mode' => AcademicTerm::TAHFIDZ_TEACHER_SELECTION]);
+
+        $workflow = app(TahfidzReportWorkflow::class);
+        $this->actingAs($wali);
+        $workflow->updateSelection($wali, $enrollment);
+        $workflow->save($wali, $enrollment, $this->values(), true, 0);
+        $reviewed = $workflow->review($wali, $enrollment, 1);
+        $ledger = DiniyyahLedgerSnapshot::create(['academic_term_id' => $term->id, 'classroom_term_id' => $class->id,
+            'title' => 'Leger kelas', 'status' => 'locked']);
+        $sources = app(TahfidzReportSources::class);
+        $studentIds = collect([$enrollment->student_id]);
+        $before = $sources->load($class, $studentIds);
+        $release = route('guru.tahfidz-report.release', $enrollment);
+
+        $this->post($release, ['release_version' => $reviewed->version])->assertSessionHasErrors('tahfidz');
+        $this->assertNull(TahfidzReportClaim::sole()->released_at);
+        $this->assertDatabaseCount('tahfidz_report_entries', 2);
+        $this->assertTrue($sources->resolve($before, $enrollment->student_id)['ready']);
+
+        $ledger->update(['status' => 'draft']);
+        $this->post($release, ['release_version' => $reviewed->version])->assertSessionHasNoErrors();
+        $after = $sources->load($class, $studentIds);
+        $this->assertNotSame($before['fingerprint'], $after['fingerprint']);
+        $this->assertFalse($sources->resolve($after, $enrollment->student_id)['ready']);
+        $this->assertSame('reviewed', $reviewed->fresh()->status);
+    }
+
+    public function test_release_keeps_legacy_source_but_clears_its_values_from_the_report(): void
+    {
+        [$teacher, $enrollment, $term, $class] = $this->context();
+        $admin = User::factory()->create();
+        $admin->assignRole('admin');
+        $this->actingAs($admin);
+        $term->update(['tahfidz_report_mode' => AcademicTerm::TAHFIDZ_TEACHER_SELECTION]);
+        $legacy = TahfidzUasResult::create(['academic_term_id' => $term->id, 'student_id' => $enrollment->student_id,
+            'juz_tested' => 'Juz lama', 'final_score' => 77, 'is_complete' => true, 'status' => 'validated']);
+        $claim = route('guru.tahfidz-report.claim', $class);
+        $release = route('guru.tahfidz-report.release', $enrollment);
+        $form = route('guru.tahfidz-report.index', ['classroom_term_id' => $class->id, 'enrollment_id' => $enrollment->id]);
+
+        $this->actingAs($teacher)->post($claim, ['enrollment_id' => $enrollment->id])->assertSessionHasNoErrors();
+        $this->get($form)->assertOk()->assertSee('Juz lama');
+        $this->post($release, ['release_version' => 0])->assertSessionHasNoErrors();
+        $this->post($claim, ['enrollment_id' => $enrollment->id])->assertSessionHasNoErrors();
+        $this->post($release, ['release_version' => 0])->assertSessionHasErrors('tahfidz');
+        $this->assertNull(TahfidzReportClaim::sole()->released_at);
+        $this->get($form)->assertOk()->assertDontSee('Juz lama');
+        $this->assertSame('77.00', $legacy->fresh()->final_score);
     }
 
     public static function reportModes(): array

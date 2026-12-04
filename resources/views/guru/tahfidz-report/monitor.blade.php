@@ -1,3 +1,5 @@
+@use('App\Models\TahfidzReportEntry')
+
 <x-layouts.portal title="Pemeriksaan Tahfidz Kelas" portalLabel="Portal Guru" breadcrumb="Wali Kelas / Pemeriksaan Tahfidz">
     @php
         $needsReview = $states->where('status', 'final')->count();
@@ -148,7 +150,7 @@
                                         @endforeach
                                         <td role="cell" class="col-span-2 block border-t border-line pt-3 xl:table-cell xl:border-0 xl:p-3">
                                             <span class="inline-block rounded-md px-2 py-1 text-theme-xs font-medium {{ $tone }}">{{ $status }}</span>
-                                            @if (!$filledByInstructor[$enrollment->id] && ($entry || $hasValues))
+                                            @if (!$filledByInstructor[$enrollment->id] && $entry?->status !== TahfidzReportEntry::STATUS_CLEARED && ($entry || $hasValues))
                                                 <span class="mt-1 block text-theme-xs text-muted">Isian sebelumnya{{ $entry && $users->get($entry->input_by) ? ' · '.$users->get($entry->input_by) : '' }}</span>
                                             @endif
                                         </td>

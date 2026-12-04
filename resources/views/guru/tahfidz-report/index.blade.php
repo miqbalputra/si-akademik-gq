@@ -258,11 +258,12 @@
                                             class="m-auto w-11/12 max-w-md space-y-4 rounded-2xl border border-line bg-surface p-5 text-body shadow-2xl backdrop:bg-gray-950/55 sm:p-6"
                                             aria-labelledby="lepas-pilihan-judul-{{ $enrollment->id }}" aria-describedby="lepas-pilihan-info-{{ $enrollment->id }}">
                                             <h3 id="lepas-pilihan-judul-{{ $enrollment->id }}" class="ui-card-title text-heading">Lepas pilihan {{ $enrollment->student->name }}?</h3>
-                                            <p id="lepas-pilihan-info-{{ $enrollment->id }}" class="text-theme-sm text-muted">Jika dilepas, santri ini tidak lagi masuk halaqoh Anda. Nilai yang sudah disimpan tetap ada.</p>
+                                            <p id="lepas-pilihan-info-{{ $enrollment->id }}" class="text-theme-sm text-muted"><strong>Semua isian Nilai Tahfidz Rapor santri ini akan dikosongkan.</strong> Jika santri dipilih kembali, nilainya harus diisi dari awal.</p>
                                             <form method="POST" action="{{ route('guru.tahfidz-report.release', $enrollment) }}" class="flex flex-wrap justify-end gap-2">
                                                 @csrf
+                                                <input type="hidden" name="release_version" value="{{ $state['entry']?->version ?? 0 }}">
                                                 <button class="btn btn-outline" type="button" x-on:click="$refs.releaseDialog.close()" autofocus>Batal</button>
-                                                <button class="btn btn-danger" type="submit">Lanjutkan</button>
+                                                <button class="btn btn-danger" type="submit">Lepas dan kosongkan nilai</button>
                                             </form>
                                         </dialog>
                                     </div>

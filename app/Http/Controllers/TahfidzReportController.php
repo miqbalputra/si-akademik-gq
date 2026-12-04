@@ -7,6 +7,7 @@ use App\Models\ClassEnrollment;
 use App\Models\ClassroomTerm;
 use App\Models\TahfidzHalaqahMember;
 use App\Models\TahfidzReportClaim;
+use App\Models\TahfidzReportEntry;
 use App\Models\User;
 use App\Services\DiniyyahLedgerAccess;
 use App\Services\TahfidzReportSources;
@@ -105,11 +106,14 @@ class TahfidzReportController extends Controller
 
     public function release(Request $request, ClassEnrollment $enrollment): RedirectResponse
     {
-        $this->workflow->updateSelection($request->user(), $enrollment, release: true);
+        $data = $request->validate(['release_version' => ['required', 'integer', 'min:0']], [
+            'release_version.required' => 'Muat ulang halaman sebelum melepas pilihan santri.',
+        ]);
+        $this->workflow->updateSelection($request->user(), $enrollment, release: true, expectedVersion: (int) $data['release_version']);
 
         return to_route('guru.tahfidz-report.index', [
             'academic_term_id' => $enrollment->academic_term_id, 'classroom_term_id' => $enrollment->classroom_term_id,
-        ])->with('status', 'Pilihan untuk '.$enrollment->student->name.' dilepas. Nilai yang tersimpan tetap ada.');
+        ])->with('status', 'Pilihan untuk '.$enrollment->student->name.' dilepas. Semua isian Nilai Tahfidz Rapor dikosongkan.');
     }
 
     public function save(Request $request, ClassEnrollment $enrollment): RedirectResponse
@@ -202,7 +206,7 @@ class TahfidzReportController extends Controller
 
             return [$enrollment->id => $teacher?->status === 'active' && ! $teacher->trashed() && $teacher->gender === $enrollment->student->gender
                 && $teacher->user_id !== null && $teacher->user_id === $entry?->input_by
-                && $entry->input_role === $inputRole];
+                && $entry->input_role === $inputRole && $entry->status !== TahfidzReportEntry::STATUS_CLEARED];
         });
 
         return view('guru.tahfidz-report.monitor', compact('classroom', 'enrollments', 'states', 'users', 'locked', 'memberships', 'filledByInstructor', 'selfSelection', 'claims'));
