@@ -37,6 +37,7 @@ use DomainException;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 use Livewire\Livewire;
 use PhpOffice\PhpSpreadsheet\IOFactory;
@@ -434,6 +435,53 @@ class TahfidzReportInputTest extends TestCase
             'halaqoh' => [AcademicTerm::TAHFIDZ_HALAQAH, 'guru_halaqah'],
             'pilih sendiri' => [AcademicTerm::TAHFIDZ_TEACHER_SELECTION, 'guru_pilih_santri'],
         ];
+    }
+
+    #[DataProvider('reportModes')]
+    public function test_sequential_saves_show_all_complete_drafts_even_with_a_class_selected(string $mode, string $inputRole): void
+    {
+        [$teacher, $first, $term, $class] = $this->context();
+        $term->update(['tahfidz_report_mode' => $mode]);
+        $student = Student::create(['name' => 'Santri Kedua', 'nis' => '006', 'gender' => 'male', 'status' => 'active']);
+        $second = ClassEnrollment::create(['academic_term_id' => $term->id, 'classroom_term_id' => $class->id,
+            'student_id' => $student->id, 'status' => 'active']);
+        $this->place($teacher, $second);
+        $third = $this->enrollInSecondClass($term);
+        $this->place($teacher, $third);
+        $this->actingAs($teacher);
+
+        $draftIds = [];
+        foreach ([$first, $second, $third] as $enrollment) {
+            $classUrl = route('guru.tahfidz-report.index', ['academic_term_id' => $term->id, 'classroom_term_id' => $enrollment->classroom_term_id]);
+            if ($term->usesTeacherTahfidzSelection()) {
+                if ($enrollment->is($third)) {
+                    $this->get($classUrl)->assertOk()->assertViewHas('enrollments', fn ($roster) => $roster->isEmpty())
+                        ->assertSee('Siap dikirim (2)');
+                }
+                $this->post(route('guru.tahfidz-report.claim', $enrollment->classroomTerm), ['enrollment_id' => $enrollment->id])
+                    ->assertSessionHasNoErrors();
+            }
+            $this->post(route('guru.tahfidz-report.save', $enrollment), $this->values() + ['version' => 0])
+                ->assertSessionHasNoErrors()->assertRedirect($classUrl);
+            $draftIds[] = TahfidzReportEntry::where('student_id', $enrollment->student_id)->sole()->id;
+
+            $page = $this->get($classUrl)->assertOk();
+            $this->assertSame(count($draftIds), substr_count($page->getContent(), 'name="drafts[]"'));
+            $page->assertSee('Siap dikirim ('.count($draftIds).')');
+            foreach ($draftIds as $draftId) {
+                $page->assertSee('name="drafts[]" value="'.$draftId.'"', false);
+            }
+        }
+        $page->assertViewHas('enrollments', fn ($roster) => $roster->modelKeys() === [$third->id]);
+        $sendSection = Str::between($page->getContent(), 'id="kirim-nilai"', '</section>');
+        $this->assertStringNotContainsString('name="classroom_term_id"', $sendSection);
+
+        $this->post(route('guru.tahfidz-report.send', $term), ['drafts' => $draftIds])->assertSessionHasNoErrors()
+            ->assertSessionHas('status', 'Nilai 3 santri sudah dikirim ke wali kelas untuk diperiksa.');
+        foreach ([$first, $second, $third] as $enrollment) {
+            $this->assertDatabaseHas('tahfidz_report_entries', ['student_id' => $enrollment->student_id,
+                'version' => 2, 'status' => 'final', 'input_by' => $teacher->id, 'input_role' => $inputRole]);
+        }
     }
 
     #[DataProvider('reportModes')]

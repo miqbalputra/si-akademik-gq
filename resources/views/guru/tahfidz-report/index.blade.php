@@ -1,5 +1,9 @@
 @use('App\Services\TahfidzReportWorkflow')
 
+@php
+    $fields = TahfidzReportWorkflow::FIELDS;
+@endphp
+
 <x-layouts.portal title="Nilai Tahfidz Rapor" portalLabel="Portal Guru" breadcrumb="Nilai Tahfidz Rapor">
     <div class="space-y-5">
         <header class="flex flex-wrap items-end justify-between gap-3">
@@ -7,12 +11,14 @@
                 <h1 class="ui-page-title text-heading">Isi nilai Tahfidz</h1>
                 <p class="mt-2 text-muted">{{ $selfSelection ? 'Pilih kelas, lalu nama santri untuk mulai mengisi nilai.' : 'Pilih kelas dan santri halaqoh Anda untuk mengisi nilainya.' }}</p>
             </div>
-            @if ($enrollments->isNotEmpty())
+            @if ($enrollments->isNotEmpty() || $readyToSend->isNotEmpty())
                 <div class="flex flex-wrap gap-2">
                     @if ($readyToSend->isNotEmpty())
                         <a class="btn btn-outline" href="#kirim-nilai">Siap dikirim ({{ $readyToSend->count() }})</a>
                     @endif
-                    <a class="btn btn-outline" href="#unduh-daftar-santri">Unduh daftar santri</a>
+                    @if ($enrollments->isNotEmpty())
+                        <a class="btn btn-outline" href="#unduh-daftar-santri">Unduh daftar santri</a>
+                    @endif
                 </div>
             @endif
         </header>
@@ -133,7 +139,6 @@
         @else
             @php
                 $classFilters = array_filter(['academic_term_id' => $term->id, 'classroom_term_id' => $classroom?->id]);
-                $fields = TahfidzReportWorkflow::FIELDS;
                 $fieldLabels = array_values($fields);
                 $readyEnrollmentIds = $readyToSend->keyBy('id');
                 $statusLabels = [
@@ -282,48 +287,47 @@
                     @endforeach
                 </ul>
             </section>
+        @endif
 
-            @if ($readyToSend->isNotEmpty())
-                <section id="kirim-nilai" class="card-lg scroll-mt-36 space-y-3 p-4 sm:scroll-mt-24 sm:p-5" aria-labelledby="kirim-nilai-heading">
-                    <h2 id="kirim-nilai-heading" class="ui-card-title text-heading">Periksa nilai sebelum dikirim</h2>
-                    <p class="text-theme-sm text-muted">Periksa kelima isian setiap santri di daftar ini, lalu centang <strong>Sudah benar</strong> satu per satu.</p>
-                    <form method="POST" action="{{ route('guru.tahfidz-report.send', $term) }}" class="space-y-4" x-data="{ selected: [] }">
-                        @csrf
-                        @if ($classroom)
-                            <input type="hidden" name="classroom_term_id" value="{{ $classroom->id }}">
-                        @endif
-                        <fieldset class="divide-y divide-line rounded-xl border border-line">
-                            <legend class="sr-only">Santri dengan nilai lengkap</legend>
-                            @foreach ($readyToSend as $enrollment)
-                                @php $entry = $states[$enrollment->id]['entry']; @endphp
-                                <div class="space-y-3 px-4 py-3">
-                                    <div>
-                                        <h3 class="font-medium text-heading">{{ $enrollment->student->name }}</h3>
-                                        <p class="text-theme-xs text-muted">{{ $enrollment->classroomTerm->name }} · NIS {{ $enrollment->student->nis ?? '—' }}</p>
-                                    </div>
-                                    <dl class="grid grid-cols-2 gap-2 rounded-lg bg-surface-subtle p-3 sm:grid-cols-3 xl:grid-cols-5">
-                                        @foreach ($fields as $field => $label)
-                                            <div class="min-w-0">
-                                                <dt class="text-theme-xs text-muted">{{ $label }}</dt>
-                                                <dd class="break-words text-theme-sm font-medium text-heading">{{ $entry->$field }}</dd>
-                                            </div>
-                                        @endforeach
-                                    </dl>
-                                    <label class="inline-flex cursor-pointer items-center gap-2 py-1 text-theme-sm font-medium text-heading">
-                                        <input type="checkbox" name="drafts[]" value="{{ $entry->id }}" x-model="selected" required class="h-4 w-4 shrink-0 accent-brand-600">
-                                        <span>Sudah benar<span class="sr-only"> untuk {{ $enrollment->student->name }}</span></span>
-                                    </label>
+        @if ($readyToSend->isNotEmpty())
+            <section id="kirim-nilai" class="card-lg scroll-mt-36 space-y-3 p-4 sm:scroll-mt-24 sm:p-5" aria-labelledby="kirim-nilai-heading">
+                <h2 id="kirim-nilai-heading" class="ui-card-title text-heading">Periksa nilai sebelum dikirim</h2>
+                <p class="text-theme-sm text-muted">Draf yang siap dikirim dari semua kelas pada semester ini. Periksa kelima isian setiap santri, lalu centang <strong>Sudah benar</strong> satu per satu.</p>
+                <form method="POST" action="{{ route('guru.tahfidz-report.send', $term) }}" class="space-y-4" x-data="{ selected: [] }">
+                    @csrf
+                    <fieldset class="divide-y divide-line rounded-xl border border-line">
+                        <legend class="sr-only">Santri dengan nilai lengkap</legend>
+                        @foreach ($readyToSend as $enrollment)
+                            @php $entry = $states[$enrollment->id]['entry']; @endphp
+                            <div class="space-y-3 px-4 py-3">
+                                <div>
+                                    <h3 class="font-medium text-heading">{{ $enrollment->student->name }}</h3>
+                                    <p class="text-theme-xs text-muted">{{ $enrollment->classroomTerm->name }} · NIS {{ $enrollment->student->nis ?? '—' }}</p>
                                 </div>
-                            @endforeach
-                        </fieldset>
-                        <div class="flex flex-wrap items-center gap-3">
-                            <button class="btn btn-primary" type="submit" x-bind:disabled="selected.length !== {{ $readyToSend->count() }}">Kirim ke Wali Kelas</button>
-                            <p class="text-theme-sm text-muted" x-cloak aria-live="polite"><span x-text="selected.length">0</span> dari {{ $readyToSend->count() }} sudah benar</p>
-                        </div>
-                    </form>
-                </section>
-            @endif
+                                <dl class="grid grid-cols-2 gap-2 rounded-lg bg-surface-subtle p-3 sm:grid-cols-3 xl:grid-cols-5">
+                                    @foreach ($fields as $field => $label)
+                                        <div class="min-w-0">
+                                            <dt class="text-theme-xs text-muted">{{ $label }}</dt>
+                                            <dd class="break-words text-theme-sm font-medium text-heading">{{ $entry->$field }}</dd>
+                                        </div>
+                                    @endforeach
+                                </dl>
+                                <label class="inline-flex cursor-pointer items-center gap-2 py-1 text-theme-sm font-medium text-heading">
+                                    <input type="checkbox" name="drafts[]" value="{{ $entry->id }}" x-model="selected" required class="h-4 w-4 shrink-0 accent-brand-600">
+                                    <span>Sudah benar<span class="sr-only"> untuk {{ $enrollment->student->name }}</span></span>
+                                </label>
+                            </div>
+                        @endforeach
+                    </fieldset>
+                    <div class="flex flex-wrap items-center gap-3">
+                        <button class="btn btn-primary" type="submit" x-bind:disabled="selected.length !== {{ $readyToSend->count() }}">Kirim ke Wali Kelas</button>
+                        <p class="text-theme-sm text-muted" x-cloak aria-live="polite"><span x-text="selected.length">0</span> dari {{ $readyToSend->count() }} sudah benar</p>
+                    </div>
+                </form>
+            </section>
+        @endif
 
+        @if ($enrollments->isNotEmpty())
             <section id="unduh-daftar-santri" class="card-lg scroll-mt-36 space-y-3 p-4 sm:scroll-mt-24 sm:p-5" aria-labelledby="unduh-santri-heading">
                 <h2 id="unduh-santri-heading" class="ui-card-title text-heading">Unduh daftar santri</h2>
                 <p class="text-theme-sm text-muted">File Excel untuk catatan Anda. Isi dan simpan nilai rapor lewat formulir di halaman ini.</p>

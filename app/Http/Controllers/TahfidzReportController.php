@@ -58,17 +58,17 @@ class TahfidzReportController extends Controller
                     ->with('halaqah.teacher')->get()->groupBy('student_id')
                     ->map(fn ($members) => $members->count() === 1 ? $members->first()->halaqah->teacher : null);
         }
-        $enrollments = $roster ? $roster->when($classroom, fn ($query) => $query->where('classroom_term_id', $classroom->id))
-            ->with('student', 'classroomTerm')->orderBy('roll_number')->orderBy('student_id')->get()
+        $semesterEnrollments = $roster ? $roster->with('student', 'classroomTerm')->orderBy('roll_number')->orderBy('student_id')->get()
             ->sortBy(fn (ClassEnrollment $enrollment) => $enrollment->classroomTerm->name, SORT_NATURAL | SORT_FLAG_CASE) : collect();
+        $enrollments = $classroom ? $semesterEnrollments->where('classroom_term_id', $classroom->id)->values() : $semesterEnrollments;
         $selectedEnrollment = $enrollments->firstWhere('id', $filters['enrollment_id'] ?? null);
         abort_if(isset($filters['enrollment_id']) && ! $selectedEnrollment, 403);
         $states = [];
         $values = [];
         $lockedClasses = $classroom ? [$classroom->id => $this->workflow->isLocked($classroom)] : [];
-        if ($enrollments->isNotEmpty()) {
-            $sources = $this->sources->loadForTerm($term->id, $enrollments->pluck('student_id'));
-            foreach ($enrollments as $enrollment) {
+        if ($semesterEnrollments->isNotEmpty()) {
+            $sources = $this->sources->loadForTerm($term->id, $semesterEnrollments->pluck('student_id'));
+            foreach ($semesterEnrollments as $enrollment) {
                 $states[$enrollment->id] = $this->sources->resolve($sources, $enrollment->student_id);
                 $lockedClasses[$enrollment->classroom_term_id] ??= $this->workflow->isLocked($enrollment->classroomTerm);
             }
@@ -76,8 +76,8 @@ class TahfidzReportController extends Controller
                 $values = $this->sources->entryValues($sources, $selectedEnrollment->student_id);
             }
         }
-        $readyToSend = $enrollments->filter(fn (ClassEnrollment $enrollment) => ! $lockedClasses[$enrollment->classroom_term_id]
-            && $this->workflow->canSendDraft($states[$enrollment->id]['entry'], $request->user(), $term));
+        $readyToSend = $semesterEnrollments->filter(fn (ClassEnrollment $enrollment) => ! $lockedClasses[$enrollment->classroom_term_id]
+            && $this->workflow->canSendDraft($states[$enrollment->id]['entry'], $request->user(), $term))->values();
 
         return view('guru.tahfidz-report.index', compact(
             'terms', 'term', 'classrooms', 'classroom', 'enrollments', 'selectedEnrollment', 'states', 'values',
