@@ -4,7 +4,6 @@
     $breadcrumb = $isManagement ? 'Laporan Tasmi\'' : ($scope === 'homeroom' ? "Tasmi' Kelas Saya" : "Riwayat Tasmi'");
     $summary = $report['summary'];
     $records = $report['records'];
-    $exportQuery = request()->query();
 @endphp
 
 <x-layouts.portal :title="$pageTitle" :portal-label="$portalLabel" :breadcrumb="$breadcrumb">
@@ -22,14 +21,18 @@
                 @if($canEdit)
                     <a href="{{ route('guru.tasmi.create') }}" class="btn btn-primary text-theme-sm font-medium">Input Tasmi' baru</a>
                 @endif
-                <a href="{{ route($exportRoute, array_merge($exportQuery, ['format' => 'xlsx'])) }}" class="btn btn-outline text-theme-sm font-medium">Download Excel</a>
-                <a href="{{ route($exportRoute, array_merge($exportQuery, ['format' => 'pdf'])) }}" class="btn btn-outline text-theme-sm font-medium">Download PDF</a>
+                @if($isManagement)
+                    <a href="{{ route($exportRoute, ['format' => 'xlsx']) }}" class="btn btn-outline text-theme-sm font-medium">Unduh semua (Excel)</a>
+                    <a href="{{ route($exportRoute, ['format' => 'pdf']) }}" class="btn btn-outline text-theme-sm font-medium">Unduh semua (PDF)</a>
+                @else
+                    <a href="{{ route($exportRoute, array_merge($filters, ['format' => 'xlsx'])) }}" class="btn btn-outline text-theme-sm font-medium">Download Excel</a>
+                    <a href="{{ route($exportRoute, array_merge($filters, ['format' => 'pdf'])) }}" class="btn btn-outline text-theme-sm font-medium">Download PDF</a>
+                @endif
             </div>
         </header>
 
         @if($isManagement)
             @include('guru.tasmi.workflow-statistics')
-            <p role="note" class="ui-card p-4 text-theme-sm text-body">Daftar ini memuat semua status untuk pengawasan. Download Excel/PDF hanya memuat hasil yang sudah disetujui wali kelas untuk proses piagam, termasuk data lama yang telah diverifikasi.</p>
         @endif
 
         <div class="grid gap-3 sm:grid-cols-2 xl:grid-cols-5">
@@ -45,7 +48,7 @@
                 <div><p class="text-soft ui-metric-label">Filter laporan</p><h2 class="mt-1 text-heading ui-card-title">Temukan hasil yang diperlukan</h2></div>
                 <a href="{{ route($resetRoute) }}" class="text-theme-sm font-medium text-muted underline decoration-success-300 decoration-2 underline-offset-4 hover:text-success-ink">Reset filter</a>
             </div>
-            <form method="GET" class="grid gap-3 md:grid-cols-2 xl:grid-cols-4">
+            <form method="GET" action="{{ route($resetRoute) }}" class="grid gap-3 md:grid-cols-2 xl:grid-cols-4">
                 <label class="ui-field ui-form-label"><span>Semester</span><select name="academic_term_id"><option value="">Semua semester</option>@foreach($options['terms'] as $term)<option value="{{ $term->id }}" @selected((string)($filters['academic_term_id'] ?? '') === (string)$term->id)>{{ $term->name }}</option>@endforeach</select></label>
                 <label class="ui-field ui-form-label"><span>Kelas</span><select name="classroom_term_id"><option value="">Semua kelas</option>@foreach($options['classroomTerms'] as $classroomTerm)<option value="{{ $classroomTerm->id }}" @selected((string)($filters['classroom_term_id'] ?? '') === (string)$classroomTerm->id)>{{ $classroomTerm->classroom?->name ?? $classroomTerm->name }}</option>@endforeach</select></label>
                 <label class="ui-field ui-form-label"><span>Santri</span><select name="student_id"><option value="">Semua santri</option>@foreach($options['students'] as $student)<option value="{{ $student->id }}" @selected((string)($filters['student_id'] ?? '') === (string)$student->id)>{{ $student->name }}@if($student->nis) · {{ $student->nis }}@endif</option>@endforeach</select></label>
@@ -60,7 +63,15 @@
                 <label class="ui-field ui-form-label"><span>Persetujuan wali kelas</span><select name="review_status"><option value="">Semua status</option>@foreach(\App\Models\TasmiRecord::reviewStatusOptions() as $value => $label)<option value="{{ $value }}" @selected(($filters['review_status'] ?? '') === $value)>{{ $label }}</option>@endforeach</select></label>
                 <label class="ui-field ui-form-label"><span>Dari tanggal</span><input type="date" name="date_from" value="{{ $filters['date_from'] ?? '' }}"></label>
                 <label class="ui-field ui-form-label"><span>Sampai tanggal</span><input type="date" name="date_until" value="{{ $filters['date_until'] ?? '' }}"></label>
-                <div class="flex items-end"><button type="submit" class="btn btn-primary w-full text-theme-sm font-medium">Terapkan filter</button></div>
+                @if($isManagement)
+                    <div class="flex flex-wrap gap-2 md:col-span-2 xl:col-span-4">
+                        <button type="submit" class="btn btn-primary text-theme-sm font-medium">Terapkan filter</button>
+                        <button type="submit" formaction="{{ route($exportRoute, ['format' => 'xlsx']) }}" class="btn btn-outline text-theme-sm font-medium">Unduh sesuai filter (Excel)</button>
+                        <button type="submit" formaction="{{ route($exportRoute, ['format' => 'pdf']) }}" class="btn btn-outline text-theme-sm font-medium">Unduh sesuai filter (PDF)</button>
+                    </div>
+                @else
+                    <div class="flex items-end"><button type="submit" class="btn btn-primary w-full text-theme-sm font-medium">Terapkan filter</button></div>
+                @endif
             </form>
         </section>
 

@@ -190,7 +190,12 @@ class TasmiReportService
 
         return [
             'Semester' => $term?->name ?? 'Semua semester',
-            'Tanggal' => collect([$filters['date_from'] ?? null, $filters['date_until'] ?? null])->filter()->implode(' s.d. ') ?: 'Semua tanggal',
+            'Tanggal' => match (true) {
+                ! empty($filters['date_from']) && ! empty($filters['date_until']) => $filters['date_from'].' s.d. '.$filters['date_until'],
+                ! empty($filters['date_from']) => 'Mulai '.$filters['date_from'],
+                ! empty($filters['date_until']) => 'Sampai '.$filters['date_until'],
+                default => 'Semua tanggal',
+            },
             'Kelas' => $classroomTerm?->classroom?->name ?? $classroomTerm?->name ?? 'Semua kelas',
             'Kelompok kelas' => self::classGenderOptions()[$filters['gender_group'] ?? ''] ?? 'Semua kelompok kelas',
             'Santri' => $student?->name ?? 'Semua santri',
@@ -199,6 +204,7 @@ class TasmiReportService
             'Predikat' => TasmiRecord::predicateLabel($filters['predicate'] ?? null) ?? 'Semua predikat',
             'Persetujuan' => TasmiRecord::reviewStatusOptions()[$filters['review_status'] ?? ''] ?? 'Semua status',
             'PJ Tasmi\'' => $examiner?->name ?? 'Semua PJ Tasmi\'',
+            'Pencarian' => $filters['search'] ?? 'Semua nama / NIS',
         ];
     }
 

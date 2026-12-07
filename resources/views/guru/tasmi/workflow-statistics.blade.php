@@ -1,6 +1,6 @@
 @php
     $totals = $workflowStatistics['total'];
-    $columns = ['input' => 'Sudah diinput PJ', 'pending' => 'Menunggu approve wali kelas', 'approved' => 'Disetujui · siap unduh'];
+    $columns = ['input' => 'Sudah diinput PJ', 'pending' => 'Menunggu approve wali kelas', 'approved' => 'Disetujui · siap piagam'];
     $statQuery = request()->except(['page', 'review_status']);
 @endphp
 <section class="space-y-4" aria-labelledby="tasmi-workflow-statistics-title" data-tasmi-workflow-statistics>
@@ -12,7 +12,7 @@
         @foreach($columns as $key => $label)
             <article class="metric-card">
                 <p>{{ $label }}</p><strong>{{ number_format($totals[$key], 0, ',', '.') }}</strong>
-                <span>{{ $key === 'input' ? 'seluruh hasil yang tercatat' : ($key === 'pending' ? 'termasuk data lama yang belum diverifikasi' : 'tersedia dalam unduhan admin untuk piagam') }}</span>
+                <span>{{ $key === 'input' ? 'seluruh hasil yang tercatat' : ($key === 'pending' ? 'termasuk data lama yang belum diverifikasi' : 'pilih status disetujui untuk unduhan piagam') }}</span>
             </article>
         @endforeach
     </div>

@@ -91,7 +91,7 @@ class WaliKelasTasmiController extends Controller
         $reviews->review($request->user(), $tasmi_record, (int) $data['review_version'], $data['decision'], $data['correction_reason'] ?? null);
 
         return redirect()->route('guru.tasmi-wali.show', $tasmi_record)->with('status',
-            $data['decision'] === TasmiRecord::REVIEW_APPROVED ? 'Hasil Tasmi\' disetujui dan siap diunduh admin.' : 'Permintaan perbaikan sudah dikirim ke PJ Tasmi\'.');
+            $data['decision'] === TasmiRecord::REVIEW_APPROVED ? 'Hasil Tasmi\' disetujui dan siap untuk piagam.' : 'Permintaan perbaikan sudah dikirim ke PJ Tasmi\'.');
     }
 
     public function export(Request $request, string $format)

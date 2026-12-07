@@ -334,11 +334,11 @@ class TasmiReportFeatureTest extends TestCase
         $this->assertSame(1, DB::table('score_change_logs')->where('reason', 'approved_tasmi')->count());
     }
 
-    public function test_admin_download_contains_only_approved_records_and_edit_invalidates_approval(): void
+    public function test_admin_download_includes_all_statuses_and_can_filter_by_approval(): void
     {
         $ctx = $this->context();
         $approved = $this->record($ctx, Student::create(['name' => 'Santri Siap Piagam', 'gender' => 'male', 'nis' => '404', 'status' => 'active']));
-        $pending = $this->record($ctx, Student::create(['name' => 'Santri Belum Approve', 'gender' => 'male', 'nis' => '405', 'status' => 'active']));
+        $this->record($ctx, Student::create(['name' => 'Santri Belum Approve', 'gender' => 'male', 'nis' => '405', 'status' => 'active']));
         $legacy = $this->record($ctx, Student::create(['name' => 'Santri Data Lama', 'gender' => 'male', 'nis' => '406', 'status' => 'active']));
         DB::table('tasmi_records')->where('id', $legacy->id)->update(['review_status' => null]);
         $returned = $this->record($ctx, Student::create(['name' => 'Santri Perlu Koreksi', 'gender' => 'male', 'nis' => '407', 'status' => 'active']));
@@ -346,18 +346,32 @@ class TasmiReportFeatureTest extends TestCase
         $this->post(route('guru.tasmi-wali.review', $returned), ['review_version' => 0, 'decision' => 'correction_requested', 'correction_reason' => 'Tanggal salah'])->assertSessionHasNoErrors();
         $admin = User::factory()->create();
         $admin->assignRole('admin');
+        $allNames = ['Santri Siap Piagam', 'Santri Belum Approve', 'Santri Data Lama', 'Santri Perlu Koreksi'];
         $response = $this->actingAs($admin, 'admin')->get(route('admin.tasmi-report.export', 'xlsx'))->assertOk();
-        $text = $this->xlsxText($response->getContent());
-        $this->assertStringContainsString('Santri Siap Piagam', $text);
-        foreach (['Santri Belum Approve', 'Santri Data Lama', 'Santri Perlu Koreksi'] as $name) {
-            $this->assertStringNotContainsString($name, $text);
+        $unfiltered = $this->xlsxText($response->getContent());
+        $this->assertStringContainsString('Wali Kelas', $unfiltered);
+        foreach ($allNames as $name) {
+            $this->assertStringContainsString($name, $unfiltered);
         }
-        $this->assertStringContainsString('Wali Kelas', $text);
+        foreach ([
+            'approved' => ['Santri Siap Piagam'],
+            'pending' => ['Santri Belum Approve', 'Santri Data Lama'],
+            'correction_requested' => ['Santri Perlu Koreksi'],
+        ] as $status => $expected) {
+            $response = $this->get(route('admin.tasmi-report.export', ['format' => 'xlsx', 'review_status' => $status]))->assertOk();
+            $text = $this->xlsxText($response->getContent());
+            foreach ($expected as $name) {
+                $this->assertStringContainsString($name, $text);
+            }
+            foreach (array_diff($allNames, $expected) as $name) {
+                $this->assertStringNotContainsString($name, $text);
+            }
+        }
         // Observer also protects direct model/admin edits, including a day-label-only edit.
         $approved->refresh()->update(['exam_day_label' => 'Sabtu']);
         $this->assertSame('pending', $approved->fresh()->review_status);
         $this->assertNull($approved->fresh()->reviewed_at);
-        $response = $this->get(route('admin.tasmi-report.export', 'xlsx'))->assertOk();
+        $response = $this->get(route('admin.tasmi-report.export', ['format' => 'xlsx', 'review_status' => 'approved']))->assertOk();
         $this->assertStringNotContainsString('Santri Siap Piagam', $this->xlsxText($response->getContent()));
         $this->assertDatabaseCount('tasmi_records', 4);
     }
@@ -551,7 +565,7 @@ class TasmiReportFeatureTest extends TestCase
         $this->get(route('admin.tasmi-report.index', ['gender_group' => 'invalid']))->assertSessionHasErrors('gender_group');
     }
 
-    public function test_admin_gender_download_and_statistics_access_do_not_bypass_approval_or_roles(): void
+    public function test_admin_download_follows_examiner_gender_and_date_filters_and_keeps_role_checks(): void
     {
         $ctx = $this->statisticsContext();
         $this->actingAs($ctx['admin'], 'admin')->get('/admin/tasmi-records')->assertOk()->assertSee('Statistik & unduh Tasmi\'');
@@ -561,8 +575,23 @@ class TasmiReportFeatureTest extends TestCase
         $this->assertStringNotContainsString('Santri Statistik Ikhwan', $text);
         $response = $this->get(route('admin.tasmi-report.index', ['gender_group' => 'female', 'review_status' => 'pending']))->assertOk();
         $this->assertSame(1, $response->viewData('report')['summary']['total_records']);
-        $this->actingAs($ctx['kabag'], 'admin')->get(route('admin.tasmi-report.index'))->assertOk()->assertSee('data-tasmi-workflow-statistics', false);
+        $this->actingAs($ctx['kabag'], 'admin')->get(route('admin.tasmi-report.index', ['examiner_teacher_id' => $ctx['pj']->id]))
+            ->assertOk()
+            ->assertSee('data-tasmi-workflow-statistics', false)
+            ->assertSee('href="'.route('admin.tasmi-report.export', 'xlsx').'"', false)
+            ->assertSee('formaction="'.route('admin.tasmi-report.export', 'pdf').'"', false);
+
+        $filters = ['examiner_teacher_id' => $ctx['pj']->id, 'gender_group' => 'female', 'date_until' => '2026-08-15', 'page' => 2];
+        $response = $this->get(route('admin.tasmi-report.export', ['format' => 'xlsx', ...$filters]))->assertOk();
+        $text = $this->xlsxText($response->getContent());
+        $this->assertStringContainsString('Santri Statistik Akhwat', $text);
+        $this->assertStringContainsString('Menunggu persetujuan wali kelas', $text);
+        $this->assertStringNotContainsString('PJ Lain', $text);
+        $this->assertStringNotContainsString('Santri Statistik Ikhwan', $text);
+        $this->get(route('admin.tasmi-report.export', ['format' => 'pdf', ...$filters]))->assertOk()->assertDownload();
+
         $this->actingAs($ctx['pjUser'], 'admin')->get(route('admin.tasmi-report.index'))->assertForbidden();
+        $this->get(route('admin.tasmi-report.export', 'xlsx'))->assertForbidden();
         $this->actingAs($ctx['pjUser'], 'web')->get(route('guru.tasmi.records'))->assertOk()->assertDontSee('data-tasmi-workflow-statistics', false);
     }
 

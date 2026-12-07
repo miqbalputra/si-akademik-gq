@@ -73,14 +73,13 @@ class ManagementTasmiReportController extends Controller
     {
         $this->authorizeManagement($request);
         $filters = $this->validatedFilters($request);
-        $baseQuery = $this->reportService->forManagement()->where('review_status', TasmiRecord::REVIEW_APPROVED);
+        $baseQuery = $this->reportService->forManagement();
         $options = $this->reportService->options($baseQuery, true);
         $report = $this->reportService->exportReport(
             $this->reportService->applyFilters($baseQuery, $filters),
             $filters,
             $options,
         );
-        $report['filter_labels']['Persetujuan'] = 'Hanya hasil yang disetujui wali kelas — siap piagam';
 
         return $this->downloadService->download($report, $format, "Laporan Tasmi' Semua PJ", 'management');
     }

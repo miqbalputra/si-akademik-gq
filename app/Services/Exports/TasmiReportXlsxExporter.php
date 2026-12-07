@@ -2,6 +2,7 @@
 
 namespace App\Services\Exports;
 
+use PhpOffice\PhpSpreadsheet\Cell\DataType;
 use PhpOffice\PhpSpreadsheet\Style\Alignment;
 
 class TasmiReportXlsxExporter
@@ -76,7 +77,7 @@ class TasmiReportXlsxExporter
             $row++;
             $sheet->setCellValue("A{$row}", $label);
             $sheet->mergeCells("B{$row}:D{$row}");
-            $sheet->setCellValue("B{$row}", $value ?: 'Semua');
+            $sheet->setCellValueExplicit("B{$row}", $value === '' ? 'Semua' : $value, DataType::TYPE_STRING);
         }
         $this->theme->widths($sheet, [28, 22, 22, 22]);
     }
