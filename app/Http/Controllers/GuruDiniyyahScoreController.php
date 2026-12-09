@@ -224,6 +224,13 @@ class GuruDiniyyahScoreController extends Controller
         return response()->json($editor->add($assessmentSet, $request->user(), $data['type'], $data['expected_code']))->header('Cache-Control', 'private, no-store');
     }
 
+    public function removeComponent(Request $request, DiniyyahAssessmentSet $assessmentSet, int $componentId, DiniyyahTeacherScoreEditor $editor): JsonResponse
+    {
+        Gate::authorize('inputScores', $assessmentSet);
+
+        return response()->json($editor->remove($assessmentSet, $request->user(), $componentId))->header('Cache-Control', 'private, no-store');
+    }
+
     public function updateExamName(Request $request, DiniyyahAssessmentSet $assessmentSet, DiniyyahTeacherScoreEditor $editor): RedirectResponse
     {
         Gate::authorize('inputScores', $assessmentSet);

@@ -134,8 +134,36 @@ class DiniyyahTeacherScoreEditor
             $set->load('components');
 
             return [
-                'component' => ['id' => $component->id, 'name' => $component->inputLabel()],
+                'component' => ['id' => $component->id, 'name' => $component->inputLabel(), 'optional' => $component->isOptionalInputColumn()],
                 'order' => $builder->ordered($set)->pluck('id')->all(),
+                'next' => ['ulangan' => $builder->nextCode($set, 'ulangan'), 'tugas' => $builder->nextCode($set, 'tugas')],
+                'progress' => $this->progress($set),
+            ];
+        });
+    }
+
+    public function remove(DiniyyahAssessmentSet $set, User $user, int $componentId): array
+    {
+        return app(DiniyyahKkmResolver::class)->withClassLocks($set->classSubject->classroomTerm, function () use ($set, $user, $componentId) {
+            $this->authorize($set, $user);
+            abort_unless(in_array($set->assessment_method, ['weighted', 'practical'], true) && ! $set->classSubject->subject?->isSuluk(), 422, 'Penilaian ini tidak menggunakan ulangan harian atau tugas.');
+
+            $component = $set->gradingComponents()->lockForUpdate()->find($componentId);
+            abort_unless($component, 404, 'Kolom sudah tidak ada pada penilaian ini. Muat ulang halaman.');
+            abort_unless($component->isOptionalInputColumn(), 422, 'Hanya kolom tambahan Ulangan Harian atau Nilai Tugas yang bisa dihapus.');
+
+            // Deleting a component cascades to all its score rows, including archived scores.
+            $scores = $component->scores()->withTrashed()->lockForUpdate()->pluck('score');
+            abort_if($scores->contains(fn ($score) => $score !== null), 422, 'Kolom hanya bisa dihapus jika semua nilainya kosong.');
+
+            $component->delete();
+            activity('diniyyah')->performedOn($set)->causedBy($user)->event('component_removed')
+                ->withProperties(['component_id' => $component->id, 'code' => $component->code])->log('Menghapus kolom nilai opsional');
+
+            $set->load('components');
+            $builder = app(DiniyyahAssessmentComponentBuilder::class);
+
+            return [
                 'next' => ['ulangan' => $builder->nextCode($set, 'ulangan'), 'tugas' => $builder->nextCode($set, 'tugas')],
                 'progress' => $this->progress($set),
             ];

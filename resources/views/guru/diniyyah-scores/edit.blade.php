@@ -186,12 +186,21 @@
     </div>
 
     @if($canEdit && in_array($assessmentSet->assessment_method, ['weighted', 'practical'], true) && ! $assessmentSet->classSubject?->subject?->isSuluk())
-        <section class="mb-4 rounded-2xl glass-card p-4" aria-label="Tambah kolom nilai">
+        <section class="mb-4 rounded-2xl glass-card p-4" aria-label="Kelola kolom tambahan">
             <div class="flex flex-wrap items-center gap-3">
                 <button type="button" data-add-component="ulangan" class="btn btn-outline min-h-11">+ Ulangan Harian</button>
                 <button type="button" data-add-component="tugas" class="btn btn-outline min-h-11">+ Nilai Tugas</button>
             </div>
-            <p class="mt-2 text-theme-xs text-muted">Kolom bawaan tersedia sejak awal: Ulangan Harian 1, Ulangan Harian 2, dan Nilai Tugas 1. Tombol di atas menambah Ulangan Harian 3 atau Nilai Tugas 2 dan seterusnya sesuai kebutuhan. Kolom tambahan opsional; yang kosong tidak masuk rata-rata.</p>
+            <p class="mt-2 text-theme-xs text-muted">Kolom bawaan terdiri dari Ulangan Harian 1, Ulangan Harian 2, dan Nilai Tugas 1. Kolom tambahan yang kosong tidak masuk rata-rata. Untuk menghapus kolom tambahan, kosongkan nilai semua santri pada kolom itu.</p>
+            <div data-optional-components class="flex flex-wrap gap-x-2 [&>button]:mt-2">
+                @foreach ($assessmentSet->components as $component)
+                    @if ($component->isOptionalInputColumn())
+                        <button type="button" data-remove-component="{{ $component->id }}" data-component-name="{{ $component->inputLabel() }}" class="btn btn-outline min-h-11 text-theme-xs">Hapus {{ $component->inputLabel() }}</button>
+                    @endif
+                @endforeach
+            </div>
+            <p data-component-message role="status" class="mt-2 text-theme-xs text-heading" hidden></p>
+            <template data-remove-component-template><button type="button" class="btn btn-outline min-h-11 text-theme-xs"></button></template>
         </section>
     @endif
 

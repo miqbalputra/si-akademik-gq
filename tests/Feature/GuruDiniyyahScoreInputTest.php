@@ -218,7 +218,10 @@ class GuruDiniyyahScoreInputTest extends TestCase
         $oldDaily = $set->scores()->where('diniyyah_score_component_id', $daily->id)->sole()->toArray();
         $id = $this->postJson(route('guru.diniyyah-scores.components.store', $set), ['type' => 'ulangan', 'expected_code' => 'ulangan_harian_3'])->assertOk()->json('component.id');
         // Empty extra columns never become zero scores or change the prior result.
-        $this->postJson(route('guru.diniyyah-scores.components.store', $set), ['type' => 'tugas', 'expected_code' => 'nilai_tugas_2'])->assertOk();
+        $taskId = $this->postJson(route('guru.diniyyah-scores.components.store', $set), ['type' => 'tugas', 'expected_code' => 'nilai_tugas_2'])->assertOk()->json('component.id');
+        $removeDaily = route('guru.diniyyah-scores.components.destroy', [$set, $id]);
+        $this->get(route('guru.diniyyah-scores.edit', $set))->assertOk()
+            ->assertSee('Hapus Ulangan Harian 3')->assertSee('Hapus Nilai Tugas 2');
         $this->assertSame('86.00', $set->results()->sole()->final_score);
         $changes = [['enrollment_id' => $enrollment->id, 'component_id' => $id, 'score' => 60, 'original' => null]];
         $this->putJson(route('guru.diniyyah-scores.autosave', $set), ['changes' => $changes])->assertOk()
@@ -227,9 +230,45 @@ class GuruDiniyyahScoreInputTest extends TestCase
         $logCount = ScoreChangeLog::count();
         $this->putJson(route('guru.diniyyah-scores.autosave', $set), ['changes' => $changes])->assertOk();
         $this->assertSame($logCount, ScoreChangeLog::count());
+        $this->deleteJson($removeDaily)->assertUnprocessable()
+            ->assertJsonPath('message', 'Kolom hanya bisa dihapus jika semua nilainya kosong.');
+        $this->assertSame('82.00', $set->results()->sole()->final_score);
+
         $changes[0]['original'] = 60;
         $changes[0]['score'] = null;
         $this->putJson(route('guru.diniyyah-scores.autosave', $set), ['changes' => $changes])->assertOk()->assertJsonPath('rows.0.final_score', '86.00');
+        $this->deleteJson($removeDaily)->assertOk()
+            ->assertJsonPath('next.ulangan', 'ulangan_harian_3')->assertJsonPath('progress.total_cells', 3);
+        $this->deleteJson(route('guru.diniyyah-scores.components.destroy', [$set, $taskId]))->assertOk()
+            ->assertJsonPath('next.tugas', 'nilai_tugas_2')->assertJsonPath('progress.total_cells', 2);
+        $this->get(route('guru.diniyyah-scores.edit', $set))->assertOk()
+            ->assertDontSee('Hapus Ulangan Harian 3')->assertDontSee('Hapus Nilai Tugas 2');
+        $this->assertDatabaseMissing('diniyyah_score_components', ['id' => $id]);
+        $this->assertDatabaseMissing('diniyyah_score_components', ['id' => $taskId]);
+        $this->assertSame('86.00', $set->results()->sole()->final_score);
+        $this->assertSame($oldDaily, $set->scores()->where('diniyyah_score_component_id', $daily->id)->sole()->toArray());
+    }
+
+    public function test_optional_column_deletion_protects_default_columns_and_archived_zero_scores(): void
+    {
+        [$set, $teacher, $enrollment] = $this->makeInputContext();
+        app(DiniyyahAssessmentComponentBuilder::class)->createDefaults($set);
+        $this->actingAs($teacher->user);
+
+        foreach (['ulangan_harian_1', 'ulangan_harian_2', 'nilai_tugas'] as $code) {
+            $default = $set->components()->where('code', $code)->sole();
+            $this->deleteJson(route('guru.diniyyah-scores.components.destroy', [$set, $default]))->assertUnprocessable();
+            $this->assertModelExists($default);
+        }
+
+        $id = $this->postJson(route('guru.diniyyah-scores.components.store', $set), ['type' => 'tugas', 'expected_code' => 'nilai_tugas_2'])->assertOk()->json('component.id');
+        $score = $set->scores()->create(['diniyyah_score_component_id' => $id, 'class_enrollment_id' => $enrollment->id, 'score' => 0]);
+        $remove = route('guru.diniyyah-scores.components.destroy', [$set, $id]);
+        $this->deleteJson($remove)->assertUnprocessable();
+        $score->delete();
+        $this->deleteJson($remove)->assertUnprocessable();
+        $this->assertSoftDeleted($score);
+        $this->assertDatabaseHas('diniyyah_scores', ['id' => $score->id, 'score' => 0]);
     }
 
     public function test_stale_autosave_rolls_back_the_whole_batch(): void
@@ -315,14 +354,18 @@ class GuruDiniyyahScoreInputTest extends TestCase
         [$set, $teacher, $enrollment, $daily] = $this->makeInputContext();
         $changes = ['changes' => [['enrollment_id' => $enrollment->id, 'component_id' => $daily->id, 'score' => 80, 'original' => null]]];
         $component = ['type' => 'ulangan', 'expected_code' => 'ulangan_harian_3'];
+        $optional = $set->components()->create(['code' => 'ulangan_harian_3', 'name' => 'Ulangan Harian 3', 'component_group' => 'daily', 'is_required' => false]);
+        $remove = route('guru.diniyyah-scores.components.destroy', [$set, $optional]);
         $this->actingAs($this->makeTeacher('Guru lain')->user);
         $this->putJson(route('guru.diniyyah-scores.autosave', $set), $changes)->assertForbidden();
         $this->postJson(route('guru.diniyyah-scores.components.store', $set), $component)->assertForbidden();
+        $this->deleteJson($remove)->assertForbidden();
         $this->actingAs($teacher->user);
         foreach (['submitted', 'validated'] as $status) {
             $set->update(['status' => $status]);
             $this->putJson(route('guru.diniyyah-scores.autosave', $set), $changes)->assertForbidden();
             $this->postJson(route('guru.diniyyah-scores.components.store', $set), $component)->assertForbidden();
+            $this->deleteJson($remove)->assertForbidden();
         }
         $set->update(['status' => 'active']);
         $snapshot = DiniyyahLedgerSnapshot::create(['academic_term_id' => $enrollment->academic_term_id, 'classroom_term_id' => $enrollment->classroom_term_id, 'title' => 'Leger final', 'status' => 'locked']);
@@ -330,11 +373,13 @@ class GuruDiniyyahScoreInputTest extends TestCase
             ->assertSee('Kelas terkunci')->assertSee('Lihat Nilai')->assertDontSee('Perlu isi nilai');
         $this->putJson(route('guru.diniyyah-scores.autosave', $set), $changes)->assertForbidden();
         $this->postJson(route('guru.diniyyah-scores.components.store', $set), $component)->assertForbidden();
+        $this->deleteJson($remove)->assertForbidden();
         $this->get(route('guru.diniyyah-scores.edit', $set))->assertOk()->assertSee('Nilai hanya dapat dibaca.')->assertDontSee('data-add-component=', false);
         $snapshot->update(['status' => 'draft']);
         ReportCard::withoutEvents(fn () => ReportCard::create(['academic_term_id' => $enrollment->academic_term_id, 'classroom_term_id' => $enrollment->classroom_term_id, 'class_enrollment_id' => $enrollment->id, 'student_id' => $enrollment->student_id, 'report_type' => 'diniyyah', 'status' => 'published']));
         $this->putJson(route('guru.diniyyah-scores.autosave', $set), $changes)->assertForbidden();
         $this->postJson(route('guru.diniyyah-scores.components.store', $set), $component)->assertForbidden();
+        $this->deleteJson($remove)->assertForbidden();
     }
 
     public function test_direct_practice_setup_leaves_a_legacy_zero_grade_and_locked_ledger_unchanged(): void

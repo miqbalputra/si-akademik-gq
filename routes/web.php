@@ -268,6 +268,7 @@ Route::middleware(['auth:web', 'role:guru|admin|kabag_diniyyah'])
         Route::put('/{assessmentSet}/exam-name', [GuruDiniyyahScoreController::class, 'updateExamName'])->name('exam-name.update');
         Route::put('/{assessmentSet}/autosave', [GuruDiniyyahScoreController::class, 'autosave'])->name('autosave');
         Route::post('/{assessmentSet}/components', [GuruDiniyyahScoreController::class, 'addComponent'])->name('components.store');
+        Route::delete('/{assessmentSet}/components/{componentId}', [GuruDiniyyahScoreController::class, 'removeComponent'])->whereNumber('componentId')->name('components.destroy');
         Route::post('/{assessmentSet}/submit', [GuruDiniyyahScoreController::class, 'submit'])->name('submit');
     });
 

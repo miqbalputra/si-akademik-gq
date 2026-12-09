@@ -67,22 +67,32 @@ export function initDiniyyahScoreEditor() {
         const saveExamNameButton = examNameForm?.querySelector('button[type="submit"]');
         const examNameMissing = root.dataset.examNameMissing === '1';
         const addButtons = [...root.querySelectorAll('[data-add-component]')];
+        const optionalComponents = root.querySelector('[data-optional-components]');
+        const columnMessage = root.querySelector('[data-component-message]');
         const inputs = new Map([...root.querySelectorAll('input[data-score]')].map(input => [`${input.dataset.enrollmentId}-${input.dataset.componentId}`, input]));
-        let timer, adding = false, saving = false, blocked = false;
+        let timer, changingColumns = false, saving = false, blocked = false;
         let complete = submitButton ? !submitButton.disabled : false;
         const next = { ulangan: root.dataset.nextUlangan, tugas: root.dataset.nextTugas };
 
         function controls() {
-            saveButton.disabled = saving || adding || blocked;
-            const scoresPending = queue.dirty || saving || adding || blocked;
+            const busy = saving || changingColumns || blocked;
+            saveButton.disabled = busy;
+            const scoresPending = queue.dirty || busy;
             if (submitButton) submitButton.disabled = examNameMissing || !complete || scoresPending;
             if (saveExamNameButton) saveExamNameButton.disabled = scoresPending;
-            addButtons.forEach(button => { button.disabled = saving || adding || blocked; });
+            addButtons.forEach(button => { button.disabled = busy; });
+            optionalComponents?.querySelectorAll('[data-remove-component]').forEach(button => { button.disabled = busy; });
         }
         function showError(message) {
             error.textContent = message;
             error.hidden = false;
             status.textContent = 'Ada perubahan yang belum tersimpan.';
+        }
+        function showColumnMessage(message, failed = false) {
+            columnMessage.textContent = message;
+            columnMessage.classList.toggle('text-danger-ink', failed);
+            columnMessage.classList.toggle('text-heading', !failed);
+            columnMessage.hidden = false;
         }
         async function request(url, method, body) {
             const controller = new AbortController();
@@ -98,11 +108,13 @@ export function initDiniyyahScoreEditor() {
                     if ([401, 403, 409, 419].includes(response.status)) blocked = true;
                     let message = Object.values(data.errors ?? {}).flat()[0] ?? data.message;
                     if ([401, 419].includes(response.status)) message = 'Sesi berakhir. Salin isian yang belum tersimpan, lalu masuk kembali.';
-                    throw new Error(message || 'Penyimpanan gagal. Periksa koneksi lalu klik Simpan Perubahan.');
+                    throw new Error(message || (method === 'PUT' ? 'Penyimpanan gagal. Periksa koneksi lalu klik Simpan Perubahan.' : 'Kolom gagal diubah. Coba lagi.'));
                 }
                 return data;
             } catch (exception) {
-                if (exception.name === 'AbortError') throw new Error('Koneksi lambat. Klik Simpan Perubahan untuk mencoba lagi; isian belum dibuang.');
+                if (exception.name === 'AbortError') throw new Error(method === 'PUT'
+                    ? 'Koneksi lambat. Klik Simpan Perubahan untuk mencoba lagi; isian belum dibuang.'
+                    : 'Koneksi lambat. Periksa koneksi lalu coba lagi.');
                 throw exception;
             } finally { clearTimeout(requestTimeout); }
         }
@@ -169,6 +181,31 @@ export function initDiniyyahScoreEditor() {
                 controls();
             }
         }
+        function scheduleSave() {
+            clearTimeout(timer);
+            if (!changingColumns) timer = setTimeout(() => save(), 800);
+        }
+        async function changeColumns(message, change) {
+            if (changingColumns || saving || blocked) return;
+            changingColumns = true;
+            controls();
+            let saved = false;
+            try {
+                saved = await save(true);
+                if (!saved) {
+                    showColumnMessage(error.hidden ? 'Periksa isian nilai sebelum mengubah kolom.' : error.textContent, true);
+                    return;
+                }
+                showColumnMessage(message);
+                await change();
+            } catch (exception) {
+                showColumnMessage(exception.message === 'Failed to fetch' ? 'Koneksi terputus. Periksa koneksi lalu coba lagi.' : exception.message, true);
+            } finally {
+                changingColumns = false;
+                controls();
+                if (saved && queue.dirty && !blocked) scheduleSave();
+            }
+        }
         form.addEventListener('input', event => {
             const input = event.target;
             if (!input.matches('input[data-score]') || input.readOnly || input.disabled) return;
@@ -176,24 +213,19 @@ export function initDiniyyahScoreEditor() {
             queue.track(key, input.value, input.dataset.saved, input.checkValidity(), { enrollment_id: Number(input.dataset.enrollmentId), component_id: Number(input.dataset.componentId) });
             if (!blocked) { error.hidden = true; status.textContent = 'Perubahan belum tersimpan…'; }
             controls();
-            clearTimeout(timer);
-            timer = setTimeout(() => save(), 800);
+            scheduleSave();
         });
-        form.addEventListener('submit', event => { event.preventDefault(); save(true); });
+        form.addEventListener('submit', event => { event.preventDefault(); if (!changingColumns) save(true); });
         submitForm?.addEventListener('submit', event => {
-            if (queue.dirty || saving || adding || blocked) { event.preventDefault(); showError('Simpan seluruh perubahan sebelum mengajukan nilai.'); }
+            if (queue.dirty || saving || changingColumns || blocked) { event.preventDefault(); showError('Simpan seluruh perubahan sebelum mengajukan nilai.'); }
         });
         window.addEventListener('beforeunload', event => {
-            if (queue.dirty || saving || adding) { event.preventDefault(); event.returnValue = ''; }
+            if (queue.dirty || saving || changingColumns) { event.preventDefault(); event.returnValue = ''; }
         });
-        window.addEventListener('online', () => { if (queue.dirty && !blocked) save(); });
+        window.addEventListener('online', () => { if (queue.dirty && !changingColumns && !blocked) save(); });
 
-        addButtons.forEach(button => button.addEventListener('click', async () => {
-            if (adding || saving || blocked || !await save(true)) return;
-            adding = true;
-            status.textContent = 'Menambah kolom…';
-            controls();
-            try {
+        addButtons.forEach(button => button.addEventListener('click', () => {
+            changeColumns('Menambah kolom…', async () => {
                 const type = button.dataset.addComponent;
                 const data = await request(root.dataset.componentUrl, 'POST', { type, expected_code: next[type] });
                 const component = data.component;
@@ -203,7 +235,7 @@ export function initDiniyyahScoreEditor() {
                     const heading = document.createElement('th');
                     heading.dataset.componentId = component.id;
                     heading.className = 'px-6 py-4 text-theme-xs font-medium';
-                    heading.textContent = `${component.name} (tambahan opsional)`;
+                    heading.textContent = component.optional ? `${component.name} (tambahan opsional)` : component.name;
                     const nextCell = row => following.map(id => row.querySelector(`[data-component-id="${id}"]`)).find(Boolean);
                     headingRow.insertBefore(heading, nextCell(headingRow) ?? headingRow.querySelector('[data-result-heading]'));
                     rows.forEach(row => {
@@ -219,12 +251,49 @@ export function initDiniyyahScoreEditor() {
                         inputs.set(`${row.dataset.enrollmentId}-${component.id}`, input);
                     });
                 }
+                if (component.optional && !optionalComponents.querySelector(`[data-remove-component="${component.id}"]`)) {
+                    const removeButton = root.querySelector('[data-remove-component-template]').content.firstElementChild.cloneNode(true);
+                    Object.assign(removeButton.dataset, { removeComponent: component.id, componentName: component.name });
+                    removeButton.textContent = `Hapus ${component.name}`;
+                    const nextButton = following.map(id => optionalComponents.querySelector(`[data-remove-component="${id}"]`)).find(Boolean);
+                    optionalComponents.insertBefore(removeButton, nextButton ?? null);
+                }
                 Object.assign(next, data.next);
                 progress(data.progress);
-                status.textContent = `${component.name} ditambahkan. Nilai lama tetap tersimpan.`;
-            } catch (exception) { showError(exception.message); }
-            finally { adding = false; controls(); }
+                showColumnMessage(`${component.name} ditambahkan.`);
+            });
         }));
+        optionalComponents?.addEventListener('click', event => {
+            const button = event.target.closest('[data-remove-component]');
+            if (!button || button.disabled) return;
+            const { removeComponent: id, componentName: name } = button.dataset;
+            const columnInputs = [...form.querySelectorAll(`input[data-score][data-component-id="${id}"]`)];
+            const hasValues = () => columnInputs.some(input => input.value !== '' || input.validity.badInput);
+            const emptyMessage = `Kosongkan semua nilai di kolom ${name} sebelum menghapusnya.`;
+            if (hasValues()) {
+                showColumnMessage(emptyMessage, true);
+                return;
+            }
+            changeColumns(`Menghapus ${name}…`, async () => {
+                if (hasValues()) throw new Error(emptyMessage);
+                columnInputs.forEach(input => { input.readOnly = true; });
+                try {
+                    const data = await request(`${root.dataset.componentUrl}/${id}`, 'DELETE');
+                    columnInputs.forEach(input => {
+                        const key = `${input.dataset.enrollmentId}-${id}`;
+                        inputs.delete(key);
+                        queue.entries.delete(key);
+                    });
+                    form.querySelectorAll(`th[data-component-id="${id}"], td[data-component-id="${id}"]`).forEach(cell => cell.remove());
+                    button.remove();
+                    Object.assign(next, data.next);
+                    progress(data.progress);
+                    showColumnMessage(`${name} dihapus.`);
+                } finally {
+                    columnInputs.forEach(input => { input.readOnly = false; });
+                }
+            });
+        });
         // A failed traditional submission may have restored old() values. They
         // must remain dirty until this editor has confirmed them with the server.
         inputs.forEach(input => {
