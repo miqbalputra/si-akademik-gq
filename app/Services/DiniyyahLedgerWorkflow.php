@@ -2,17 +2,89 @@
 
 namespace App\Services;
 
+use App\Models\ClassroomTerm;
 use App\Models\DiniyyahAssessmentSet;
 use App\Models\DiniyyahLedgerSnapshot;
 use App\Models\User;
 use DomainException;
+use Illuminate\Database\Eloquent\Collection;
+use Illuminate\Support\Facades\DB;
 
 class DiniyyahLedgerWorkflow
 {
+    public function sealDiniyyah(ClassroomTerm $classroom, User $user): DiniyyahLedgerSnapshot
+    {
+        return app(DiniyyahKkmResolver::class)->withClassLocks($classroom, function () use ($classroom, $user): DiniyyahLedgerSnapshot {
+            $snapshot = $classroom->diniyyahLedgerSnapshots()->lockForUpdate()->first();
+            $revisions = $snapshot?->revisions()->whereNull('closed_at')->get();
+            if ($snapshot?->diniyyahIsLocked() && $revisions->isEmpty()) {
+                throw new DomainException('Leger Diniyyah sudah dikunci.');
+            }
+
+            $progress = app(DiniyyahInputProgressService::class)->forClassroom($classroom);
+            if ($progress['enrollments']->isEmpty() || $progress['columns']->isEmpty()) {
+                throw new DomainException('Kelas perlu memiliki santri aktif dan mata pelajaran Diniyyah.');
+            }
+            if ($progress['incomplete']->isNotEmpty()) {
+                $subjects = $progress['incomplete']->map(fn ($column) => $column['name'].' ('.$column['teachers'].')')->unique()->join(', ');
+                throw new DomainException('Mata pelajaran belum selesai input nilai Diniyyah: '.$subjects.'.');
+            }
+
+            if ($revisions?->isNotEmpty()) {
+                $this->relockDiniyyah($snapshot, $revisions, $user);
+
+                return $snapshot->refresh();
+            }
+
+            $snapshot = app(DiniyyahLedgerGenerator::class)->generate($classroom, $user->id, includeTahfidz: true, notify: false);
+            $data = $snapshot->snapshot_data;
+            $data['diniyyah_sealed_scores'] = app(DiniyyahCombinedLedger::class)->diniyyahFingerprint($snapshot, gradesOnly: true);
+            $snapshot->update(['diniyyah_locked_at' => now(), 'snapshot_data' => $data]);
+            activity('academic-data')->performedOn($snapshot)->causedBy($user)->log('diniyyah_ledger_scores_locked');
+            if ($this->readiness($snapshot)['blocking_reason'] === null) {
+                $this->lock($snapshot, $user);
+            }
+
+            return $snapshot;
+        });
+    }
+
+    private function relockDiniyyah(DiniyyahLedgerSnapshot $snapshot, Collection $revisions, User $user): void
+    {
+        $edited = $revisions->whereNotNull('edited_at');
+        $changed = false;
+        if ($edited->isNotEmpty()) {
+            $snapshot->load('rows.cells');
+            DB::table('diniyyah_ledger_versions')->insert([
+                'ledger_id' => $snapshot->id,
+                'ledger_data' => json_encode($snapshot->toArray(), JSON_THROW_ON_ERROR),
+                'archived_at' => now(),
+            ]);
+            $changed = app(DiniyyahCombinedLedger::class)->applyDiniyyahRevisions($snapshot, $edited->pluck('assessment_set_id'));
+        }
+        $snapshot->update(['diniyyah_locked_at' => now()]);
+        $snapshot->revisions()->whereIn('id', $revisions->modelKeys())->update(['closed_at' => now()]);
+        if ($changed && in_array($snapshot->status, ['locked', 'published'], true)) {
+            $snapshot->update(['locked_at' => now(), 'locked_by' => $user->id]);
+            app(ReportCardAutomation::class)->refreshAfterLedgerRevision($snapshot, $user, $edited->first()->opened_by);
+        }
+        activity('academic-data')->performedOn($snapshot)->causedBy($user)
+            ->withProperties(['revision_ids' => $revisions->modelKeys()])->log('diniyyah_ledger_scores_relocked');
+    }
+
     public function lock(DiniyyahLedgerSnapshot $snapshot, User $user): void
     {
         app(DiniyyahKkmResolver::class)->withClassLocks($snapshot->classroomTerm, function () use ($snapshot, $user): void {
             $snapshot = DiniyyahLedgerSnapshot::whereKey($snapshot->id)->lockForUpdate()->firstOrFail();
+            if ($snapshot->revisions()->whereNull('closed_at')->exists()) {
+                throw new DomainException('Ada revisi nilai. Gunakan Kunci Ulang Leger Diniyyah.');
+            }
+            if (isset($snapshot->snapshot_data['attendance_fingerprint']) && ($snapshot->snapshot_data['layout_version'] ?? '') === 'combined-v1') {
+                $progress = app(DiniyyahInputProgressService::class)->forClassroom($snapshot->classroomTerm);
+                if ($progress['columns']->isEmpty() || $progress['incomplete']->isNotEmpty() || $progress['enrollments']->isEmpty()) {
+                    throw new DomainException('Periksa kelengkapan nilai Diniyyah di Alur Nilai & Rapor.');
+                }
+            }
             $this->ensureKkmCurrent($snapshot);
             $this->lockOpenSnapshot($snapshot, $user);
             if (($snapshot->snapshot_data['layout_version'] ?? '') === 'combined-v1') {
@@ -158,7 +230,8 @@ class DiniyyahLedgerWorkflow
         foreach ($sets as $set) {
             $column = $columns->firstWhere('assessment_set_id', $set->id);
             $current = app(DiniyyahKkmResolver::class)->ensureApproved($set);
-            if (($column['kkm_revision_id'] ?? null) !== $current['kkm_revision_id'] || $set->status !== 'validated') {
+            if (($column['kkm_revision_id'] ?? null) !== $current['kkm_revision_id']
+                || (($snapshot->snapshot_data['layout_version'] ?? '') !== 'combined-v1' && $set->status !== 'validated')) {
                 throw new DomainException('Versi KKM atau validasi nilai berubah. Generate ulang leger.');
             }
         }

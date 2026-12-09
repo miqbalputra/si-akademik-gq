@@ -6,6 +6,7 @@ use App\Jobs\GenerateReportCardPdf;
 use App\Models\DiniyyahLedgerSnapshot;
 use App\Models\ReportCard;
 use App\Services\DiniyyahLedgerAccess;
+use App\Services\DiniyyahGradeLock;
 use App\Services\ReportCardAutomation;
 use App\Services\ReportCardBulkWorkflow;
 use App\Services\ReportCardPrintOptions;
@@ -87,6 +88,7 @@ class ReportCardController extends Controller
     public function print(Request $request, ReportCard $reportCard): View|RedirectResponse
     {
         Gate::authorize('view', $reportCard);
+        $this->ensureCanPrint($request, $reportCard);
         $this->recordAccess($request, $reportCard, 'printed');
 
         $reportCard->load(['academicTerm.academicYear', 'classroomTerm', 'student', 'lines', 'attendance', 'signatures']);
@@ -111,6 +113,7 @@ class ReportCardController extends Controller
     public function downloadPdf(Request $request, ReportCard $reportCard): Response|StreamedResponse|RedirectResponse
     {
         Gate::authorize('view', $reportCard);
+        $this->ensureCanPrint($request, $reportCard);
         $this->recordAccess($request, $reportCard, 'pdf_downloaded');
 
         $reportCard->load(['academicTerm.academicYear', 'classroomTerm', 'student', 'lines', 'attendance', 'signatures']);
@@ -153,6 +156,7 @@ class ReportCardController extends Controller
     public function generatePdf(Request $request, ReportCard $reportCard): RedirectResponse
     {
         Gate::authorize('view', $reportCard);
+        $this->ensureCanPrint($request, $reportCard);
         $this->recordAccess($request, $reportCard, 'pdf_generation_requested');
 
         GenerateReportCardPdf::dispatch($reportCard->id);
@@ -180,8 +184,9 @@ class ReportCardController extends Controller
         $readiness = $f4Cards->mapWithKeys(fn (ReportCard $card) => [$card->id => $service->readiness($card)]);
         $archiveIds = $archives->modelKeys();
         $missingCount = $snapshot->rows()->whereHas('classEnrollment.student', fn ($q) => $q->where('status', 'active'))->count() - $cards->count();
+        $ledgerRevisionPending = $snapshot->revisions()->whereNull('closed_at')->exists();
 
-        return view('report-cards.classroom', compact('snapshot', 'cards', 'readiness', 'missingCount', 'archiveIds'));
+        return view('report-cards.classroom', compact('snapshot', 'cards', 'readiness', 'missingCount', 'archiveIds', 'ledgerRevisionPending'));
     }
 
     public function printClass(Request $request, DiniyyahLedgerSnapshot $snapshot): View|RedirectResponse
@@ -245,9 +250,20 @@ class ReportCardController extends Controller
 
     private function ensureClassComplete(DiniyyahLedgerSnapshot $snapshot, Collection $cards): void
     {
+        if ($snapshot->revisions()->whereNull('closed_at')->exists()) {
+            throw new DomainException('Kunci ulang leger Diniyyah sebelum mencetak rapor.');
+        }
         $expected = $snapshot->rows()->whereHas('classEnrollment.student', fn ($q) => $q->where('status', 'active'))->pluck('class_enrollment_id');
         if ($expected->diff($cards->pluck('class_enrollment_id'))->isNotEmpty()) {
             throw new DomainException('Masih ada santri yang rapornya belum dibuat. Buat rapor yang belum ada sebelum mencetak seluruh kelas.');
+        }
+    }
+
+    private function ensureCanPrint(Request $request, ReportCard $reportCard): void
+    {
+        if ($reportCard->report_type === 'diniyyah' && $request->user()->hasAnyRole(['guru', 'admin', 'kabag_diniyyah', 'kepala_sekolah'])) {
+            abort_if(app(DiniyyahGradeLock::class)->hasPendingRevision($reportCard->classroom_term_id), 409,
+                'Kunci ulang leger Diniyyah sebelum mencetak rapor.');
         }
     }
 

@@ -48,12 +48,12 @@ class ReportCardGenerator
         });
     }
 
-    public function generateFromLedgerRow(DiniyyahLedgerSnapshot $snapshot, DiniyyahLedgerRow $row, ?int $generatedBy = null, bool $includeArchivedStudents = false): ReportCard
+    public function generateFromLedgerRow(DiniyyahLedgerSnapshot $snapshot, DiniyyahLedgerRow $row, ?int $generatedBy = null, bool $includeArchivedStudents = false, bool $preserveOtherLines = false): ReportCard
     {
-        return app(DiniyyahKkmResolver::class)->withClassLocks($snapshot->classroomTerm, fn () => $this->persistLedgerRow($snapshot, $row, $generatedBy, $includeArchivedStudents));
+        return app(DiniyyahKkmResolver::class)->withClassLocks($snapshot->classroomTerm, fn () => $this->persistLedgerRow($snapshot, $row, $generatedBy, $includeArchivedStudents, $preserveOtherLines));
     }
 
-    private function persistLedgerRow(DiniyyahLedgerSnapshot $snapshot, DiniyyahLedgerRow $row, ?int $generatedBy, bool $includeArchivedStudents): ReportCard
+    private function persistLedgerRow(DiniyyahLedgerSnapshot $snapshot, DiniyyahLedgerRow $row, ?int $generatedBy, bool $includeArchivedStudents, bool $preserveOtherLines): ReportCard
     {
         $this->ensureSnapshotCanGenerateReportCards($snapshot);
         if ((int) $row->diniyyah_ledger_snapshot_id !== (int) $snapshot->id) {
@@ -124,7 +124,7 @@ class ReportCardGenerator
             ]));
         }
 
-        $reportCard->lines()->delete();
+        $reportCard->lines()->when($preserveOtherLines, fn ($query) => $query->where('source_type', 'diniyyah_assessment_set'))->delete();
 
         foreach ($scoreCells as $cell) {
             $assessmentSet = $assessmentSets->get($cell->source_id);
@@ -201,6 +201,9 @@ class ReportCardGenerator
 
     private function ensureSnapshotCanGenerateReportCards(DiniyyahLedgerSnapshot $snapshot): void
     {
+        if ($snapshot->revisions()->whereNull('closed_at')->exists()) {
+            throw new DomainException('Kunci ulang leger Diniyyah sebelum membuat rapor.');
+        }
         if (! in_array($snapshot->status, ['locked', 'published'], true)) {
             throw new DomainException('Rapor hanya bisa dibuat dari leger yang sudah dikunci.');
         }

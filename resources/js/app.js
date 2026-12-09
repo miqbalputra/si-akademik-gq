@@ -2,6 +2,7 @@ import Chart from 'chart.js/auto';
 import Alpine from 'alpinejs';
 import './guru-navigation';
 import { initDiniyyahScoreEditor } from './diniyyah-score-editor';
+import { initDiniyyahLiveLedger } from './diniyyah-live-ledger';
 
 window.Chart = Chart;
 window.Alpine = Alpine;
@@ -594,6 +595,7 @@ function initJournalOverdueReminder() {
 
 function init() {
     initDiniyyahScoreEditor();
+    initDiniyyahLiveLedger();
     initTheme();
     registerPwaServiceWorker();
     initPwaInstallPrompt();

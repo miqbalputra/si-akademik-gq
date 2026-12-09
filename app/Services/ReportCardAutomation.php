@@ -7,9 +7,26 @@ use App\Models\ReportCard;
 use App\Models\User;
 use DomainException;
 
-/** Only insert missing cards; automatic processing never refreshes old cards. */
 class ReportCardAutomation
 {
+    public function refreshAfterLedgerRevision(DiniyyahLedgerSnapshot $snapshot, User $homeroom, ?int $authorizedBy): void
+    {
+        $snapshot->load('rows.cells', 'rows.classEnrollment.student');
+        $cards = ReportCard::where('classroom_term_id', $snapshot->classroom_term_id)
+            ->where('academic_term_id', $snapshot->academic_term_id)->where('report_type', 'diniyyah')
+            ->orderBy('id')->lockForUpdate()->get()->keyBy('class_enrollment_id');
+        foreach ($snapshot->rows as $row) {
+            if ($row->classEnrollment?->student?->status !== 'active') {
+                continue;
+            }
+            $card = $cards->get($row->class_enrollment_id);
+            if ($card) {
+                app(ReportCardWorkflow::class)->archiveAndReopen($card, 'Leger Diniyyah dikunci ulang setelah revisi nilai.', $authorizedBy);
+            }
+            app(ReportCardGenerator::class)->generateFromLedgerRow($snapshot, $row, $homeroom->id, preserveOtherLines: true);
+        }
+    }
+
     public function refreshRevision(ReportCard $card, User $user): ReportCard
     {
         if (! $user->hasAnyRole(['admin', 'kabag_diniyyah'])) {

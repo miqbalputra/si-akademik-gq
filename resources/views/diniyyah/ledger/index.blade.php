@@ -8,6 +8,7 @@
             <section class="rounded-2xl border border-line bg-surface p-5">
                 <h2 class="ui-card-title">{{ $classroom->name }}</h2><p class="mt-1 text-muted">{{ $classroom->academicTerm?->academicYear?->name }} · {{ $classroom->academicTerm?->name }}</p>
                 <div class="mt-4 flex flex-wrap gap-3">
+                    <a class="btn btn-outline" href="{{ route('guru.report-workflow', ['classroom_term_id' => $classroom->id]) }}">Pantau nilai Diniyyah</a>
                     @if($snapshot)<a class="btn" href="{{ route('diniyyah.ledger.show', $snapshot) }}">Buka leger · {{ \App\Support\UiLabel::statusLabel($snapshot->status) }}</a>@endif
                     @if(! $snapshot || !in_array($snapshot->status, ['locked','published'], true))<form method="POST" action="{{ route('diniyyah.ledger.generate', $classroom) }}">@csrf<button class="btn btn-primary">{{ $snapshot ? 'Segarkan draf leger' : 'Buat draf leger' }}</button></form>@endif
                 </div>

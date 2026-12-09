@@ -35,6 +35,7 @@ class ReportCardWorkflow
 
     private function lockOpenReport(ReportCard $reportCard, User $user): void
     {
+        $this->ensureLedgerRevisionsAreClosed($reportCard);
         if ($reportCard->status !== 'draft') {
             throw new DomainException('Hanya rapor draf yang dapat dikunci.');
         }
@@ -65,12 +66,13 @@ class ReportCardWorkflow
 
     public function publish(ReportCard $reportCard, User $user): void
     {
-        DB::transaction(fn () => $this->publishLocked(ReportCard::whereKey($reportCard->id)->lockForUpdate()->firstOrFail(), $user));
+        app(DiniyyahKkmResolver::class)->withClassLocks($reportCard->classroomTerm, fn () => $this->publishLocked(ReportCard::whereKey($reportCard->id)->lockForUpdate()->firstOrFail(), $user));
         $reportCard->refresh();
     }
 
     private function publishLocked(ReportCard $reportCard, User $user): void
     {
+        $this->ensureLedgerRevisionsAreClosed($reportCard);
         if ($reportCard->status !== 'locked') {
             throw new DomainException('Rapor harus dikunci sebelum dipublish.');
         }
@@ -116,6 +118,13 @@ class ReportCardWorkflow
         }
     }
 
+    private function ensureLedgerRevisionsAreClosed(ReportCard $reportCard): void
+    {
+        if ($reportCard->report_type === 'diniyyah' && app(DiniyyahGradeLock::class)->hasPendingRevision($reportCard->classroom_term_id)) {
+            throw new DomainException('Kunci ulang leger Diniyyah sebelum mengunci atau menerbitkan rapor.');
+        }
+    }
+
     private function printProblems(ReportCard $reportCard): array
     {
         $print = app(ReportCardPrintService::class);
@@ -148,8 +157,17 @@ class ReportCardWorkflow
                 throw new DomainException('Revisi tersedia untuk rapor terbit atau rapor F4 terkunci yang pelengkapnya masih kurang.');
             }
 
-            $revisionNumber = (int) $reportCard->revisionLogs()->max('revision_number') + 1;
-            $beforeData = $reportCard->toArray();
+            $this->archiveAndReopen($reportCard, $reason, $user->id);
+        });
+    }
+
+    /** The ledger workflow calls this after a recorded administrative grant. */
+    public function archiveAndReopen(ReportCard $reportCard, string $reason, ?int $authorizedBy): void
+    {
+        $reportCard->loadMissing('lines', 'attendance', 'signatures');
+        $revisionNumber = (int) $reportCard->revisionLogs()->max('revision_number') + 1;
+        $beforeData = $reportCard->toArray();
+        if ($reportCard->status !== 'draft') {
             $reportCard->authorizeRevisionTransition();
             $reportCard->update([
                 'status' => 'draft',
@@ -158,17 +176,17 @@ class ReportCardWorkflow
                 'locked_at' => null,
                 'locked_by' => null,
             ]);
+        }
 
-            ReportCardRevisionLog::create([
-                'report_card_id' => $reportCard->id,
-                'revision_number' => $revisionNumber,
-                'action' => 'opened',
-                'reason' => $reason,
-                'before_data' => $beforeData,
-                'performed_by' => $user->id,
-                'performed_at' => now(),
-            ]);
-        });
+        ReportCardRevisionLog::create([
+            'report_card_id' => $reportCard->id,
+            'revision_number' => $revisionNumber,
+            'action' => 'opened',
+            'reason' => $reason,
+            'before_data' => $beforeData,
+            'performed_by' => $authorizedBy,
+            'performed_at' => now(),
+        ]);
     }
 
     // ── Notifikasi ────────────────────────────────────────────────────────

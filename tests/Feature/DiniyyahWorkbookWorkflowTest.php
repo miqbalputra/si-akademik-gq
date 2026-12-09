@@ -29,10 +29,10 @@ use App\Models\TahfidzUasResult;
 use App\Models\Teacher;
 use App\Models\User;
 use App\Services\DiniyyahAssessmentComponentBuilder;
-use App\Services\DiniyyahAssessmentWorkflow;
 use App\Services\DiniyyahLedgerGenerator;
 use App\Services\DiniyyahLedgerWorkflow;
 use App\Services\DiniyyahScoreCalculator;
+use App\Services\ReportCardGenerator;
 use App\Services\ReportCardPrintService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Storage;
@@ -123,7 +123,7 @@ class DiniyyahWorkbookWorkflowTest extends TestCase
 
         $subject = DiniyyahSubject::create(['code' => 'adab', 'name' => 'Adab']);
         $c['ct']->diniyyahClassSubjects()->create(['subject_id' => $subject->id, 'assessment_method' => 'direct_final']);
-        $this->get($guide)->assertOk()->assertSee('Set penilaian belum dibuat untuk Adab');
+        $this->get($guide)->assertOk()->assertSee('Mata pelajaran Adab belum selesai input nilai Diniyyah.');
         $this->from(route('diniyyah.ledger.show', $snapshot))->post(route('diniyyah.ledger.lock', $snapshot))
             ->assertSessionHasErrors('ledger');
         $this->assertSame('draft', $snapshot->fresh()->status);
@@ -145,7 +145,7 @@ class DiniyyahWorkbookWorkflowTest extends TestCase
 
         $this->actingAs($c['teachers']['wali']->user)->get(route('guru.report-workflow'))->assertOk()
             ->assertViewHas('classroom', fn ($class) => $class->is($c['ct']))
-            ->assertSee('Menunggu validasi Kabag Diniyyah atau Admin.')
+            ->assertSee('Mata pelajaran Fiqih belum selesai input nilai Diniyyah.')
             ->assertSee('Santri Belum Dikirim')->assertSee('Periksa Tahfidz 1 santri')
             ->assertSee(route('guru.tahfidz-report.monitor', ['classroom' => $c['ct'], 'status' => 'review']))
             ->assertDontSee('Buat dan tinjau rekap');
@@ -205,6 +205,13 @@ class DiniyyahWorkbookWorkflowTest extends TestCase
         $this->assertTrue($result->is_complete);
         $this->assertSame('60.00', $components['keaktifan_presensi']->scores()->sole()->score);
         $this->get(route('guru.diniyyah-scores.edit', $set))->assertOk()->assertSee('(bawaan)');
+
+        $this->actingAs($c['teachers']['wali']->user)->post(route('diniyyah.ledger.seal-diniyyah', $c['ct']))->assertSessionHasNoErrors();
+        DiniyyahClassJournal::create(['diniyyah_teacher_assignment_id' => $set->classSubject->teacherAssignments()->sole()->id,
+            'date' => '2027-03-10', 'session_hour' => '1', 'material' => 'Fiqih', 'jp_count' => 1]);
+        $this->assertSame('active', $set->fresh()->status);
+        $this->assertSame('60.00', $components['keaktifan_presensi']->scores()->sole()->score);
+        $this->assertSame('82.00', $result->fresh()->final_score);
     }
 
     public function test_expired_homeroom_assignment_revokes_detail_and_queued_download_access(): void
@@ -246,14 +253,125 @@ class DiniyyahWorkbookWorkflowTest extends TestCase
         app(DiniyyahLedgerWorkflow::class)->lock($snapshot, $c['teachers']['wali']->user);
     }
 
-    public function test_practice_name_popup_and_submission_execute_only_for_the_assigned_teacher(): void
+    public function test_autosave_is_visible_to_homeroom_and_incomplete_subjects_block_lock(): void
+    {
+        $c = $this->context();
+        $set = $c['sets']['fiqih'];
+        $set->results()->delete();
+        $c['sets']['praktik_ibadah']->results()->delete();
+        $live = route('guru.report-workflow.diniyyah', $c['ct']);
+        $seal = route('diniyyah.ledger.seal-diniyyah', $c['ct']);
+        $teacher = $c['teachers']['mapel']->user;
+        $wali = $c['teachers']['wali']->user;
+        $this->actingAs($teacher)->get($live)->assertForbidden();
+        $this->post($seal)->assertForbidden();
+        $this->actingAs($wali)->get($live)->assertOk()->assertSee('Mata pelajaran Fiqih belum selesai input nilai Diniyyah.')
+            ->assertSee($c['teachers']['mapel']->name)->assertSee('Kunci Leger Diniyyah');
+        $this->post($seal)->assertSessionHasErrors('ledger');
+        $this->assertDatabaseCount('diniyyah_ledger_snapshots', 0);
+
+        $this->actingAs($teacher)->putJson(route('guru.diniyyah-scores.autosave', $set), ['changes' => [[
+            'enrollment_id' => $c['enrollment']->id, 'component_id' => $set->components()->sole()->id, 'score' => 0, 'original' => null,
+        ]]])->assertOk()->assertJsonPath('rows.0.final_score', '0.00');
+        $this->actingAs($wali)->get($live)->assertOk()->assertSee('0.00')
+            ->assertDontSee('Mata pelajaran Fiqih belum selesai input nilai Diniyyah.')
+            ->assertSee('Mata pelajaran Praktik_ibadah belum selesai input nilai Diniyyah.');
+        $this->post($seal)->assertSessionHasErrors('ledger');
+        $this->assertDatabaseCount('report_cards', 0);
+    }
+
+    public function test_homeroom_can_lock_diniyyah_while_tahfidz_is_incomplete(): void
+    {
+        $c = $this->context();
+        $c['uas']->update(['status' => 'draft']);
+        $this->actingAs($c['teachers']['wali']->user)->post(route('diniyyah.ledger.seal-diniyyah', $c['ct']))->assertSessionHasNoErrors();
+        $snapshot = DiniyyahLedgerSnapshot::sole();
+        $this->assertTrue($snapshot->diniyyahIsLocked());
+        $this->assertSame('draft', $snapshot->status);
+        $this->assertDatabaseCount('report_cards', 0);
+        $this->actingAs($c['teachers']['mapel']->user)->get(route('guru.diniyyah-scores.edit', $c['sets']['fiqih']))
+            ->assertSee('Wali kelas sudah mengunci leger Diniyyah');
+    }
+
+    public function test_scoped_revision_relocks_and_archives_the_old_ledger_and_published_report(): void
+    {
+        $c = $this->context();
+        $set = $c['sets']['fiqih'];
+        $teacher = $c['teachers']['mapel']->user;
+        $wali = $c['teachers']['wali']->user;
+        $admin = User::factory()->create()->assignRole('admin');
+        $seal = route('diniyyah.ledger.seal-diniyyah', $c['ct']);
+        $guide = route('guru.report-workflow', ['classroom_term_id' => $c['ct']->id]);
+        $revision = route('diniyyah.assessment-sets.revision', $set);
+        $save = fn ($score, $original) => $this->putJson(route('guru.diniyyah-scores.autosave', $set), ['changes' => [[
+            'enrollment_id' => $c['enrollment']->id, 'component_id' => $set->components()->sole()->id,
+            'score' => $score, 'original' => $original,
+        ]]]);
+
+        $this->actingAs($teacher);
+        $save(85, null)->assertOk();
+        $save(86, 85)->assertOk();
+        $this->actingAs($wali)->post($seal)->assertSessionHasNoErrors();
+        $ledger = DiniyyahLedgerSnapshot::sole();
+        $this->assertSame('locked', $ledger->status);
+        $score = fn () => $ledger->rows()->sole()->cells()->where('column_key', 'assessment_'.$set->id)->sole()->value_numeric;
+        $this->assertSame('86.00', $score());
+        $card = ReportCard::sole();
+        $oldReport = $card->snapshots()->latest('id')->firstOrFail();
+        ReportCard::whereKey($card->id)->update(['status' => 'published', 'published_at' => now()]);
+        $c['uas']->update(['final_score' => 99]);
+
+        $this->actingAs($teacher)->post($revision)->assertForbidden();
+        $save(95, 86)->assertForbidden();
+        $this->actingAs($admin)->post($revision, ['notes' => 'Koreksi Fiqih'])->assertSessionHasNoErrors();
+        $this->actingAs($teacher)->get(route('guru.diniyyah-scores.edit', $set))->assertSee('Akses revisi untuk mapel ini dibuka');
+        $this->putJson(route('guru.diniyyah-scores.autosave', $c['sets']['praktik_ibadah']), ['changes' => [[
+            'enrollment_id' => $c['enrollment']->id, 'component_id' => $c['sets']['praktik_ibadah']->components()->sole()->id,
+            'score' => 91, 'original' => null,
+        ]]])->assertForbidden();
+        $save(null, 86)->assertOk();
+        $this->actingAs($wali)->get($guide)->assertSee($teacher->name.' melakukan revisi nilai. Silakan kunci ulang leger rapor.');
+        $this->get(route('report-cards.print', $card))->assertStatus(409);
+        $this->post($seal)->assertSessionHasErrors('ledger');
+        $this->assertSame('86.00', $score());
+        $this->assertSame('published', $card->fresh()->status);
+        $this->assertDatabaseCount('diniyyah_ledger_versions', 0);
+
+        $this->actingAs($teacher);
+        $save(95, null)->assertOk();
+
+        $generator = app(ReportCardGenerator::class);
+        $this->mock(ReportCardGenerator::class, fn ($mock) => $mock->shouldReceive('generateFromLedgerRow')
+            ->once()->andThrow(new \DomainException('Gagal menyimpan draf rapor.')));
+        $this->actingAs($wali)->post($seal)->assertSessionHasErrors('ledger');
+        $this->assertSame('86.00', $score());
+        $this->assertSame('published', $card->fresh()->status);
+        $this->assertDatabaseCount('diniyyah_ledger_versions', 0);
+        $this->assertDatabaseCount('report_card_revision_logs', 0);
+        $this->assertNull($ledger->revisions()->sole()->closed_at);
+        $this->app->instance(ReportCardGenerator::class, $generator);
+
+        $this->actingAs($wali)->post($seal)->assertSessionHasNoErrors();
+        $this->assertSame('95.00', $score());
+        $this->assertSame('70.00', $ledger->rows()->sole()->cells()->where('column_key', 'tahfidz_uas')->sole()->value_numeric);
+        $this->assertSame('95.00', $card->lines()->where('source_id', $set->id)->where('source_type', 'diniyyah_assessment_set')->sole()->score_numeric);
+        $this->assertSame($oldReport->snapshot_data, $oldReport->fresh()->snapshot_data);
+        $this->assertSame('published', $card->revisionLogs()->sole()->before_data['status']);
+        $this->assertSame('draft', $card->fresh()->status);
+        $this->assertDatabaseCount('diniyyah_ledger_versions', 1);
+        $this->assertDatabaseHas('panel_notifications', ['user_id' => $wali->id, 'notification_type' => 'diniyyah_ledger_revision']);
+        $this->actingAs($teacher);
+        $save(96, 95)->assertForbidden();
+    }
+
+    public function test_practice_name_popup_and_required_before_lock(): void
     {
         $c = $this->context();
         $set = $c['sets']['praktik_ibadah'];
         $set->update(['status' => 'active', 'tested_material' => '—']);
         $teacher = $c['teachers']['mapel']->user;
         $edit = route('guru.diniyyah-scores.edit', $set);
-        $submit = route('guru.diniyyah-scores.submit', $set);
+        $seal = route('diniyyah.ledger.seal-diniyyah', $c['ct']);
         $name = route('guru.diniyyah-scores.exam-name.update', $set);
 
         $this->actingAs($c['teachers']['wali']->user)->get($edit)->assertForbidden();
@@ -262,14 +380,14 @@ class DiniyyahWorkbookWorkflowTest extends TestCase
         $this->put(route('guru.diniyyah-scores.update', $set), [
             'scores' => [$c['enrollment']->id => [$set->components()->sole()->id => 80]],
         ])->assertSessionHasNoErrors();
-        $this->post($submit)->assertRedirect($edit)->assertSessionHasErrors('tested_material');
+        $this->actingAs($c['teachers']['wali']->user)->post($seal)->assertSessionHasErrors('ledger');
+        $this->actingAs($teacher);
         $this->assertSame('active', $set->fresh()->status);
         $this->assertSame('draft', $set->scores()->sole()->status);
         $this->put($name, ['tested_material' => '–', 'original_material_hash' => hash('sha256', '—')])->assertSessionHasErrors('tested_material');
         $this->put($name, ['tested_material' => 'Shalat Jenazah', 'original_material_hash' => hash('sha256', '—')])->assertSessionHasNoErrors();
         $this->get($edit)->assertOk()->assertSee('Shalat Jenazah')->assertDontSee('data-exam-name-dialog', false);
-        $this->post($submit)->assertSessionHasNoErrors();
-        $this->assertSame('submitted', $set->fresh()->status);
+        $this->actingAs($c['teachers']['wali']->user)->post($seal)->assertSessionHasNoErrors();
     }
 
     public function test_homeroom_cannot_progress_until_ledger_rows_are_complete_and_existing_practice_is_named(): void
@@ -287,7 +405,7 @@ class DiniyyahWorkbookWorkflowTest extends TestCase
         $this->from($ledger)->post($lock)->assertSessionHasErrors('ledger');
 
         $this->actingAs($c['teachers']['mapel']->user)->get(route('guru.diniyyah-scores.edit', $set))
-            ->assertOk()->assertSee('data-exam-name-dialog', false)->assertSee('data-can-edit="0"', false);
+            ->assertOk()->assertSee('data-exam-name-dialog', false)->assertSee('data-can-edit="1"', false);
         $this->put(route('guru.diniyyah-scores.exam-name.update', $set), [
             'tested_material' => 'Wudhu', 'original_material_hash' => hash('sha256', '-'),
         ])->assertSessionHasNoErrors();
@@ -400,12 +518,8 @@ class DiniyyahWorkbookWorkflowTest extends TestCase
             ['enrollment_id' => $enrollmentId, 'component_id' => $final->id, 'score' => 81.35, 'original' => null],
         ]])->assertOk()->assertJsonPath('rows.0.final_score', '81.35')
             ->assertJsonPath('progress.total_cells', 1)->assertJsonPath('progress.filled_cells', 1);
-        $this->post(route('guru.diniyyah-scores.submit', $set))->assertRedirect(route('guru.diniyyah-scores.index'));
-        $validator = User::factory()->create();
-        $validator->assignRole('kabag_diniyyah');
-        app(DiniyyahAssessmentWorkflow::class)->approve($set->refresh(), $validator);
         $this->assertSame($attendance->toArray(), $attendance->fresh()->toArray());
-        $this->assertSame('validated', $set->gradingScores()->sole()->status);
+        $this->assertSame('draft', $set->gradingScores()->sole()->status);
         $snapshot = app(DiniyyahLedgerGenerator::class)->generate($c['ct'], null, true);
         app(DiniyyahLedgerWorkflow::class)->lock($snapshot, $c['teachers']['wali']->user);
         $practice = app(ReportCardPrintService::class)->data(ReportCard::sole())['practice'][0];

@@ -62,24 +62,18 @@ export function initDiniyyahScoreEditor() {
         const status = root.querySelector('[data-save-status]');
         const error = root.querySelector('[data-save-error]');
         const saveButton = root.querySelector('[data-save-button]');
-        const submitForm = root.querySelector('[data-score-submit]');
-        const submitButton = submitForm?.querySelector('button');
         const saveExamNameButton = examNameForm?.querySelector('button[type="submit"]');
-        const examNameMissing = root.dataset.examNameMissing === '1';
         const addButtons = [...root.querySelectorAll('[data-add-component]')];
         const optionalComponents = root.querySelector('[data-optional-components]');
         const columnMessage = root.querySelector('[data-component-message]');
         const inputs = new Map([...root.querySelectorAll('input[data-score]')].map(input => [`${input.dataset.enrollmentId}-${input.dataset.componentId}`, input]));
         let timer, changingColumns = false, saving = false, blocked = false;
-        let complete = submitButton ? !submitButton.disabled : false;
         const next = { ulangan: root.dataset.nextUlangan, tugas: root.dataset.nextTugas };
 
         function controls() {
             const busy = saving || changingColumns || blocked;
             saveButton.disabled = busy;
-            const scoresPending = queue.dirty || busy;
-            if (submitButton) submitButton.disabled = examNameMissing || !complete || scoresPending;
-            if (saveExamNameButton) saveExamNameButton.disabled = scoresPending;
+            if (saveExamNameButton) saveExamNameButton.disabled = queue.dirty || busy;
             addButtons.forEach(button => { button.disabled = busy; });
             optionalComponents?.querySelectorAll('[data-remove-component]').forEach(button => { button.disabled = busy; });
         }
@@ -122,11 +116,6 @@ export function initDiniyyahScoreEditor() {
             root.querySelector('[data-filled-cells]').textContent = `${data.filled_cells}/${data.total_cells}`;
             root.querySelector('[data-complete-students]').textContent = `${data.complete_students}/${data.total_students}`;
             root.querySelector('[data-completion-percentage]').textContent = `${data.percentage}%`;
-            complete = data.total_students > 0 && data.complete_students === data.total_students;
-            if (submitButton) {
-                submitButton.classList.toggle('bg-success-600', complete && !examNameMissing);
-                submitButton.classList.toggle('bg-line-strong', !complete || examNameMissing);
-            }
             const below = new Set(data.below_kkm_enrollment_ids ?? []);
             const kkm = data.kkm == null ? '' : new Intl.NumberFormat('id-ID', { maximumFractionDigits: 2 }).format(data.kkm);
             root.querySelector('[data-kkm-warning]').hidden = below.size === 0;
@@ -216,9 +205,6 @@ export function initDiniyyahScoreEditor() {
             scheduleSave();
         });
         form.addEventListener('submit', event => { event.preventDefault(); if (!changingColumns) save(true); });
-        submitForm?.addEventListener('submit', event => {
-            if (queue.dirty || saving || changingColumns || blocked) { event.preventDefault(); showError('Simpan seluruh perubahan sebelum mengajukan nilai.'); }
-        });
         window.addEventListener('beforeunload', event => {
             if (queue.dirty || saving || changingColumns) { event.preventDefault(); event.returnValue = ''; }
         });

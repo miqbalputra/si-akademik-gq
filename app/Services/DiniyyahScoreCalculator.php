@@ -7,10 +7,8 @@ use App\Models\DiniyyahAssessmentResult;
 use App\Models\DiniyyahAssessmentSet;
 use App\Models\DiniyyahClassJournal;
 use App\Models\DiniyyahClassJournalAbsence;
-use App\Models\DiniyyahLedgerSnapshot;
 use App\Models\DiniyyahScore;
 use App\Models\DiniyyahTeacherAssignment;
-use App\Models\ReportCard;
 use Illuminate\Support\Collection;
 
 class DiniyyahScoreCalculator
@@ -198,12 +196,12 @@ class DiniyyahScoreCalculator
 
     public function calculate(DiniyyahAssessmentSet $assessmentSet, ClassEnrollment $enrollment): DiniyyahAssessmentResult
     {
-        return app(DiniyyahKkmResolver::class)->withAssessmentLock($assessmentSet, fn () => $this->calculateLocked($assessmentSet, $enrollment));
+        return app(DiniyyahKkmResolver::class)->withAssessmentLock($assessmentSet, fn () => $this->calculateLocked($assessmentSet->refresh(), $enrollment));
     }
 
     private function calculateLocked(DiniyyahAssessmentSet $assessmentSet, ClassEnrollment $enrollment): DiniyyahAssessmentResult
     {
-        if ($this->frozen($assessmentSet)) {
+        if (! app(DiniyyahGradeLock::class)->allowsInput($assessmentSet)) {
             throw new \DomainException('Nilai tidak dihitung ulang karena leger atau rapor kelas sudah terkunci.');
         }
         $resolvedKkm = app(DiniyyahKkmResolver::class)->resolve($assessmentSet->classSubject, $assessmentSet->kkm === null ? null : (float) $assessmentSet->kkm);
@@ -317,7 +315,6 @@ class DiniyyahScoreCalculator
 
     private function frozen(DiniyyahAssessmentSet $set): bool
     {
-        return DiniyyahLedgerSnapshot::where('classroom_term_id', $set->classSubject->classroom_term_id)->whereIn('status', ['locked', 'published'])->exists()
-            || ReportCard::where('classroom_term_id', $set->classSubject->classroom_term_id)->whereIn('status', ['locked', 'published'])->exists();
+        return app(DiniyyahGradeLock::class)->isLocked($set->classSubject->classroom_term_id);
     }
 }

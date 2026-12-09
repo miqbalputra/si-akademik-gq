@@ -4,12 +4,14 @@ namespace App\Filament\Resources\DiniyyahAssessmentSets\Tables;
 
 use App\Services\DiniyyahAssessmentComponentBuilder;
 use App\Services\DiniyyahAssessmentWorkflow;
+use App\Services\DiniyyahGradeLock;
 use App\Services\DiniyyahScoreCalculator;
 use Filament\Actions\Action;
 use Filament\Actions\BulkActionGroup;
 use Filament\Actions\DeleteBulkAction;
 use Filament\Actions\EditAction;
 use Filament\Actions\RestoreBulkAction;
+use Filament\Forms\Components\Textarea;
 use Filament\Notifications\Notification;
 use Filament\Tables\Columns\IconColumn;
 use Filament\Tables\Columns\TextColumn;
@@ -52,6 +54,7 @@ class DiniyyahAssessmentSetsTable
                     ->label('Hitung Ulang')
                     ->authorize(fn (): bool => self::canManageDiniyyah())
                     ->requiresConfirmation()
+                    ->visible(fn ($record): bool => ! app(DiniyyahGradeLock::class)->isLocked($record->classSubject->classroom_term_id))
                     ->action(function ($record): void {
                         $count = app(DiniyyahScoreCalculator::class)->calculateAssessmentSet($record);
 
@@ -61,24 +64,21 @@ class DiniyyahAssessmentSetsTable
                             ->success()
                             ->send();
                     }),
-                Action::make('submit_scores')
-                    ->label('Submit')
+                Action::make('grant_score_revision')
+                    ->label('Buka Akses Revisi Nilai')
                     ->authorize(fn (): bool => self::canManageDiniyyah())
-                    ->requiresConfirmation()
-                    ->visible(fn ($record): bool => self::canManageDiniyyah() && in_array($record->status, ['draft', 'active', 'needs_revision'], true))
-                    ->action(function ($record): void {
-                        app(DiniyyahAssessmentWorkflow::class)->submit($record);
-
-                        Notification::make()
-                            ->title('Nilai berhasil disubmit')
-                            ->success()
-                            ->send();
+                    ->visible(fn ($record): bool => self::canManageDiniyyah() && app(DiniyyahGradeLock::class)->lockedLedger($record->classSubject->classroom_term_id) !== null)
+                    ->schema([Textarea::make('notes')->label('Catatan revisi (opsional)')->maxLength(1000)])
+                    ->action(function ($record, array $data): void {
+                        app(DiniyyahGradeLock::class)->openRevision($record, auth()->user(), $data['notes'] ?? null);
+                        Notification::make()->title('Akses revisi nilai dibuka untuk guru pengampu')->success()->send();
                     }),
                 Action::make('approve_scores')
                     ->label('Validasi')
                     ->authorize(fn (): bool => self::canManageDiniyyah())
                     ->requiresConfirmation()
-                    ->visible(fn ($record): bool => self::canManageDiniyyah() && $record->status === 'submitted')
+                    ->visible(fn ($record): bool => self::canManageDiniyyah() && $record->status === 'submitted'
+                        && ! app(DiniyyahGradeLock::class)->isLocked($record->classSubject->classroom_term_id))
                     ->action(function ($record): void {
                         app(DiniyyahAssessmentWorkflow::class)->approve($record, auth()->user());
 
@@ -91,9 +91,13 @@ class DiniyyahAssessmentSetsTable
                     ->label('Perlu Revisi')
                     ->authorize(fn (): bool => self::canManageDiniyyah())
                     ->requiresConfirmation()
-                    ->visible(fn ($record): bool => self::canManageDiniyyah() && in_array($record->status, ['submitted', 'validated'], true))
-                    ->action(function ($record): void {
-                        app(DiniyyahAssessmentWorkflow::class)->requestRevision($record, auth()->user());
+                    ->visible(fn ($record): bool => self::canManageDiniyyah() && in_array($record->status, ['submitted', 'validated'], true)
+                        && ! app(DiniyyahGradeLock::class)->isLocked($record->classSubject->classroom_term_id))
+                    ->schema([
+                        Textarea::make('notes')->label('Alasan pembukaan revisi')->required()->maxLength(1000),
+                    ])
+                    ->action(function ($record, array $data): void {
+                        app(DiniyyahAssessmentWorkflow::class)->requestRevision($record, auth()->user(), $data['notes']);
 
                         Notification::make()
                             ->title('Nilai dikembalikan untuk revisi')

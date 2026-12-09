@@ -4,6 +4,7 @@ namespace App\Policies;
 
 use App\Models\DiniyyahScore;
 use App\Models\User;
+use App\Services\DiniyyahGradeLock;
 
 class DiniyyahScorePolicy
 {
@@ -24,7 +25,7 @@ class DiniyyahScorePolicy
 
     public function update(User $user, DiniyyahScore $score): bool
     {
-        if ($score->status === 'locked') {
+        if (! $this->canChange($score)) {
             return false;
         }
 
@@ -33,7 +34,14 @@ class DiniyyahScorePolicy
 
     public function delete(User $user, DiniyyahScore $score): bool
     {
-        return $user->hasAnyRole(['admin', 'kabag_diniyyah']) && $score->status !== 'locked';
+        return $user->hasAnyRole(['admin', 'kabag_diniyyah']) && $this->canChange($score);
+    }
+
+    private function canChange(DiniyyahScore $score): bool
+    {
+        $classroomId = $score->assessmentSet?->classSubject?->classroom_term_id;
+
+        return $score->status !== 'locked' && $classroomId !== null && ! app(DiniyyahGradeLock::class)->isLocked($classroomId);
     }
 
     private function canAccessAssessmentSet(User $user, DiniyyahScore $score): bool

@@ -7,6 +7,7 @@ use App\Models\ClassroomTerm;
 use App\Models\DiniyyahLedgerSnapshot;
 use App\Models\ReportExportRequest;
 use App\Services\DiniyyahLedgerAccess;
+use App\Services\DiniyyahInputProgressService;
 use App\Services\DiniyyahLedgerGenerator;
 use App\Services\DiniyyahLedgerPresentation;
 use App\Services\DiniyyahLedgerWorkflow;
@@ -72,8 +73,11 @@ class DiniyyahLedgerController extends Controller
         $ledger = app(DiniyyahLedgerPresentation::class)->build($snapshot);
         $frozen = in_array($snapshot->status, ['locked', 'published'], true);
         $blockingReason = $readiness['blocking_reason'];
+        $revisions = $snapshot->revisions()->whereNull('closed_at')->with('assessmentSet.classSubject.subject', 'editor')->get();
+        $live = ! $snapshot->diniyyahIsLocked() || $revisions->isNotEmpty()
+            ? app(DiniyyahInputProgressService::class)->forClassroom($snapshot->classroomTerm) : null;
 
-        return view('diniyyah.ledger.show', compact('snapshot', 'columns', 'summary', 'issues', 'exports', 'ledger', 'frozen', 'blockingReason', 'readiness'));
+        return view('diniyyah.ledger.show', compact('snapshot', 'columns', 'summary', 'issues', 'exports', 'ledger', 'frozen', 'blockingReason', 'readiness', 'revisions', 'live'));
     }
 
     /**
@@ -131,6 +135,21 @@ class DiniyyahLedgerController extends Controller
         }
 
         return back()->with('status', 'Leger dikunci. Rapor yang belum ada dibuat otomatis. Buka Rapor kelas untuk meninjau dan mencetak F4.');
+    }
+
+    public function sealDiniyyah(Request $request, ClassroomTerm $classroomTerm, DiniyyahLedgerWorkflow $workflow): RedirectResponse
+    {
+        abort_unless($this->access->allows($request->user(), $classroomTerm->id), 403);
+        $redirect = redirect()->route('guru.report-workflow', ['classroom_term_id' => $classroomTerm->id]);
+        try {
+            $snapshot = $workflow->sealDiniyyah($classroomTerm, $request->user());
+        } catch (\DomainException|ValidationException $exception) {
+            return $redirect->withErrors(['ledger' => $exception->getMessage()])->with('show_diniyyah_lock_issue', true);
+        }
+
+        return $redirect->with('status', in_array($snapshot->status, ['locked', 'published'], true)
+            ? 'Leger terkunci. Periksa rapor kelas sebelum mencetak.'
+            : 'Nilai Diniyyah terkunci. Lengkapi rapor gabungan setelah Tahfidz siap.');
     }
 
     public function exportPdf(Request $request, DiniyyahLedgerSnapshot $snapshot)

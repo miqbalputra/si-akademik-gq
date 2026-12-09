@@ -2,9 +2,8 @@
     <div class="space-y-6">
         <header class="school-dashboard-hero p-6 sm:p-8">
             <div class="relative z-10">
-                <span class="badge badge-amber text-theme-xs font-medium">Monitoring &amp; Validasi</span>
                 <h1 class="mt-3 text-on-primary ui-page-title">Monitoring Input Nilai Diniyyah</h1>
-                <p class="mt-2 max-w-2xl text-theme-sm font-normal text-on-primary/80">Lacak keaktifan guru, kelas, mapel, dan lakukan verifikasi berkas nilai.</p>
+                <p class="mt-2 max-w-2xl text-theme-sm font-normal text-on-primary/80">Pantau kelengkapan per mapel dan buka akses revisi setelah wali kelas mengunci leger.</p>
             </div>
         </header>
 
@@ -20,16 +19,16 @@
 
         @php
             $totalSets = $summaries->count();
-            $completeSets = $summaries->filter(fn ($summary) => $summary['progress_percentage'] >= 100)->count();
+            $completeSets = $summaries->filter(fn ($summary) => $summary['progress_percentage'] >= 100 && ! $summary['assessment_set']->missingExamName())->count();
             $incompleteStudents = $summaries->sum('incomplete_students');
-            $submittedSets = $summaries->where('status', 'submitted')->count();
+            $revisionCount = $summaries->filter(fn ($summary) => $openRevisions->contains($summary['assessment_set']->id))->count();
         @endphp
 
         <section class="grid grid-cols-2 gap-3 sm:grid-cols-4" aria-label="Ringkasan monitoring">
             <div class="metric-card"><p class="metric-label ui-metric-label">Set ditampilkan</p><p class="metric-value">{{ $totalSets }}</p></div>
             <div class="metric-card border-success-line bg-success-soft"><p class="metric-label text-success-ink ui-metric-label">Set lengkap</p><p class="metric-value text-success-ink">{{ $completeSets }}</p></div>
             <div class="metric-card border-danger-line bg-danger-soft"><p class="metric-label text-danger-ink ui-metric-label">Santri kurang nilai</p><p class="metric-value text-danger-ink">{{ $incompleteStudents }}</p></div>
-            <div class="metric-card border-warning-line bg-warning-soft"><p class="metric-label text-warning-ink ui-metric-label">Menunggu validasi</p><p class="metric-value text-warning-ink">{{ $submittedSets }}</p></div>
+            <div class="metric-card border-warning-line bg-warning-soft"><p class="metric-label text-warning-ink ui-metric-label">Akses revisi dibuka</p><p class="metric-value text-warning-ink">{{ $revisionCount }}</p></div>
         </section>
 
         <section class="card-lg p-5 sm:p-6" aria-labelledby="monitoring-filter-heading">
@@ -91,7 +90,9 @@
                                 <p class="mt-1 text-theme-xs font-normal text-muted">{{ $summary['classroom_name'] }} &middot; {{ $summary['subject_name'] }}</p>
                                 <p class="mt-1 truncate text-theme-xs font-normal text-soft">{{ implode(', ', $summary['teacher_names']) ?: 'Guru belum ditentukan' }}</p>
                             </div>
-                            <span class="status-badge status-badge-{{ \App\Support\UiLabel::statusColor($summary['status']) }} shrink-0 text-theme-xs font-medium">{{ \App\Support\UiLabel::statusLabel($summary['status']) }}</span>
+                            <span class="status-badge status-badge-{{ $isComplete && !$assessmentSet->missingExamName() ? 'success' : 'warning' }} shrink-0 text-theme-xs font-medium">
+                                {{ $openRevisions->contains($assessmentSet->id) ? 'Revisi dibuka' : ($isComplete && !$assessmentSet->missingExamName() ? 'Lengkap' : 'Belum lengkap') }}
+                            </span>
                         </div>
 
                         <div class="mt-5" aria-label="Progress {{ $progress }} persen">
@@ -113,12 +114,19 @@
                     <div class="mt-5 border-t border-line pt-4">
                         <div class="flex flex-wrap gap-2">
                             <a href="{{ route('guru.diniyyah-scores.edit', $assessmentSet) }}" class="btn btn-outline min-h-11 text-theme-sm font-medium">Cek Nilai</a>
-                            @if (auth()->user()?->hasAnyRole(['admin', 'kabag_diniyyah']))
+                            @can('update', $assessmentSet)
                                 <a href="{{ url('/admin/diniyyah-assessment-sets/'.$assessmentSet->id.'/edit') }}" class="btn btn-secondary min-h-11 text-theme-sm font-medium">Edit Set</a>
-                            @endif
+                            @endcan
                         </div>
 
-                        @if (auth()->user()?->hasAnyRole(['admin', 'kabag_diniyyah']) && $summary['status'] === 'submitted')
+                        @if (auth()->user()?->hasAnyRole(['admin', 'kabag_diniyyah']) && $lockedClasses->contains($assessmentSet->classSubject->classroom_term_id) && !$openRevisions->contains($assessmentSet->id))
+                            <form method="POST" action="{{ route('diniyyah.assessment-sets.revision', $assessmentSet) }}" class="mt-4 space-y-2 border-t border-line pt-4">
+                                @csrf
+                                <label class="ui-field" for="grant-notes-{{ $assessmentSet->id }}">Catatan revisi (opsional)</label>
+                                <textarea id="grant-notes-{{ $assessmentSet->id }}" name="notes" rows="2" maxlength="1000" class="form-input text-theme-sm"></textarea>
+                                <button type="submit" class="btn btn-outline w-full">Buka Akses Revisi Nilai</button>
+                            </form>
+                        @elseif (auth()->user()?->hasAnyRole(['admin', 'kabag_diniyyah']) && !$lockedClasses->contains($assessmentSet->classSubject->classroom_term_id) && $summary['status'] === 'submitted')
                             <div class="mt-4 space-y-3 border-t border-line pt-4">
                                 <form method="POST" action="{{ route('diniyyah.assessment-sets.approve', $assessmentSet) }}" class="space-y-2">
                                     @csrf
@@ -133,11 +141,11 @@
                                     <button type="submit" class="btn min-h-11 w-full border border-warning-line bg-warning-soft text-warning-ink hover:bg-warning-soft-strong text-theme-sm font-medium">Kembalikan untuk revisi</button>
                                 </form>
                             </div>
-                        @elseif (auth()->user()?->hasAnyRole(['admin', 'kabag_diniyyah']) && $summary['status'] === 'validated')
+                        @elseif (auth()->user()?->hasAnyRole(['admin', 'kabag_diniyyah']) && !$lockedClasses->contains($assessmentSet->classSubject->classroom_term_id) && $summary['status'] === 'validated')
                             <form method="POST" action="{{ route('diniyyah.assessment-sets.revision', $assessmentSet) }}" class="mt-4 space-y-2 border-t border-line pt-4">
                                 @csrf
                                 <label class="sr-only ui-form-label" for="reopen-notes-{{ $assessmentSet->id }}">Alasan pembukaan revisi</label>
-                                <textarea id="reopen-notes-{{ $assessmentSet->id }}" name="notes" rows="2" class="form-input text-theme-sm font-normal" placeholder="Alasan pembukaan revisi..."></textarea>
+                                <textarea id="reopen-notes-{{ $assessmentSet->id }}" name="notes" rows="2" class="form-input text-theme-sm font-normal" placeholder="Alasan pembukaan revisi..." @required($assessmentSet->sent_to_homeroom_at !== null)></textarea>
                                 <button type="submit" class="btn min-h-11 w-full border border-warning-line bg-warning-soft text-warning-ink hover:bg-warning-soft-strong text-theme-sm font-medium">Buka ulang untuk revisi</button>
                             </form>
                         @endif

@@ -4,9 +4,7 @@ namespace App\Services;
 
 use App\Models\ClassEnrollment;
 use App\Models\DiniyyahAssessmentSet;
-use App\Models\DiniyyahLedgerSnapshot;
 use App\Models\DiniyyahScore;
-use App\Models\ReportCard;
 use App\Models\User;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Gate;
@@ -14,10 +12,11 @@ use Illuminate\Validation\ValidationException;
 
 class DiniyyahTeacherScoreEditor
 {
+    public function __construct(private readonly DiniyyahGradeLock $lock) {}
+
     public function editable(DiniyyahAssessmentSet $set): bool
     {
-        return in_array($set->status, ['active', 'needs_revision'], true)
-            && $this->classroomIsOpen($set);
+        return $this->lock->allowsInput($set);
     }
 
     public function canEditExamName(DiniyyahAssessmentSet $set): bool
@@ -26,24 +25,14 @@ class DiniyyahTeacherScoreEditor
             return false;
         }
 
-        if ($set->missingExamName() && in_array($set->status, ['draft', 'submitted', 'validated'], true)) {
-            return $this->classroomIsOpen($set);
-        }
-
         return $this->editable($set);
-    }
-
-    private function classroomIsOpen(DiniyyahAssessmentSet $set): bool
-    {
-        return ! DiniyyahLedgerSnapshot::where('classroom_term_id', $set->classSubject->classroom_term_id)->whereIn('status', ['locked', 'published'])->exists()
-            && ! ReportCard::where('classroom_term_id', $set->classSubject->classroom_term_id)->whereIn('status', ['locked', 'published'])->exists();
     }
 
     private function authorize(DiniyyahAssessmentSet $set, User $user): void
     {
         $set->refresh();
         Gate::forUser($user)->authorize('inputScores', $set);
-        abort_unless($this->editable($set), 403, 'Nilai tidak dapat diubah: sudah diajukan/divalidasi atau leger/rapor kelas terkunci.');
+        abort_unless($this->editable($set), 403, 'Wali kelas sudah mengunci leger. Hubungi Kabag Diniyyah atau Admin untuk revisi.');
         app(DiniyyahPracticeScoreSetup::class)->synchronize($set);
     }
 
@@ -95,6 +84,9 @@ class DiniyyahTeacherScoreEditor
             $set->setRelation('components', $components->values());
             foreach (array_keys($recalculate) as $enrollmentId) {
                 app(DiniyyahScoreCalculator::class)->calculate($set, $enrollments[$enrollmentId]);
+            }
+            if ($recalculate !== []) {
+                $this->lock->recordChange($set, $user);
             }
 
             return [

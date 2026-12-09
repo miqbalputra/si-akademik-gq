@@ -57,7 +57,7 @@
                     <p class="mt-2 text-theme-sm text-muted">Suluk diisi wali kelas. KKM tetap 70 dari Sekolah/Kabag Diniyyah.</p>
                 @else
                     @if($assessmentSet->usesDirectPracticeScore())
-                        <p class="mt-2 text-theme-sm text-muted">Isi satu Nilai Akhir per santri. Nilai ini langsung digunakan di rapor setelah divalidasi.</p>
+                        <p class="mt-2 text-theme-sm text-muted">Isi satu Nilai Akhir per santri untuk rapor.</p>
                     @else
                         <p class="mt-2 text-theme-sm text-muted">Nilai akhir = {{ $assessmentSet->daily_weight ?? 40 }}% rata-rata nilai harian + {{ $assessmentSet->exam_weight ?? 60 }}% nilai ujian. Keaktifan/presensi otomatis dari jurnal. Kolom opsional yang kosong tidak dihitung sebagai nol.</p>
                     @endif
@@ -89,29 +89,13 @@
             <p class="mt-4 rounded-xl border border-warning-line bg-warning-soft/80 p-3 text-theme-sm text-warning-ink">Set ini tetap memakai metode lama untuk menjaga data penilaian yang sudah tersimpan.</p>
         @endif
 
-        <!-- Validation/Submission Status Alert -->
-        <div class="mt-6 flex flex-col gap-4 rounded-2xl bg-surface-subtle/80 border border-line/50 p-4 sm:flex-row sm:items-center sm:justify-between">
-            <div>
-                <p class="text-theme-xs font-normal uppercase text-soft">Status Validasi</p>
-                <p class="mt-1 text-theme-sm font-medium text-heading">{{ \App\Support\UiLabel::statusLabel($assessmentSet->status) }}</p>
+        @if ($classLocked && ! $canEdit)
+            <div class="mt-5 inline-feedback inline-feedback-warning" role="status">
+                Wali kelas sudah mengunci leger Diniyyah. Hubungi Kabag Diniyyah atau Admin untuk membuka akses revisi nilai.
             </div>
-            @if ($canEdit)
-                <form data-score-submit method="POST" action="{{ route('guru.diniyyah-scores.submit', $assessmentSet) }}" class="w-full sm:w-auto">
-                    @csrf
-                    <button
-                        type="submit"
-                        class="inline-flex w-full justify-center rounded-xl px-5 py-2.5 text-white shadow-md transition-all {{ !$examNameMissing && $completionPercentage >= 100 && $enrollments->count() > 0 ? 'bg-success-600 hover:bg-success-700 hover:shadow-success-500/20' : 'bg-line-strong' }} text-theme-sm font-medium"
-                        @disabled($examNameMissing || $completionPercentage < 100 || $enrollments->count() === 0)
-                    >
-                        Ajukan ke Kabag Diniyyah
-                    </button>
-                </form>
-            @else
-                <span class="inline-flex items-center rounded-xl bg-surface px-4 py-2 text-theme-xs font-normal text-body border border-line">
-                    Nilai sudah dikunci / divalidasi
-                </span>
-            @endif
-        </div>
+        @elseif ($canEdit)
+            <p class="mt-5 text-theme-sm text-muted">{{ $classLocked ? 'Akses revisi untuk mapel ini dibuka. Nilai tersimpan otomatis dan wali kelas akan diminta mengunci ulang leger.' : 'Nilai tersimpan otomatis dan langsung terlihat di leger wali kelas.' }}</p>
+        @endif
     </header>
 
     @if (session('status'))
@@ -135,7 +119,7 @@
                 <div class="flex flex-wrap items-center justify-between gap-3">
                     <div>
                         <h2 class="ui-card-title text-heading">Nama Ujian Praktik wajib diisi</h2>
-                        <p class="mt-1 text-theme-sm text-body">{{ $canEdit ? 'Simpan nama ujian agar nilai bisa diajukan.' : 'Simpan nama ujian agar penilaian bisa masuk ke leger.' }}</p>
+                        <p class="mt-1 text-theme-sm text-body">Simpan nama ujian agar penilaian bisa masuk ke leger.</p>
                     </div>
                     <button type="button" class="btn btn-primary" data-exam-name-open hidden aria-haspopup="dialog" aria-controls="exam-name-dialog">Isi Nama Ujian</button>
                 </div>
@@ -278,13 +262,13 @@
         <!-- Footer Action Block -->
         <div class="sticky bottom-0 flex flex-col items-stretch justify-between gap-3 border-t border-line/60 bg-surface/90 p-5 backdrop-blur-md sm:flex-row sm:items-center">
             <div>
-                <p data-save-status role="status" aria-live="polite" class="text-theme-sm font-medium text-heading">{{ $canEdit ? 'Autosave aktif. Perubahan disimpan sebagai draf.' : 'Nilai hanya dapat dibaca.' }}</p>
+                <p data-save-status role="status" aria-live="polite" class="text-theme-sm font-medium text-heading">{{ $canEdit ? 'Perubahan tersimpan otomatis.' : 'Nilai hanya dapat dibaca.' }}</p>
                 <p data-kkm-save-warning class="mt-1 text-theme-xs text-warning-ink" @if($kkmFeedback['below_kkm_students'] === 0) hidden @endif>Perhatian: ada nilai akhir di bawah KKM. Periksa santri yang ditandai.</p>
                 <p data-save-error role="alert" class="mt-1 text-theme-xs text-danger-ink" hidden></p>
             </div>
             <button
                 data-save-button
-                class="rounded-xl px-5 py-3 text-white shadow-md transition-all {{ in_array($assessmentSet->status, ['active', 'needs_revision'], true) ? 'bg-warning-600 hover:bg-warning-700 hover:shadow-brand-500/20' : 'bg-gray-400' }} text-theme-sm font-medium"
+                class="rounded-xl bg-warning-600 px-5 py-3 text-white shadow-md transition-all hover:bg-warning-700 hover:shadow-brand-500/20 text-theme-sm font-medium"
                 type="submit"
                 @disabled(! $canEdit)
             >

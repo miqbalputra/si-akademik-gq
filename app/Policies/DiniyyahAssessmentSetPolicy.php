@@ -3,10 +3,9 @@
 namespace App\Policies;
 
 use App\Models\DiniyyahAssessmentSet;
-use App\Models\DiniyyahLedgerSnapshot;
-use App\Models\ReportCard;
 use App\Models\User;
 use App\Services\DiniyyahAssessmentAccess;
+use App\Services\DiniyyahGradeLock;
 
 class DiniyyahAssessmentSetPolicy
 {
@@ -54,9 +53,7 @@ class DiniyyahAssessmentSetPolicy
     {
         $classroomId = $assessmentSet->classSubject?->classroom_term_id;
 
-        return $classroomId !== null
-            && ! DiniyyahLedgerSnapshot::where('classroom_term_id', $classroomId)->whereIn('status', ['locked', 'published'])->exists()
-            && ! ReportCard::where('classroom_term_id', $classroomId)->whereIn('status', ['locked', 'published'])->exists();
+        return $classroomId !== null && ! app(DiniyyahGradeLock::class)->isLocked($classroomId);
     }
 
     private function isAssignedTeacher(User $user, DiniyyahAssessmentSet $assessmentSet): bool

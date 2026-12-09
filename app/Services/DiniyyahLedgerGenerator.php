@@ -4,7 +4,6 @@ namespace App\Services;
 
 use App\Models\ClassEnrollment;
 use App\Models\ClassroomTerm;
-use App\Models\DiniyyahAssessmentResult;
 use App\Models\DiniyyahAssessmentSet;
 use App\Models\DiniyyahLedgerSnapshot;
 use DomainException;
@@ -13,9 +12,9 @@ class DiniyyahLedgerGenerator
 {
     public function __construct(private readonly AttendanceRecapService $attendanceRecapService) {}
 
-    public function generate(ClassroomTerm $classroomTerm, ?int $generatedBy = null, bool $includeTahfidz = false): DiniyyahLedgerSnapshot
+    public function generate(ClassroomTerm $classroomTerm, ?int $generatedBy = null, bool $includeTahfidz = false, bool $notify = true): DiniyyahLedgerSnapshot
     {
-        return app(DiniyyahKkmResolver::class)->withClassLocks($classroomTerm, function () use ($classroomTerm, $generatedBy, $includeTahfidz) {
+        return app(DiniyyahKkmResolver::class)->withClassLocks($classroomTerm, function () use ($classroomTerm, $generatedBy, $includeTahfidz, $notify) {
             $classroomTerm->loadMissing('academicTerm');
 
             $existingSnapshot = DiniyyahLedgerSnapshot::query()
@@ -26,10 +25,17 @@ class DiniyyahLedgerGenerator
             if ($existingSnapshot && in_array($existingSnapshot->status, ['locked', 'published'], true)) {
                 throw new DomainException('Leger sudah dikunci dan tidak bisa digenerate ulang.');
             }
+            if ($existingSnapshot?->revisions()->whereNull('closed_at')->exists()) {
+                throw new DomainException('Leger sedang direvisi. Gunakan Kunci Ulang Leger Diniyyah.');
+            }
+            $sealedScores = $existingSnapshot?->snapshot_data['diniyyah_sealed_scores'] ?? null;
+            if ($sealedScores && $sealedScores !== app(DiniyyahCombinedLedger::class)->diniyyahFingerprint($existingSnapshot, gradesOnly: true)) {
+                throw new DomainException('Data Diniyyah berubah setelah dikunci. Hubungi Admin untuk meninjau sumber nilai.');
+            }
             $includeTahfidz = $includeTahfidz || ($existingSnapshot?->snapshot_data['layout_version'] ?? '') === 'combined-v1';
 
             $assessmentSets = DiniyyahAssessmentSet::query()
-                ->with('classSubject.subject')
+                ->with(['classSubject.subject', 'results'])
                 ->whereHas('classSubject', function ($query) use ($classroomTerm) {
                     $query->where('classroom_term_id', $classroomTerm->id)
                         ->where('appears_on_ledger', true)
@@ -68,7 +74,7 @@ class DiniyyahLedgerGenerator
                     'generated_by' => $generatedBy,
                     'snapshot_data' => [
                         'columns' => $columns->all(),
-                    ],
+                    ] + ($sealedScores ? ['diniyyah_sealed_scores' => $sealedScores] : []),
                 ],
             );
 
@@ -123,12 +129,12 @@ class DiniyyahLedgerGenerator
                 ];
             }
 
-            foreach ($assessmentSets->where('status', '!=', 'validated') as $assessmentSet) {
+            foreach ($includeTahfidz ? [] : $assessmentSets->where('status', '!=', 'validated') as $assessmentSet) {
                 $issues[] = [
                     'level' => 'blocking',
                     'code' => 'assessment_not_validated',
                     'assessment_set_id' => $assessmentSet->id,
-                    'message' => "Set penilaian {$assessmentSet->title} belum tervalidasi.",
+                    'message' => "Set penilaian {$assessmentSet->title} belum tervalidasi untuk leger arsip.",
                 ];
             }
 
@@ -144,10 +150,7 @@ class DiniyyahLedgerGenerator
                 $isRowComplete = $assessmentSets->isNotEmpty();
 
                 foreach ($assessmentSets as $assessmentSet) {
-                    $result = DiniyyahAssessmentResult::query()
-                        ->where('diniyyah_assessment_set_id', $assessmentSet->id)
-                        ->where('class_enrollment_id', $enrollment->id)
-                        ->first();
+                    $result = $assessmentSet->results->firstWhere('class_enrollment_id', $enrollment->id);
 
                     $score = $result?->final_score !== null ? (float) $result->final_score : null;
                     $isCellComplete = $result?->is_complete === true && $score !== null;
@@ -228,7 +231,7 @@ class DiniyyahLedgerGenerator
                         'blocking_issues' => collect($issues)->where('level', 'blocking')->count(),
                     ],
                     'issues' => $issues,
-                ],
+                ] + ($sealedScores ? ['diniyyah_sealed_scores' => $sealedScores] : []),
             ]);
 
             if ($includeTahfidz) {
@@ -239,7 +242,9 @@ class DiniyyahLedgerGenerator
             $savedData['attendance_fingerprint'] = $this->attendanceRecapService->ledgerFingerprint($snapshot);
             $snapshot->update(['snapshot_data' => $savedData]);
 
-            $this->notifyGenerated($snapshot);
+            if ($notify) {
+                $this->notifyGenerated($snapshot);
+            }
 
             return $snapshot->fresh(['rows.cells']);
         });
@@ -250,7 +255,7 @@ class DiniyyahLedgerGenerator
         $kelas = $snapshot->classroomTerm?->name ?? 'kelas';
         $dispatcher = app(NotificationDispatcher::class);
         $linkUrl = route('diniyyah.ledger.show', $snapshot);
-        $body = "Leger kelas {$kelas} berhasil di-generate, menunggu validasi.";
+        $body = "Draf leger kelas {$kelas} siap ditinjau.";
 
         // Kabag diniyyah + kepala sekolah.
         // Pengelola memantau pengajuan nilai; rincian leger hanya untuk wali kelas.

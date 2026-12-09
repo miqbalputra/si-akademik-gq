@@ -348,9 +348,36 @@ class DiniyyahKkmTest extends TestCase
         $this->assertSame($revision->id, $result->fresh()->kkm_revision_id);
         $this->assertSame('submitted', $set->fresh()->status);
         $this->assertTrue($snapshot->fresh()->snapshot_data['kkm_stale']);
+        $set->refresh()->forceFill(['status' => 'validated', 'sent_to_homeroom_at' => now()])->save();
         $this->approved($c, 80);
         $this->assertFalse($result->fresh()->is_passed);
         $this->assertSame('72.00', $result->fresh()->final_score);
+        $this->assertSame('validated', $set->fresh()->status);
+        $this->assertNotNull($set->fresh()->sent_to_homeroom_at);
+    }
+
+    public function test_kkm_can_be_approved_after_diniyyah_grades_are_sealed_without_changing_them(): void
+    {
+        $context = $this->context();
+        $subject = $context['subjects']['male'];
+        $classroom = $subject->classroomTerm;
+        $set = DiniyyahAssessmentSet::create(['diniyyah_class_subject_id' => $subject->id,
+            'title' => 'Akidah', 'assessment_method' => 'direct_final', 'status' => 'active']);
+        $student = Student::create(['name' => 'Santri Kunci KKM', 'gender' => 'male', 'nis' => 'KKM-SEAL', 'status' => 'active']);
+        $enrollment = $classroom->enrollments()->create(['academic_term_id' => $context['term']->id, 'student_id' => $student->id, 'status' => 'active']);
+        $set->results()->create(['class_enrollment_id' => $enrollment->id, 'final_score' => 72, 'is_complete' => true]);
+
+        $ledger = app(DiniyyahLedgerWorkflow::class)->sealDiniyyah($classroom, $context['users']['male']);
+        $this->assertTrue($ledger->diniyyahIsLocked());
+        $this->assertSame('draft', $ledger->status);
+        $this->assertContains('kkm_not_approved', array_column($ledger->snapshot_data['issues'], 'code'));
+
+        $revision = $this->approved($context, 75);
+        $refreshed = app(DiniyyahLedgerGenerator::class)->generate($classroom, null, true);
+        $this->assertSame($ledger->snapshot_data['diniyyah_sealed_scores'], $refreshed->snapshot_data['diniyyah_sealed_scores']);
+        $this->assertSame($revision->id, collect($refreshed->snapshot_data['columns'])->firstWhere('assessment_set_id', $set->id)['kkm_revision_id']);
+        $this->assertSame('72.00', $refreshed->rows()->sole()->cells()->where('source_id', $set->id)
+            ->where('source_type', 'diniyyah_assessment_set')->sole()->value_numeric);
     }
 
     public function test_new_parallel_class_inherits_approved_kkm_and_import_cannot_override(): void

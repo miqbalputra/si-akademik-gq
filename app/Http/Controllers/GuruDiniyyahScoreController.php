@@ -5,14 +5,12 @@ namespace App\Http\Controllers;
 use App\Models\ClassEnrollment;
 use App\Models\ClassroomTerm;
 use App\Models\DiniyyahAssessmentSet;
-use App\Models\DiniyyahLedgerSnapshot;
 use App\Models\DiniyyahScore;
-use App\Models\ReportCard;
 use App\Models\SchoolEvent;
 use App\Models\SchoolHoliday;
 use App\Services\DiniyyahAssessmentAccess;
 use App\Services\DiniyyahAssessmentComponentBuilder;
-use App\Services\DiniyyahAssessmentWorkflow;
+use App\Services\DiniyyahGradeLock;
 use App\Services\DiniyyahInputProgressService;
 use App\Services\DiniyyahKkmResolver;
 use App\Services\DiniyyahPracticeScoreSetup;
@@ -31,7 +29,7 @@ use Illuminate\Validation\ValidationException;
 
 class GuruDiniyyahScoreController extends Controller
 {
-    public function index(Request $request, DiniyyahInputProgressService $progressService): View
+    public function index(Request $request, DiniyyahInputProgressService $progressService, DiniyyahTeacherScoreEditor $editor): View
     {
         $teacher = $request->user()->teacher;
 
@@ -140,7 +138,9 @@ class GuruDiniyyahScoreController extends Controller
             $set->forceFill(app(DiniyyahKkmResolver::class)->resolve($set->classSubject, $set->kkm === null ? null : (float) $set->kkm));
         }
 
-        return view('guru.diniyyah-scores.index', compact('assessmentSets', 'summaries', 'schoolEvents', 'upcomingAlerts', 'classroomId', 'frozenClassrooms'));
+        $editableSets = $assessmentSets->filter(fn ($set) => $editor->editable($set))->modelKeys();
+
+        return view('guru.diniyyah-scores.index', compact('assessmentSets', 'summaries', 'schoolEvents', 'upcomingAlerts', 'classroomId', 'frozenClassrooms', 'editableSets'));
     }
 
     public function edit(Request $request, DiniyyahAssessmentSet $assessmentSet, DiniyyahTeacherScoreEditor $editor): View
@@ -154,6 +154,7 @@ class GuruDiniyyahScoreController extends Controller
         $builder = app(DiniyyahAssessmentComponentBuilder::class);
         $assessmentSet->setRelation('components', $builder->ordered($assessmentSet));
         $canEdit = $editor->editable($assessmentSet);
+        $classLocked = $this->frozen($assessmentSet->classSubject->classroom_term_id);
         $canEditExamName = $editor->canEditExamName($assessmentSet);
         $examNameMissing = $assessmentSet->missingExamName();
         $nextComponents = ['ulangan' => $builder->nextCode($assessmentSet, 'ulangan'), 'tugas' => $builder->nextCode($assessmentSet, 'tugas')];
@@ -193,6 +194,7 @@ class GuruDiniyyahScoreController extends Controller
             'completeStudents',
             'completionPercentage',
             'canEdit',
+            'classLocked',
             'canEditExamName',
             'examNameMissing',
             'legacyMethodPreserved',
@@ -255,25 +257,17 @@ class GuruDiniyyahScoreController extends Controller
                     'tested_material' => $data['tested_material'],
                     'updated_by' => $request->user()->id,
                 ]);
+                app(DiniyyahGradeLock::class)->recordChange($assessmentSet, $request->user());
             }
 
             return $redirect->with('status', 'Nama ujian praktik berhasil disimpan.');
         });
     }
 
-    public function update(Request $request, DiniyyahAssessmentSet $assessmentSet, DiniyyahScoreCalculator $calculator): RedirectResponse
+    public function update(Request $request, DiniyyahAssessmentSet $assessmentSet, DiniyyahScoreCalculator $calculator, DiniyyahTeacherScoreEditor $editor): RedirectResponse
     {
         Gate::authorize('inputScores', $assessmentSet);
-        abort_unless(in_array($assessmentSet->status, ['active', 'needs_revision'], true), 403);
-
-        // Cegah mengubah nilai setelah leger kelas dikunci/dipublikasikan —
-        // nilai sumber sudah dibekukan ke snapshot leger, mengubahnya akan
-        // mendesinkronisasi rapor yang sudah terbit.
-        $ledgerFrozen = DiniyyahLedgerSnapshot::query()
-            ->where('classroom_term_id', $assessmentSet->classSubject->classroom_term_id)
-            ->whereIn('status', ['locked', 'published'])
-            ->exists();
-        abort_if($ledgerFrozen, 403, 'Nilai tidak dapat diubah karena leger kelas sudah dikunci atau dipublikasikan.');
+        abort_unless($editor->editable($assessmentSet), 403);
 
         $validated = $request->validate([
             'scores' => ['array'],
@@ -281,22 +275,16 @@ class GuruDiniyyahScoreController extends Controller
             'scores.*.*' => ['nullable', 'numeric', 'min:0', 'max:100'],
         ]);
 
-        $enrollmentIds = ClassEnrollment::query()
-            ->where('classroom_term_id', $assessmentSet->classSubject->classroom_term_id)
-            ->where('status', 'active')
-            ->forVisibleStudents()
-            ->pluck('id')
-            ->all();
-
-        app(DiniyyahKkmResolver::class)->withClassLocks($assessmentSet->classSubject->classroomTerm, function () use ($assessmentSet, $validated, $enrollmentIds, $request, $calculator): void {
+        app(DiniyyahKkmResolver::class)->withClassLocks($assessmentSet->classSubject->classroomTerm, function () use ($assessmentSet, $validated, $request, $calculator, $editor): void {
             $assessmentSet->refresh();
             Gate::authorize('inputScores', $assessmentSet);
-            abort_unless(in_array($assessmentSet->status, ['active', 'needs_revision'], true), 403);
-            abort_if($this->frozen($assessmentSet->classSubject->classroom_term_id), 403, 'Leger atau rapor kelas sudah terkunci.');
+            abort_unless($editor->editable($assessmentSet), 403, 'Leger Diniyyah terkunci. Hubungi Admin atau Kabag Diniyyah untuk revisi.');
             app(DiniyyahPracticeScoreSetup::class)->synchronize($assessmentSet);
             $components = $assessmentSet->gradingComponents()->get()->keyBy('id');
+            $enrollments = $assessmentSet->classSubject->classroomTerm->enrollments()->where('status', 'active')->forVisibleStudents()->get()->keyBy('id');
+            $changed = false;
             foreach ($validated['scores'] ?? [] as $enrollmentId => $componentScores) {
-                if (! in_array((int) $enrollmentId, $enrollmentIds, true)) {
+                if (! $enrollments->has($enrollmentId)) {
                     continue;
                 }
 
@@ -313,24 +301,24 @@ class GuruDiniyyahScoreController extends Controller
                         continue; // Browser input may never replace the journal-derived score.
                     }
 
-                    DiniyyahScore::updateOrCreate(
-                        [
-                            'diniyyah_score_component_id' => $componentId,
-                            'class_enrollment_id' => $enrollmentId,
-                        ],
-                        [
-                            'diniyyah_assessment_set_id' => $assessmentSet->id,
-                            'score' => $score,
-                            'input_by' => $request->user()->id,
-                            'input_at' => now(),
-                            'status' => 'draft',
-                        ],
-                    );
+                    $record = $assessmentSet->scores()->withTrashed()->firstOrNew([
+                        'diniyyah_score_component_id' => $componentId, 'class_enrollment_id' => $enrollmentId,
+                    ]);
+                    abort_if($record->trashed(), 409, 'Nilai diarsipkan. Muat ulang halaman.');
+                    $record->fill(['score' => $score]);
+                    if ($record->isDirty('score') && ($record->exists || $record->score !== null)) {
+                        $assessmentSet->scores()->save($record->fill([
+                            'input_by' => $request->user()->id, 'input_at' => now(), 'status' => 'draft',
+                        ]));
+                        $changed = true;
+                    }
                 }
 
-                $calculator->calculate($assessmentSet, ClassEnrollment::findOrFail($enrollmentId));
+                $calculator->calculate($assessmentSet, $enrollments[$enrollmentId]);
             }
-
+            if ($changed) {
+                app(DiniyyahGradeLock::class)->recordChange($assessmentSet, $request->user());
+            }
         });
 
         return redirect()
@@ -338,30 +326,9 @@ class GuruDiniyyahScoreController extends Controller
             ->with('status', 'Nilai berhasil disimpan dan dihitung ulang.');
     }
 
-    public function submit(Request $request, DiniyyahAssessmentSet $assessmentSet, DiniyyahAssessmentWorkflow $workflow): RedirectResponse
-    {
-        Gate::authorize('inputScores', $assessmentSet);
-        abort_unless(in_array($assessmentSet->status, ['active', 'needs_revision'], true), 403);
-
-        try {
-            app(DiniyyahKkmResolver::class)->withClassLocks($assessmentSet->classSubject->classroomTerm, function () use ($assessmentSet, $workflow): void {
-                $assessmentSet->refresh();
-                Gate::authorize('inputScores', $assessmentSet);
-                abort_unless(in_array($assessmentSet->status, ['active', 'needs_revision'], true), 403);
-                abort_if($this->frozen($assessmentSet->classSubject->classroom_term_id), 403, 'Leger atau rapor kelas sudah terkunci.');
-                $workflow->submit($assessmentSet);
-            });
-        } catch (ValidationException $exception) {
-            return redirect()->route('guru.diniyyah-scores.edit', $assessmentSet)->withErrors($exception->errors());
-        }
-
-        return redirect()->route('guru.diniyyah-scores.index')->with('status', 'Nilai diajukan ke Kabag Diniyyah.');
-    }
-
     private function frozen(int $classroomTermId): bool
     {
-        return DiniyyahLedgerSnapshot::where('classroom_term_id', $classroomTermId)->whereIn('status', ['locked', 'published'])->exists()
-            || ReportCard::where('classroom_term_id', $classroomTermId)->whereIn('status', ['locked', 'published'])->exists();
+        return app(DiniyyahGradeLock::class)->isLocked($classroomTermId);
     }
 
     /** @param Collection<int, SchoolEvent> $events

@@ -3,6 +3,8 @@
 namespace App\Jobs;
 
 use App\Models\ReportCard;
+use App\Services\DiniyyahGradeLock;
+use App\Services\DiniyyahKkmResolver;
 use App\Services\ReportCardPrintService;
 use Barryvdh\DomPDF\Facade\Pdf;
 use Illuminate\Bus\Queueable;
@@ -36,13 +38,31 @@ class GenerateReportCardPdf implements ShouldQueue
             'signatures',
         ])->findOrFail($this->reportCardId);
 
-        $targetSnapshot = $reportCard->snapshots()->latest('id')->first();
         $service = app(ReportCardPrintService::class);
-        $content = $service->data($reportCard)
-            ? $service->pdf([$reportCard])
-            : Pdf::loadView('report-cards.print', compact('reportCard'))->setPaper([0, 0, 215.9 * 72 / 25.4, 330.2 * 72 / 25.4])->output();
+        $source = app(DiniyyahKkmResolver::class)->withClassLocks($reportCard->classroomTerm, function () use ($reportCard, $service): ?array {
+            if ($reportCard->report_type === 'diniyyah' && app(DiniyyahGradeLock::class)->hasPendingRevision($reportCard->classroom_term_id)) {
+                return null;
+            }
+            $reportCard->refresh();
+            $target = $reportCard->snapshots()->latest('id')->first();
+            if (! $service->data($reportCard)) {
+                return [$target, null, Pdf::loadView('report-cards.print', compact('reportCard'))
+                    ->setPaper([0, 0, 215.9 * 72 / 25.4, 330.2 * 72 / 25.4])->output()];
+            }
+            $page = $service->page($reportCard);
+            if ($page['missing'] !== []) {
+                throw new \DomainException('Lengkapi rapor sebelum membuat PDF.');
+            }
 
-        $filename = "rapor/rapor-{$reportCard->id}-".now()->format('YmdHis').'.pdf';
+            return [$target, view('report-cards.template-print', ['pages' => [$page], 'isPdf' => true])->render(), null];
+        });
+        if ($source === null) {
+            return;
+        }
+
+        [$targetSnapshot, $html, $content] = $source;
+        $content ??= $service->renderPdf($html);
+        $filename = "rapor/rapor-{$reportCard->id}-".($targetSnapshot?->id ?? 'arsip').'-'.bin2hex(random_bytes(6)).'.pdf';
         Storage::disk('local')->put($filename, $content);
 
         $targetSnapshot?->update([

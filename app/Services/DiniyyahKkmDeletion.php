@@ -104,7 +104,7 @@ class DiniyyahKkmDeletion
             }
         });
         $setIds = (clone $sets)->pluck('id');
-        (clone $sets)->where('status', 'validated')->update(['status' => 'submitted']);
+        (clone $sets)->where('status', 'validated')->whereNull('sent_to_homeroom_at')->update(['status' => 'submitted']);
         $sets->update($values);
         DiniyyahAssessmentResult::where(fn ($q) => $q->whereIn('kkm_revision_id', $ids)->orWhereIn('diniyyah_assessment_set_id', $setIds))
             ->update($values + ['is_passed' => false]);

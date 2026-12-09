@@ -12,7 +12,9 @@
                 <a class="btn btn-outline" href="{{ route('guru.report-workflow', ['classroom_term_id' => $snapshot->classroom_term_id]) }}">Alur Nilai &amp; Rapor</a>
                 <a class="btn btn-outline" href="{{ route('diniyyah.ledger.show', $snapshot) }}">Lihat leger</a>
             @endif
-            @if(in_array($snapshot->status, ['locked','published'], true))
+            @if($ledgerRevisionPending)
+                <p class="text-warning-ink">Ada revisi nilai. Kunci ulang leger Diniyyah sebelum mencetak rapor.</p>
+            @elseif(in_array($snapshot->status, ['locked','published'], true))
                 @if($canGenerate && $missingCount > 0)
                 <form method="POST" action="{{ route('report-cards.generate', $snapshot) }}">@csrf<button class="btn btn-outline">Buat rapor yang belum ada</button></form>
                 @endif

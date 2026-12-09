@@ -94,11 +94,99 @@ class DiniyyahCombinedLedger
         }
     }
 
-    private function diniyyahFingerprint(DiniyyahLedgerSnapshot $snapshot): string
+    /** Replace only the approved Diniyyah columns; retain the sealed class, Tahfidz and attendance. */
+    public function applyDiniyyahRevisions(DiniyyahLedgerSnapshot $snapshot, Collection $setIds): bool
+    {
+        $snapshot->load('rows.cells', 'rows.classEnrollment.student');
+        $activeIds = $snapshot->classroomTerm->enrollments()->where('status', 'active')->forVisibleStudents()->pluck('id');
+        if ($activeIds->diff($snapshot->rows->pluck('class_enrollment_id'))->isNotEmpty()) {
+            throw new DomainException('Daftar santri bertambah setelah leger dikunci. Hubungi Admin untuk meninjau daftar kelas.');
+        }
+        $sets = DiniyyahAssessmentSet::with('results', 'classSubject.subject')->whereKey($setIds->all())->get()->keyBy('id');
+        $data = $snapshot->snapshot_data;
+        $columns = collect($data['columns'] ?? [])->where('source_type', 'diniyyah_assessment_set')->keyBy('assessment_set_id');
+        if ($sets->count() !== $setIds->count() || $setIds->diff($columns->keys())->isNotEmpty()) {
+            throw new DomainException('Set penilaian revisi tidak cocok dengan leger yang dikunci.');
+        }
+
+        $values = $sets->map(fn ($set) => $set->results->where('is_complete', true)->whereNotNull('final_score')->pluck('final_score', 'class_enrollment_id'));
+        $ranking = collect();
+        $combined = ($data['layout_version'] ?? '') === 'combined-v1';
+        $numericTahfidz = collect(self::FIELDS)->filter(fn ($field) => $field[2])->keys();
+        $revisedColumns = $columns->only($setIds->all());
+        $changed = false;
+        foreach ($snapshot->rows->sortBy('row_number') as $row) {
+            $cells = $row->cells->keyBy('column_key');
+            if ($activeIds->contains($row->class_enrollment_id)) {
+                foreach ($revisedColumns as $setId => $column) {
+                    $score = $values->get($setId)->get($row->class_enrollment_id);
+                    $cell = $cells->get($column['key']);
+                    if ($score === null || ! $cell) {
+                        throw new DomainException("Nilai {$column['label']} milik {$row->student_name} belum lengkap.");
+                    }
+                    if ($score !== $cell->value_numeric) {
+                        $changed = true;
+                        $cell->update(['value_numeric' => $score, 'value_text' => (string) (float) $score]);
+                    }
+                }
+            }
+            $scores = $row->cells->where('source_type', 'diniyyah_assessment_set')->pluck('value_numeric');
+            if ($scores->count() !== $columns->count() || $scores->containsStrict(null)) {
+                throw new DomainException('Baris nilai leger tidak lengkap. Perubahan dibatalkan.');
+            }
+            $total = round($scores->sum(), 2);
+            $row->update(['total_diniyyah_score' => $total, 'average_diniyyah_score' => round($total / $scores->count(), 2)]);
+            $combinedTotal = null;
+            if ($combined) {
+                if (! $cells->has(['combined_total', 'combined_average'])) {
+                    throw new DomainException('Ringkasan gabungan pada leger tidak lengkap. Perubahan dibatalkan.');
+                }
+                $tahfidz = $numericTahfidz->map(fn ($key) => $cells->get($key)?->value_numeric);
+                if (filled($cells->get('tahfidz_juz')?->value_text) && ! $tahfidz->containsStrict(null)) {
+                    $combinedTotal = round($total + $tahfidz->sum(), 2);
+                }
+                $average = $combinedTotal === null ? null : round($combinedTotal / ($scores->count() + $numericTahfidz->count()), 2);
+                $cells->get('combined_total')->update(['value_numeric' => $combinedTotal]);
+                $cells->get('combined_average')->update(['value_numeric' => $average]);
+            }
+            $ranking->push(['row' => $row, 'total' => $total, 'combined' => $combinedTotal]);
+        }
+        $ranking->sortByDesc('total')->values()
+            ->each(fn ($item, $index) => $item['row']->update(['rank_in_class' => $index + 1]));
+        $ranking->whereNotNull('combined')->sortByDesc('combined')->values()
+            ->each(fn ($item, $index) => $item['row']->cells()->updateOrCreate(['column_key' => 'combined_rank'],
+                ['label' => 'Peringkat gabungan', 'source_type' => 'combined_summary', 'value_numeric' => $index + 1]));
+
+        foreach ($data['columns'] as &$column) {
+            if (isset($column['assessment_set_id']) && $sets->has($column['assessment_set_id'])) {
+                $material = $sets->get($column['assessment_set_id'])->tested_material;
+                $changed = $changed || ($column['tested_material'] ?? null) !== $material;
+                $column['tested_material'] = $material;
+            }
+        }
+        unset($column);
+        $data['diniyyah_fingerprint'] = $this->diniyyahFingerprint($snapshot);
+        if (isset($data['diniyyah_sealed_scores'])) {
+            $data['diniyyah_sealed_scores'] = $this->diniyyahFingerprint($snapshot, gradesOnly: true);
+        }
+        $snapshot->update(['snapshot_data' => $data]);
+        $snapshot->unsetRelation('rows');
+
+        return $changed;
+    }
+
+    public function diniyyahFingerprint(DiniyyahLedgerSnapshot $snapshot, bool $gradesOnly = false): string
     {
         $sets = DiniyyahAssessmentSet::where('appears_on_ledger', true)
             ->whereHas('classSubject', fn ($q) => $q->where('classroom_term_id', $snapshot->classroom_term_id)->where('is_active', true)->where('appears_on_ledger', true))
             ->with(['components', 'scores', 'results'])->orderBy('id')->get();
+
+        if ($gradesOnly) {
+            return hash('sha256', json_encode($sets->map(fn ($set) => [
+                $set->id, $set->title, $set->tested_material, $set->assessment_method, $set->daily_weight, $set->exam_weight, $set->sort_order,
+                $set->results->sortBy('class_enrollment_id')->map(fn ($result) => [$result->class_enrollment_id, $result->final_score, $result->is_complete])->values(),
+            ])->all(), JSON_THROW_ON_ERROR));
+        }
 
         return hash('sha256', json_encode($sets->map(fn ($set) => [
             $set->id, $set->title, $set->tested_material, $set->assessment_method, $set->status, $set->kkm, $set->kkm_revision_id, $set->daily_weight, $set->exam_weight, $set->sort_order,

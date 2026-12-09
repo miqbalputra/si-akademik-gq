@@ -112,6 +112,8 @@ class PanelNotification extends Model
             'tasmi_deleted' => 'Tasmi\' dihapus',
             'diniyyah_score_input' => 'Nilai diniyyah diinput',
             'assessment_submitted' => 'Nilai disubmit',
+            'assessment_sent_to_homeroom' => 'Nilai dikirim ke wali kelas',
+            'diniyyah_ledger_revision' => 'Revisi nilai Diniyyah',
             'assessment_approved' => 'Nilai divalidasi',
             'assessment_needs_revision' => 'Nilai perlu revisi',
             'journal_created' => 'Jurnal baru',

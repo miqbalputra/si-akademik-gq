@@ -47,7 +47,9 @@
             <a href="{{ route('diniyyah.ledger.export-excel', $snapshot) }}" class="btn min-h-11 bg-success-600 text-white hover:bg-success-700 text-theme-sm font-medium">Unduh Excel</a>
             <a href="{{ route('diniyyah.ledger.export-pdf', $snapshot) }}" class="btn min-h-11">Unduh PDF</a>
             <a href="{{ route('guru.tahfidz-report.monitor', $snapshot->classroom_term_id) }}" class="btn btn-outline min-h-11">Periksa nilai Tahfidz</a>
-            @if($frozen)
+            @if($revisions->isNotEmpty())
+                <p class="self-center text-theme-sm text-warning-ink">Ada revisi nilai. Kunci ulang leger sebelum menyiapkan rapor.</p>
+            @elseif($frozen)
                 <a href="{{ route('report-cards.classroom', $snapshot) }}" class="btn btn-primary min-h-11">Lanjut ke rapor kelas</a>
             @else
                 <form method="POST" action="{{ route('diniyyah.ledger.generate', $snapshot->classroom_term_id) }}">@csrf<button class="btn">Segarkan draf leger</button></form>
@@ -58,6 +60,11 @@
                 </form>
             @endif
         </div>
+        @if ($live)
+            <div data-diniyyah-live-url="{{ route('guru.report-workflow.diniyyah', $snapshot->classroomTerm) }}">
+                @include('guru.report-workflow.diniyyah-live', ['classroom' => $snapshot->classroomTerm])
+            </div>
+        @endif
         @unless ($frozen)
             <div id="ledger-completion" class="rounded-xl border border-line bg-surface p-4">
                 <p class="font-semibold text-heading">Kelengkapan nilai santri {{ $readiness['percentage'] }}%</p>

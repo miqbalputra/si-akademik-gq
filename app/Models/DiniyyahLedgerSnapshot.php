@@ -22,6 +22,7 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
     'published_at',
     'published_by',
     'snapshot_data',
+    'diniyyah_locked_at',
 ])]
 class DiniyyahLedgerSnapshot extends Model
 {
@@ -35,6 +36,7 @@ class DiniyyahLedgerSnapshot extends Model
             'locked_at' => 'datetime',
             'published_at' => 'datetime',
             'snapshot_data' => 'array',
+            'diniyyah_locked_at' => 'datetime',
         ];
     }
 
@@ -51,5 +53,15 @@ class DiniyyahLedgerSnapshot extends Model
     public function rows(): HasMany
     {
         return $this->hasMany(DiniyyahLedgerRow::class);
+    }
+
+    public function revisions(): HasMany
+    {
+        return $this->hasMany(DiniyyahLedgerRevision::class, 'ledger_id');
+    }
+
+    public function diniyyahIsLocked(): bool
+    {
+        return $this->diniyyah_locked_at !== null || in_array($this->status, ['locked', 'published'], true);
     }
 }

@@ -3,11 +3,60 @@
 namespace App\Services;
 
 use App\Models\ClassEnrollment;
+use App\Models\ClassroomTerm;
 use App\Models\DiniyyahAssessmentSet;
+use App\Models\DiniyyahClassSubject;
 use Illuminate\Support\Collection;
 
 class DiniyyahInputProgressService
 {
+    public function forClassroom(ClassroomTerm $classroom): array
+    {
+        $enrollments = $classroom->enrollments()->where('status', 'active')->forVisibleStudents()
+            ->with('student:id,name')->orderBy('roll_number')->orderBy('id')->get();
+        $subjects = $classroom->diniyyahClassSubjects()->where('is_active', true)->where('appears_on_ledger', true)
+            ->with(['subject', 'teacherAssignments.teacher', 'assessmentSets.results' => fn ($query) => $query->whereIn('class_enrollment_id', $enrollments->modelKeys())])
+            ->orderBy('sort_order')->orderBy('id')->get();
+        $homeroomNames = $this->currentTeacherNames($classroom->homeroomAssignments()->with('teacher')->get());
+        $columns = $subjects->flatMap(function (DiniyyahClassSubject $subject) use ($enrollments, $homeroomNames): array {
+            $sets = $subject->assessmentSets->where('appears_on_ledger', true);
+            $teachers = $subject->subject?->isSuluk() ? $homeroomNames : $this->currentTeacherNames($subject->teacherAssignments);
+            $name = $subject->subject?->name ?? 'Mapel kelas';
+            if ($sets->isEmpty()) {
+                return [['name' => $name, 'teachers' => $teachers, 'set' => null, 'scores' => collect(),
+                    'count' => 0, 'reason' => 'Set penilaian belum dibuat.']];
+            }
+
+            return $sets->map(function (DiniyyahAssessmentSet $set) use ($enrollments, $subject, $name, $teachers): array {
+                $set->setRelation('classSubject', $subject);
+                $scores = $set->results->where('is_complete', true)->whereNotNull('final_score')->pluck('final_score', 'class_enrollment_id');
+                $reason = match (true) {
+                    $set->missingExamName() => 'Nama ujian Praktik Ibadah belum diisi.',
+                    $scores->count() < $enrollments->count() => $scores->count().' dari '.$enrollments->count().' santri sudah dinilai.',
+                    $enrollments->isEmpty() => 'Belum ada santri aktif.',
+                    default => null,
+                };
+
+                return ['name' => $name, 'teachers' => $teachers, 'set' => $set, 'scores' => $scores, 'count' => $scores->count(), 'reason' => $reason];
+            })->values()->all();
+        });
+
+        return [
+            'enrollments' => $enrollments,
+            'columns' => $columns,
+            'incomplete' => $columns->filter(fn ($column) => $column['reason'] !== null)->values(),
+        ];
+    }
+
+    private function currentTeacherNames(Collection $assignments): string
+    {
+        return $assignments
+            ->filter(fn ($assignment) => $assignment->teacher?->status === 'active'
+                && (! $assignment->starts_at || $assignment->starts_at->lte(today()))
+                && (! $assignment->ends_at || $assignment->ends_at->gte(today())))
+            ->pluck('teacher.name')->filter()->unique()->join(', ') ?: 'Guru belum ditugaskan';
+    }
+
     public function summaries(): Collection
     {
         return DiniyyahAssessmentSet::query()

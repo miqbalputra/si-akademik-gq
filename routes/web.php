@@ -152,6 +152,7 @@ Route::middleware('auth:web')->prefix('notifications')->name('notifications.')->
 
 Route::middleware(['auth:web', 'role:guru'])->prefix('guru')->name('guru.')->group(function () {
     Route::get('/alur-nilai-rapor', GuruReportWorkflowController::class)->name('report-workflow');
+    Route::get('/alur-nilai-rapor/{classroom}/diniyyah', [GuruReportWorkflowController::class, 'live'])->name('report-workflow.diniyyah');
     Route::prefix('tahfidz-rapor')->name('tahfidz-report.')->group(function () {
         Route::get('/', [TahfidzReportController::class, 'index'])->name('index');
         Route::get('/template/{term}', [TahfidzReportController::class, 'download'])->name('template');
@@ -269,7 +270,6 @@ Route::middleware(['auth:web', 'role:guru|admin|kabag_diniyyah'])
         Route::put('/{assessmentSet}/autosave', [GuruDiniyyahScoreController::class, 'autosave'])->name('autosave');
         Route::post('/{assessmentSet}/components', [GuruDiniyyahScoreController::class, 'addComponent'])->name('components.store');
         Route::delete('/{assessmentSet}/components/{componentId}', [GuruDiniyyahScoreController::class, 'removeComponent'])->whereNumber('componentId')->name('components.destroy');
-        Route::post('/{assessmentSet}/submit', [GuruDiniyyahScoreController::class, 'submit'])->name('submit');
     });
 
 Route::get('/rpp/shared/{export}', [GuruRppController::class, 'sharedDownload'])
@@ -315,6 +315,7 @@ Route::middleware('auth:web')->prefix('diniyyah')->name('diniyyah.')->group(func
     Route::post('/assessment-sets/{assessmentSet}/revision', [DiniyyahMonitoringController::class, 'requestRevision'])->name('assessment-sets.revision');
     Route::get('/ledger', [DiniyyahLedgerController::class, 'index'])->name('ledger.index');
     Route::post('/ledger/generate/{classroomTerm}', [DiniyyahLedgerController::class, 'generate'])->name('ledger.generate');
+    Route::post('/ledger/seal-diniyyah/{classroomTerm}', [DiniyyahLedgerController::class, 'sealDiniyyah'])->name('ledger.seal-diniyyah');
     Route::get('/ledger/exports/{exportRequest}', [DiniyyahLedgerController::class, 'downloadExport'])->name('ledger.download');
     Route::get('/ledger/{snapshot}', [DiniyyahLedgerController::class, 'show'])->name('ledger.show');
     Route::post('/ledger/{snapshot}/lock', [DiniyyahLedgerController::class, 'finalize'])->name('ledger.lock');

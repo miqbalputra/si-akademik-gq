@@ -42,6 +42,7 @@ class DiniyyahAssessmentSet extends Model
             'kkm' => 'decimal:2',
             'appears_on_ledger' => 'boolean',
             'appears_on_report' => 'boolean',
+            'sent_to_homeroom_at' => 'datetime',
         ];
     }
 

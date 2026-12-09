@@ -42,8 +42,13 @@
 
         @if ($classroom)
             @if ($details['isHomeroom'])
+                <div data-diniyyah-live-url="{{ route('guru.report-workflow.diniyyah', $classroom) }}">
+                    @include('guru.report-workflow.diniyyah-live', $details)
+                </div>
                 @if ($details['frozen'])
-                    @include('guru.report-workflow.reports', $details)
+                    <div data-diniyyah-report-actions @if($details['revisions']->isNotEmpty()) hidden @endif class="space-y-5">
+                        @include('guru.report-workflow.reports', $details)
+                    </div>
                 @else
                     @include('guru.report-workflow.class-progress', $details)
                 @endif
@@ -57,14 +62,14 @@
                             @forelse ($subject->assessmentSets as $set)
                                 <li class="flex flex-wrap items-center justify-between gap-2 py-2">
                                     <a class="font-medium text-brand-ink hover:underline" href="{{ route('guru.diniyyah-scores.edit', $set) }}">{{ $subject->subject?->name ?? $set->title }}@if(filled($set->tested_material) && $set->tested_material !== '-' && ! $set->missingExamName()) · {{ $set->tested_material }}@endif</a>
-                                    <span class="text-theme-sm {{ $set->missingExamName() ? 'font-medium text-warning-ink' : 'text-muted' }}">{{ $set->missingExamName() ? 'Nama ujian belum diisi' : \App\Support\UiLabel::statusLabel($set->status) }}</span>
+                                    @if($set->missingExamName())<span class="text-theme-sm text-warning-ink">Nama ujian belum diisi</span>@endif
                                 </li>
                             @empty
                                 <li class="py-2 text-muted">{{ $subject->subject?->name }} · Set penilaian belum dibuat</li>
                             @endforelse
                         @endforeach
                     </ul>
-                    <p class="text-theme-sm text-muted">Ajukan nilai lengkap ke Kabag Diniyyah untuk divalidasi.</p>
+                    <p class="text-theme-sm text-muted">Nilai tersimpan otomatis dan dapat diedit sampai wali kelas mengunci leger Diniyyah.</p>
                     <div class="flex flex-wrap gap-2">
                         <a class="btn {{ $details['isHomeroom'] ? 'btn-outline' : 'btn-primary' }}" href="{{ route('guru.diniyyah-scores.index', ['classroom_term_id' => $classroom->id]) }}">Buka input nilai kelas</a>
                         <a class="btn btn-outline" href="{{ route('guru.kkm.index') }}">Lihat KKM</a>

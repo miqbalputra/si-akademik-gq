@@ -92,9 +92,8 @@ class DiniyyahMonitoringAndWorkflowTest extends TestCase
         $validator->assignRole('kabag_diniyyah');
 
         $workflow = app(DiniyyahAssessmentWorkflow::class);
-        $workflow->submit($assessmentSet);
-        $this->assertSame('submitted', $assessmentSet->refresh()->status);
-        $this->assertSame(1, $assessmentSet->scores()->where('status', 'submitted')->count());
+        $assessmentSet->update(['status' => 'submitted']);
+        $assessmentSet->scores()->update(['status' => 'submitted']);
 
         $workflow->approve($assessmentSet, $validator);
         $this->assertSame('validated', $assessmentSet->refresh()->status);

@@ -4,8 +4,6 @@ namespace App\Services;
 
 use App\Models\ClassroomTerm;
 use App\Models\DiniyyahAssessmentSet;
-use App\Models\DiniyyahLedgerSnapshot;
-use App\Models\ReportCard;
 use Illuminate\Support\Facades\DB;
 
 class DiniyyahPracticeScoreSetup
@@ -28,8 +26,7 @@ class DiniyyahPracticeScoreSetup
             }
 
             if (! in_array($set->status, ['draft', 'active', 'needs_revision'], true)
-                || DiniyyahLedgerSnapshot::where('classroom_term_id', $classSubject->classroom_term_id)->whereIn('status', ['locked', 'published'])->exists()
-                || ReportCard::where('classroom_term_id', $classSubject->classroom_term_id)->whereIn('status', ['locked', 'published'])->exists()
+                || app(DiniyyahGradeLock::class)->isLocked($classSubject->classroom_term_id)
                 || $set->validations()->exists()
                 || $this->hasRecordedGrade($set)) {
                 return false;

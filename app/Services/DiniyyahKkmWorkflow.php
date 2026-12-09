@@ -155,7 +155,7 @@ class DiniyyahKkmWorkflow
         $subjects->update($values);
         $sets = DiniyyahAssessmentSet::whereIn('diniyyah_class_subject_id', $ids);
         $setIds = (clone $sets)->pluck('id');
-        (clone $sets)->where('status', 'validated')->update(['status' => 'submitted']);
+        (clone $sets)->where('status', 'validated')->whereNull('sent_to_homeroom_at')->update(['status' => 'submitted']);
         $sets->update($values);
         DiniyyahAssessmentResult::whereIn('diniyyah_assessment_set_id', $setIds)->update($values + [
             'is_passed' => DB::raw('CASE WHEN is_complete = true AND final_score IS NOT NULL AND final_score >= '.(int) $revision->final_kkm.' THEN true ELSE false END'),
@@ -163,7 +163,7 @@ class DiniyyahKkmWorkflow
         foreach (DiniyyahLedgerSnapshot::whereIn('classroom_term_id', $classes)->whereNotIn('status', ['locked', 'published'])->get() as $snapshot) {
             $data = $snapshot->snapshot_data ?? [];
             $data['kkm_stale'] = true;
-            $data['issues'][] = ['level' => 'blocking', 'code' => 'kkm_changed', 'message' => 'KKM berubah. Generate ulang leger setelah nilai divalidasi ulang.'];
+            $data['issues'][] = ['level' => 'blocking', 'code' => 'kkm_changed', 'message' => 'KKM berubah. Segarkan draf leger.'];
             $data['summary']['blocking_issues'] = ($data['summary']['blocking_issues'] ?? 0) + 1;
             $snapshot->update(['status' => 'draft', 'snapshot_data' => $data, 'validated_at' => null, 'validated_by' => null]);
         }

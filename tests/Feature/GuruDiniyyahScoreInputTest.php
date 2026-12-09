@@ -79,73 +79,25 @@ class GuruDiniyyahScoreInputTest extends TestCase
         ]);
     }
 
-    public function test_assigned_teacher_can_submit_complete_scores(): void
-    {
-        [$assessmentSet, $teacher, $enrollment, $dailyComponent, $examComponent] = $this->makeInputContext();
-
-        $this->actingAs($teacher->user)
-            ->put(route('guru.diniyyah-scores.update', $assessmentSet), [
-                'scores' => [
-                    $enrollment->id => [
-                        $dailyComponent->id => 80,
-                        $examComponent->id => 90,
-                    ],
-                ],
-            ]);
-
-        $this->actingAs($teacher->user)
-            ->post(route('guru.diniyyah-scores.submit', $assessmentSet))
-            ->assertRedirect(route('guru.diniyyah-scores.index'));
-
-        $this->assertSame('submitted', $assessmentSet->refresh()->status);
-        $this->assertSame(2, $assessmentSet->scores()->where('status', 'submitted')->count());
-    }
-
-    public function test_score_list_keeps_the_next_action_visible_even_when_all_scores_are_filled(): void
+    public function test_legacy_submitted_scores_remain_editable_until_the_ledger_is_locked(): void
     {
         [$set, $teacher, $enrollment, $daily, $exam] = $this->makeInputContext();
+        $set->update(['status' => 'submitted']);
         $index = route('guru.diniyyah-scores.index', ['classroom_term_id' => $enrollment->classroom_term_id]);
-        $submit = route('guru.diniyyah-scores.submit', $set);
-        Role::firstOrCreate(['name' => 'kabag_diniyyah', 'guard_name' => 'web']);
-        $kabag = User::factory()->create()->assignRole('kabag_diniyyah');
-
         $this->actingAs($teacher->user)->get($index)->assertOk()->assertSee('Perlu isi nilai');
-        $this->put(route('guru.diniyyah-scores.update', $set), [
-            'scores' => [$enrollment->id => [$daily->id => 0, $exam->id => 90]],
-        ])->assertRedirect();
-        $captureRecords = fn (): array => [
-            $set->fresh()->getAttributes(),
-            $set->scores()->orderBy('id')->get()->toArray(),
-            $set->results()->orderBy('id')->get()->toArray(),
-            $set->validations()->orderBy('id')->get()->toArray(),
-            ScoreChangeLog::orderBy('id')->get()->toArray(),
-        ];
-        $before = $captureRecords();
-        $this->get($index)->assertOk()->assertSee('100%')->assertSee('Siap diajukan')->assertSee('Tinjau dan Ajukan');
-        $this->assertSame($before, $captureRecords());
-
-        $this->post($submit)->assertRedirect(route('guru.diniyyah-scores.index'));
-        $this->get($index)->assertOk()->assertSee('Nilai diajukan ke Kabag Diniyyah.')
-            ->assertSee('Menunggu validasi')->assertDontSee('Tinjau dan Ajukan');
-
-        $this->actingAs($kabag)->post(route('diniyyah.assessment-sets.revision', $set), [
-            'notes' => 'Periksa kembali nilai harian.',
-        ])->assertRedirect(route('diniyyah.monitoring.index'));
-        $before = $captureRecords();
-        $this->actingAs($teacher->user)->get($index)->assertOk()->assertSee('100%')
-            ->assertSee('Perlu revisi')->assertSee('Perbaiki Nilai')->assertDontSee('Siap diajukan');
-        $this->assertSame($before, $captureRecords());
-
-        $this->post($submit)->assertRedirect();
-        $this->actingAs($kabag)->post(route('diniyyah.assessment-sets.approve', $set))
-            ->assertRedirect(route('diniyyah.monitoring.index'));
-        $this->actingAs($teacher->user)->get($index)->assertOk()->assertSee('Tervalidasi')
-            ->assertDontSee('Perbaiki Nilai')->assertDontSee('Tinjau dan Ajukan');
-        $this->assertDatabaseHas('diniyyah_scores', ['diniyyah_assessment_set_id' => $set->id, 'diniyyah_score_component_id' => $daily->id, 'score' => 0]);
-        $this->assertDatabaseHas('diniyyah_scores', ['diniyyah_assessment_set_id' => $set->id, 'diniyyah_score_component_id' => $exam->id, 'score' => 90]);
+        $this->putJson(route('guru.diniyyah-scores.autosave', $set), ['changes' => [
+            ['enrollment_id' => $enrollment->id, 'component_id' => $daily->id, 'score' => 0, 'original' => null],
+            ['enrollment_id' => $enrollment->id, 'component_id' => $exam->id, 'score' => 90, 'original' => null],
+        ]])->assertOk()->assertJsonPath('progress.complete_students', 1);
+        $before = $set->fresh(['results', 'scores'])->toArray();
+        $this->get($index)->assertOk()->assertSee('100%')->assertSee('Lengkap')->assertSee('Tinjau Nilai');
+        $this->get(route('guru.diniyyah-scores.edit', $set))->assertOk()->assertDontSee('Kirim ke Wali Kelas');
+        $this->assertSame($before, $set->fresh(['results', 'scores'])->toArray());
+        $this->assertSame('submitted', $set->fresh()->status);
+        $this->assertSame('0.00', $set->scores()->where('diniyyah_score_component_id', $daily->id)->sole()->score);
     }
 
-    public function test_complete_practice_scores_still_require_an_exam_name_before_submission(): void
+    public function test_complete_practice_scores_still_require_an_exam_name_for_completion(): void
     {
         [$set, $teacher, $enrollment, $daily, $exam] = $this->makeInputContext();
         $set->classSubject->subject->update(['code' => 'praktik_ibadah', 'name' => 'Praktik Ibadah']);
@@ -154,35 +106,7 @@ class GuruDiniyyahScoreInputTest extends TestCase
         ])->assertRedirect();
 
         $this->get(route('guru.diniyyah-scores.index'))->assertOk()->assertSee('100%')
-            ->assertSee('Nama ujian belum diisi')->assertSee('Isi Nama Ujian')->assertDontSee('Siap diajukan');
-    }
-
-    public function test_assigned_teacher_cannot_submit_incomplete_scores(): void
-    {
-        [$assessmentSet, $teacher] = $this->makeInputContext();
-
-        $this->actingAs($teacher->user)
-            ->post(route('guru.diniyyah-scores.submit', $assessmentSet))
-            ->assertRedirect(route('guru.diniyyah-scores.edit', $assessmentSet))
-            ->assertSessionHasErrors('scores');
-
-        $this->assertSame('active', $assessmentSet->refresh()->status);
-    }
-
-    public function test_assigned_teacher_cannot_update_submitted_scores(): void
-    {
-        [$assessmentSet, $teacher, $enrollment, $dailyComponent] = $this->makeInputContext();
-        $assessmentSet->update(['status' => 'submitted']);
-
-        $this->actingAs($teacher->user)
-            ->put(route('guru.diniyyah-scores.update', $assessmentSet), [
-                'scores' => [
-                    $enrollment->id => [
-                        $dailyComponent->id => 80,
-                    ],
-                ],
-            ])
-            ->assertForbidden();
+            ->assertSee('Nama ujian belum diisi')->assertSee('Isi Nama Ujian')->assertDontSee('Tinjau dan Kirim');
     }
 
     public function test_extra_columns_are_optional_numbered_and_keep_all_original_components_and_scores(): void
@@ -349,7 +273,7 @@ class GuruDiniyyahScoreInputTest extends TestCase
         }
     }
 
-    public function test_new_endpoints_enforce_assignment_status_and_frozen_documents(): void
+    public function test_editing_endpoints_enforce_assignment_and_frozen_documents(): void
     {
         [$set, $teacher, $enrollment, $daily] = $this->makeInputContext();
         $changes = ['changes' => [['enrollment_id' => $enrollment->id, 'component_id' => $daily->id, 'score' => 80, 'original' => null]]];
@@ -361,16 +285,11 @@ class GuruDiniyyahScoreInputTest extends TestCase
         $this->postJson(route('guru.diniyyah-scores.components.store', $set), $component)->assertForbidden();
         $this->deleteJson($remove)->assertForbidden();
         $this->actingAs($teacher->user);
-        foreach (['submitted', 'validated'] as $status) {
-            $set->update(['status' => $status]);
-            $this->putJson(route('guru.diniyyah-scores.autosave', $set), $changes)->assertForbidden();
-            $this->postJson(route('guru.diniyyah-scores.components.store', $set), $component)->assertForbidden();
-            $this->deleteJson($remove)->assertForbidden();
-        }
-        $set->update(['status' => 'active']);
+        $set->update(['status' => 'validated']);
+        $this->putJson(route('guru.diniyyah-scores.autosave', $set), $changes)->assertOk();
         $snapshot = DiniyyahLedgerSnapshot::create(['academic_term_id' => $enrollment->academic_term_id, 'classroom_term_id' => $enrollment->classroom_term_id, 'title' => 'Leger final', 'status' => 'locked']);
         $this->get(route('guru.diniyyah-scores.index'))->assertOk()
-            ->assertSee('Kelas terkunci')->assertSee('Lihat Nilai')->assertDontSee('Perlu isi nilai');
+            ->assertSee('Leger terkunci')->assertSee('Lihat Nilai')->assertDontSee('Perlu isi nilai');
         $this->putJson(route('guru.diniyyah-scores.autosave', $set), $changes)->assertForbidden();
         $this->postJson(route('guru.diniyyah-scores.components.store', $set), $component)->assertForbidden();
         $this->deleteJson($remove)->assertForbidden();

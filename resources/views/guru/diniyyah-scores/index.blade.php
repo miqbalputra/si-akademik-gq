@@ -2,37 +2,36 @@
     <header class="portal-page-header animate-fade-in-up">
         <div>
             <h1 class="mt-2 text-heading ui-page-title">Input Nilai Diniyyah</h1>
-            <p class="mt-2 text-theme-sm text-body">Isi nilai sebagai draf, lalu ajukan ke Kabag Diniyyah setelah lengkap.</p>
+            <p class="mt-2 text-theme-sm text-body">Nilai tersimpan otomatis dan langsung terlihat oleh wali kelas.</p>
         </div>
         <a class="btn btn-outline" href="{{ route('guru.report-workflow', ['classroom_term_id' => $classroomId]) }}">Alur Nilai &amp; Rapor</a>
     </header>
+
+    @include('partials.diniyyah-grade-flow', ['steps' => ['Isi atau perbaiki nilai', 'Nilai otomatis tersimpan', 'Wali kelas kunci leger']])
 
     @if (session('status'))
         <div class="inline-feedback inline-feedback-success mb-4" role="status">{{ session('status') }}</div>
     @endif
 
     @php
-        $tasks = $assessmentSets->mapWithKeys(function ($set) use ($summaries, $frozenClassrooms) {
+        $tasks = $assessmentSets->mapWithKeys(function ($set) use ($summaries, $frozenClassrooms, $editableSets) {
             $summary = $summaries[$set->id] ?? [];
-            $isComplete = ($summary['total_students'] ?? 0) > 0 && ($summary['incomplete_students'] ?? 1) === 0;
+            $isComplete = ($summary['total_students'] ?? 0) > 0 && ($summary['incomplete_students'] ?? 1) === 0 && ! $set->missingExamName();
             $isFrozen = $frozenClassrooms[$set->classSubject->classroom_term_id] ?? false;
-            $canEdit = ! $isFrozen && in_array($set->status, ['active', 'needs_revision'], true);
-            $needsExamName = ! $isFrozen && $set->missingExamName()
-                && ($canEdit || in_array($set->status, ['draft', 'submitted', 'validated'], true));
-            $needsAction = $canEdit || $needsExamName;
-            $awaitingValidation = ! $needsAction && $set->status === 'submitted';
+            $canEdit = in_array($set->id, $editableSets, true);
+            $needsExamName = $canEdit && $set->missingExamName();
+            $needsAction = $canEdit && (! $isComplete || $isFrozen);
 
             [$label, $action] = match (true) {
-                $canEdit && $set->status === 'needs_revision' => ['Perlu revisi', 'Perbaiki Nilai'],
+                $canEdit && $isFrozen => ['Akses revisi dibuka', 'Perbaiki Nilai'],
+                $isFrozen => ['Leger terkunci', 'Lihat Nilai'],
                 $needsExamName => ['Nama ujian belum diisi', 'Isi Nama Ujian'],
-                $canEdit && $isComplete => ['Siap diajukan', 'Tinjau dan Ajukan'],
+                $canEdit && $isComplete => ['Lengkap', 'Tinjau Nilai'],
                 $canEdit => ['Perlu isi nilai', 'Isi Nilai'],
-                $awaitingValidation => ['Menunggu validasi', 'Lihat Nilai'],
-                $isFrozen && in_array($set->status, ['active', 'needs_revision'], true) => ['Kelas terkunci', 'Lihat Nilai'],
                 default => [\App\Support\UiLabel::statusLabel($set->status), 'Lihat Nilai'],
             };
 
-            return [$set->id => compact('label', 'action', 'needsAction', 'needsExamName', 'isComplete', 'awaitingValidation')];
+            return [$set->id => compact('label', 'action', 'needsAction', 'needsExamName', 'isComplete')];
         });
     @endphp
 
@@ -47,8 +46,8 @@
             <p class="metric-value text-warning-ink">{{ $tasks->where('needsAction', true)->count() }}</p>
         </div>
         <div class="metric-card border-brand-line bg-brand-soft/70 text-center transition-transform hover:scale-[1.02]">
-            <p class="metric-label text-brand-ink ui-metric-label">Menunggu Validasi</p>
-            <p class="metric-value text-brand-ink">{{ $tasks->where('awaitingValidation', true)->count() }}</p>
+            <p class="metric-label text-brand-ink ui-metric-label">Lengkap</p>
+            <p class="metric-value text-brand-ink">{{ $tasks->where('isComplete', true)->count() }}</p>
         </div>
     </section>
 
@@ -78,7 +77,7 @@
                 $task = $tasks[$assessmentSet->id];
                 $badgeClass = match (true) {
                     $task['needsAction'] => 'border-warning-line bg-warning-soft text-warning-ink',
-                    in_array($assessmentSet->status, ['validated', 'published'], true) => 'border-success-line bg-success-soft text-success-ink',
+                    $task['isComplete'] => 'border-success-line bg-success-soft text-success-ink',
                     default => 'border-brand-line bg-brand-soft text-brand-ink',
                 };
             @endphp

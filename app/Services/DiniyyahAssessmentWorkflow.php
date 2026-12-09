@@ -3,32 +3,12 @@
 namespace App\Services;
 
 use App\Models\DiniyyahAssessmentSet;
-use App\Models\DiniyyahLedgerSnapshot;
 use App\Models\DiniyyahScoreValidation;
-use App\Models\ReportCard;
 use App\Models\User;
 use Illuminate\Validation\ValidationException;
 
 class DiniyyahAssessmentWorkflow
 {
-    public function submit(DiniyyahAssessmentSet $assessmentSet): void
-    {
-        app(DiniyyahKkmResolver::class)->withAssessmentLock($assessmentSet, function () use ($assessmentSet): void {
-            $this->ensureOpen($assessmentSet, ['draft', 'active', 'needs_revision']);
-            app(DiniyyahPracticeScoreSetup::class)->synchronize($assessmentSet);
-            $this->ensureExamName($assessmentSet);
-            app(DiniyyahScoreCalculator::class)->calculateAssessmentSet($assessmentSet);
-            $summary = app(DiniyyahInputProgressService::class)->summary($assessmentSet);
-            if ($summary['total_students'] === 0 || $summary['incomplete_students'] > 0) {
-                throw ValidationException::withMessages(['scores' => 'Lengkapi nilai semua santri aktif sebelum mengajukan ke Kabag Diniyyah.']);
-            }
-
-            $assessmentSet->update(['status' => 'submitted']);
-            $assessmentSet->gradingScores()->where('status', 'draft')->update(['status' => 'submitted']);
-            $this->notifySubmitted($assessmentSet);
-        });
-    }
-
     public function approve(DiniyyahAssessmentSet $assessmentSet, User $validator, ?string $notes = null): DiniyyahScoreValidation
     {
         return app(DiniyyahKkmResolver::class)->withAssessmentLock($assessmentSet, fn () => $this->approveLocked($assessmentSet, $validator, $notes));
@@ -57,9 +37,8 @@ class DiniyyahAssessmentWorkflow
 
     public function requestRevision(DiniyyahAssessmentSet $assessmentSet, User $validator, ?string $notes = null): DiniyyahScoreValidation
     {
-        return app(DiniyyahKkmResolver::class)->withAssessmentLock($assessmentSet, function () use ($assessmentSet, $validator, $notes): DiniyyahScoreValidation {
+        return app(DiniyyahKkmResolver::class)->withClassLocks($assessmentSet->classSubject->classroomTerm, function () use ($assessmentSet, $validator, $notes): DiniyyahScoreValidation {
             $this->ensureOpen($assessmentSet, ['submitted', 'validated']);
-
             return $this->revise($assessmentSet, $validator, $notes);
         });
     }
@@ -85,9 +64,7 @@ class DiniyyahAssessmentWorkflow
     {
         $assessmentSet->refresh();
         $classroomId = $assessmentSet->classSubject->classroom_term_id;
-        $frozenStatuses = ['locked', 'published'];
-        if (DiniyyahLedgerSnapshot::where('classroom_term_id', $classroomId)->whereIn('status', $frozenStatuses)->exists()
-            || ReportCard::where('classroom_term_id', $classroomId)->whereIn('status', $frozenStatuses)->exists()) {
+        if (app(DiniyyahGradeLock::class)->isLocked($classroomId)) {
             throw ValidationException::withMessages(['scores' => 'Leger atau rapor kelas sudah terkunci.']);
         }
         if (! in_array($assessmentSet->status, $statuses, true)) {
@@ -98,26 +75,11 @@ class DiniyyahAssessmentWorkflow
     private function ensureExamName(DiniyyahAssessmentSet $assessmentSet): void
     {
         if ($assessmentSet->missingExamName()) {
-            throw ValidationException::withMessages(['tested_material' => 'Guru pengampu wajib mengisi nama ujian Praktik Ibadah sebelum nilai diajukan atau divalidasi.']);
+            throw ValidationException::withMessages(['tested_material' => 'Isi nama ujian Praktik Ibadah sebelum penilaian masuk ke leger.']);
         }
     }
 
     // ── Notifikasi ────────────────────────────────────────────────────────
-
-    private function notifySubmitted(DiniyyahAssessmentSet $set): void
-    {
-        $mapel = $set->classSubject?->subject?->name ?? 'mapel';
-        $kelas = $set->classSubject?->classroomTerm?->name ?? 'kelas';
-
-        app(NotificationDispatcher::class)->dispatchToRole(
-            'kabag_diniyyah',
-            "Nilai {$mapel} menunggu validasi",
-            "Nilai {$mapel} kelas {$kelas} disubmit oleh guru pengampu dan menunggu validasi Anda.",
-            'assessment_submitted',
-            route('diniyyah.monitoring.index'),
-            'info',
-        );
-    }
 
     private function notifyApproved(DiniyyahAssessmentSet $set, User $validator): void
     {
