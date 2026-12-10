@@ -58,7 +58,7 @@ class GuruDiniyyahScoreInputTest extends TestCase
             ->put(route('guru.diniyyah-scores.update', $assessmentSet), [
                 'scores' => [
                     $enrollment->id => [
-                        $dailyComponent->id => 80,
+                        $dailyComponent->id => '80,25',
                         $examComponent->id => 90,
                     ],
                 ],
@@ -69,12 +69,12 @@ class GuruDiniyyahScoreInputTest extends TestCase
             'diniyyah_assessment_set_id' => $assessmentSet->id,
             'diniyyah_score_component_id' => $dailyComponent->id,
             'class_enrollment_id' => $enrollment->id,
-            'score' => 80,
+            'score' => 80.25,
         ]);
         $this->assertDatabaseHas('diniyyah_assessment_results', [
             'diniyyah_assessment_set_id' => $assessmentSet->id,
             'class_enrollment_id' => $enrollment->id,
-            'final_score' => 86,
+            'final_score' => 86.1,
             'is_complete' => true,
         ]);
     }
@@ -271,6 +271,32 @@ class GuruDiniyyahScoreInputTest extends TestCase
                 ['enrollment_id' => $enrollment->id, 'component_id' => $daily->id, 'score' => $value, 'original' => $original],
             ]])->assertOk();
         }
+    }
+
+    public function test_legacy_score_over_100_is_preserved_until_explicitly_corrected(): void
+    {
+        [$set, $teacher, $enrollment, $daily, $exam] = $this->makeInputContext();
+        $legacyScore = $set->scores()->create([
+            'diniyyah_score_component_id' => $daily->id,
+            'class_enrollment_id' => $enrollment->id,
+            'score' => 105,
+        ])->fresh();
+        $examChange = ['enrollment_id' => $enrollment->id, 'component_id' => $exam->id, 'score' => 100, 'original' => null];
+        $legacyChange = ['enrollment_id' => $enrollment->id, 'component_id' => $daily->id, 'score' => 100.01, 'original' => 105];
+        $url = route('guru.diniyyah-scores.autosave', $set);
+
+        $this->actingAs($teacher->user)->get(route('guru.diniyyah-scores.edit', $set))
+            ->assertOk()->assertSee('value="105.00"', false);
+        $this->putJson($url, ['changes' => [$legacyChange, $examChange]])
+            ->assertUnprocessable()->assertJsonValidationErrors('changes.0.score');
+        $this->assertSame(1, $set->scores()->count());
+
+        $this->putJson($url, ['changes' => [$examChange]])->assertOk()->assertJsonPath('saved.0.score', '100.00');
+        $this->assertSame($legacyScore->toArray(), $legacyScore->fresh()->toArray());
+
+        $legacyChange['score'] = 100;
+        $this->putJson($url, ['changes' => [$legacyChange]])->assertOk()->assertJsonPath('saved.0.score', '100.00');
+        $this->assertSame('100.00', $legacyScore->fresh()->score);
     }
 
     public function test_editing_endpoints_enforce_assignment_and_frozen_documents(): void

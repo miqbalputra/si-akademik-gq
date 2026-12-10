@@ -1,5 +1,7 @@
 export const scoreValue = value => value === '' || value == null ? null : Number(value).toFixed(2);
 
+const scoreError = 'Masukkan nilai 0–100 dengan maksimal dua angka desimal.';
+
 // One serialized queue for autosave and the explicit Save button. A response never
 // replaces text typed while that request was in flight.
 export class ScoreSaveQueue {
@@ -157,7 +159,7 @@ export function initDiniyyahScoreEditor() {
             try {
                 await queue.flush();
                 if (queue.dirty) {
-                    showError('Periksa isian: nilai 0–100 dengan maksimal dua angka desimal.');
+                    showError(scoreError);
                     return false;
                 }
                 status.textContent = `Semua perubahan tersimpan · ${new Intl.DateTimeFormat('id-ID', { hour: '2-digit', minute: '2-digit', second: '2-digit' }).format(new Date())}`;
@@ -199,8 +201,13 @@ export function initDiniyyahScoreEditor() {
             const input = event.target;
             if (!input.matches('input[data-score]') || input.readOnly || input.disabled) return;
             const key = `${input.dataset.enrollmentId}-${input.dataset.componentId}`;
-            queue.track(key, input.value, input.dataset.saved, input.checkValidity(), { enrollment_id: Number(input.dataset.enrollmentId), component_id: Number(input.dataset.componentId) });
-            if (!blocked) { error.hidden = true; status.textContent = 'Perubahan belum tersimpan…'; }
+            const value = input.value.replace(',', '.');
+            const valid = value === input.dataset.saved || value === ''
+                || (/^(?:[0-9]+(?:\.[0-9]{0,2})?|\.[0-9]{1,2})$/.test(value) && Number(value) <= 100);
+            input.setCustomValidity(valid ? '' : scoreError);
+            queue.track(key, value, input.dataset.saved, valid, { enrollment_id: Number(input.dataset.enrollmentId), component_id: Number(input.dataset.componentId) });
+            if (!blocked && !valid) showError(scoreError);
+            if (!blocked && valid) { error.hidden = true; status.textContent = 'Perubahan belum tersimpan…'; }
             controls();
             scheduleSave();
         });
@@ -254,7 +261,7 @@ export function initDiniyyahScoreEditor() {
             if (!button || button.disabled) return;
             const { removeComponent: id, componentName: name } = button.dataset;
             const columnInputs = [...form.querySelectorAll(`input[data-score][data-component-id="${id}"]`)];
-            const hasValues = () => columnInputs.some(input => input.value !== '' || input.validity.badInput);
+            const hasValues = () => columnInputs.some(input => input.value !== '');
             const emptyMessage = `Kosongkan semua nilai di kolom ${name} sebelum menghapusnya.`;
             if (hasValues()) {
                 showColumnMessage(emptyMessage, true);
@@ -283,7 +290,7 @@ export function initDiniyyahScoreEditor() {
         // A failed traditional submission may have restored old() values. They
         // must remain dirty until this editor has confirmed them with the server.
         inputs.forEach(input => {
-            if (!input.readOnly && !input.disabled && scoreValue(input.value) !== scoreValue(input.dataset.saved)) input.dispatchEvent(new Event('input', { bubbles: true }));
+            if (!input.readOnly && !input.disabled && input.value !== input.dataset.saved) input.dispatchEvent(new Event('input', { bubbles: true }));
         });
         controls();
     });

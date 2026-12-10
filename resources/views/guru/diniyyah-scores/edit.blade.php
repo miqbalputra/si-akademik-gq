@@ -230,15 +230,12 @@
                                     <input
                                         data-score data-saved="{{ $score }}" data-enrollment-id="{{ $enrollment->id }}" data-component-id="{{ $component->id }}"
                                         aria-label="{{ $enrollment->student?->name }} — {{ $component->inputLabel() }}"
-                                        type="number"
+                                        type="text"
                                         inputmode="decimal"
-                                        step="0.01"
-                                        min="0"
-                                        max="100"
                                         name="scores[{{ $enrollment->id }}][{{ $component->id }}]"
                                         value="{{ old('scores.'.$enrollment->id.'.'.$component->id, $score) }}"
                                         placeholder="0.00"
-                                        class="w-24 rounded-xl border-2 {{ $component->code === 'keaktifan_presensi' ? 'border-brand-line bg-brand-soft/50 text-brand-ink' : 'border-line bg-surface/50 text-heading' }} px-3 py-2 text-center shadow-sm outline-none transition-all focus:border-brand-500 focus:bg-surface focus:ring-4 focus:ring-brand-500/10 text-theme-sm font-normal"
+                                        class="w-24 rounded-xl border-2 {{ $component->code === 'keaktifan_presensi' ? 'border-brand-line bg-brand-soft/50 text-brand-ink' : 'border-line bg-surface/50 text-heading' }} px-3 py-2 text-center shadow-sm outline-none transition-all focus:border-brand-500 focus:bg-surface focus:ring-4 focus:ring-brand-500/10 invalid:border-danger-line text-theme-sm font-normal"
                                         @readonly($component->code === 'keaktifan_presensi')
                                         @disabled(! $canEdit)
                                     >
@@ -276,6 +273,6 @@
             </button>
         </div>
     </form>
-    <template data-score-input-template><input data-score type="number" inputmode="decimal" step="0.01" min="0" max="100" placeholder="0.00" class="w-24 rounded-xl border-2 border-line bg-surface/50 text-heading px-3 py-2 text-center shadow-sm outline-none transition-all focus:border-brand-500 focus:bg-surface focus:ring-4 focus:ring-brand-500/10 text-theme-sm font-normal"></template>
+    <template data-score-input-template><input data-score type="text" inputmode="decimal" placeholder="0.00" class="w-24 rounded-xl border-2 border-line bg-surface/50 text-heading px-3 py-2 text-center shadow-sm outline-none transition-all focus:border-brand-500 focus:bg-surface focus:ring-4 focus:ring-brand-500/10 invalid:border-danger-line text-theme-sm font-normal"></template>
     </div>
 </x-layouts.portal>

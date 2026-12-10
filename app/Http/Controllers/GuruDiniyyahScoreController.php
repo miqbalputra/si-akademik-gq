@@ -212,7 +212,8 @@ class GuruDiniyyahScoreController extends Controller
             'changes.*.enrollment_id' => ['required', 'integer', 'min:1'],
             'changes.*.component_id' => ['required', 'integer', 'min:1'],
             'changes.*.score' => ['present', 'nullable', 'numeric', 'min:0', 'max:100', 'decimal:0,2'],
-            'changes.*.original' => ['present', 'nullable', 'numeric', 'min:0', 'max:100'],
+            // The original is a concurrency check and can be outside the range in legacy records.
+            'changes.*.original' => ['present', 'nullable', 'numeric'],
         ]);
 
         return response()->json($editor->save($assessmentSet, $request->user(), $data['changes']))->header('Cache-Control', 'private, no-store');
@@ -268,6 +269,16 @@ class GuruDiniyyahScoreController extends Controller
     {
         Gate::authorize('inputScores', $assessmentSet);
         abort_unless($editor->editable($assessmentSet), 403);
+
+        $scores = $request->input('scores');
+        if (is_array($scores)) {
+            $request->merge(['scores' => array_map(
+                fn ($row) => is_array($row)
+                    ? array_map(fn ($score) => is_string($score) ? str_replace(',', '.', $score) : $score, $row)
+                    : $row,
+                $scores,
+            )]);
+        }
 
         $validated = $request->validate([
             'scores' => ['array'],
