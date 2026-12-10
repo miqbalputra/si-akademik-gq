@@ -3,13 +3,16 @@
 namespace App\Services;
 
 use App\Models\ClassEnrollment;
+use App\Models\ClassroomTerm;
 use App\Models\DiniyyahAssessmentResult;
 use App\Models\DiniyyahAssessmentSet;
 use App\Models\DiniyyahClassJournal;
 use App\Models\DiniyyahClassJournalAbsence;
 use App\Models\DiniyyahScore;
+use App\Models\DiniyyahScoreComponent;
 use App\Models\DiniyyahTeacherAssignment;
 use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\DB;
 
 class DiniyyahScoreCalculator
 {
@@ -199,6 +202,44 @@ class DiniyyahScoreCalculator
         return app(DiniyyahKkmResolver::class)->withAssessmentLock($assessmentSet, fn () => $this->calculateLocked($assessmentSet->refresh(), $enrollment));
     }
 
+    public function updateLegacySecondDailyTest(DiniyyahScoreComponent $component): void
+    {
+        $set = $component->assessmentSet;
+        $classroomId = $set->classSubject->classroom_term_id;
+
+        DB::transaction(function () use ($component, $set, $classroomId): void {
+            ClassroomTerm::whereKey($classroomId)->lockForUpdate()->firstOrFail();
+            $component->refresh();
+            if (! $component->is_required || ! $component->isSecondDailyTest() || app(DiniyyahGradeLock::class)->isLocked($classroomId)) {
+                return;
+            }
+
+            $component->update(['is_required' => false]);
+            $set->refresh()->load('components');
+            $set->results()->where('is_complete', false)->whereNull('final_score')->whereNull('locked_at')
+                ->whereHas('classEnrollment', fn ($query) => $query->where('classroom_term_id', $classroomId)->where('status', 'active')->forVisibleStudents())
+                ->chunkById(200, function (Collection $results) use ($component, $set): void {
+                    $scoresByEnrollment = $set->scores()->whereIn('class_enrollment_id', $results->pluck('class_enrollment_id'))
+                        ->get()->groupBy('class_enrollment_id');
+
+                    foreach ($results as $result) {
+                        $scores = $scoresByEnrollment->get($result->class_enrollment_id, collect())->keyBy('diniyyah_score_component_id');
+                        if ($scores->get($component->id)?->score !== null) {
+                            continue;
+                        }
+
+                        $payload = $this->calculateWeighted($set, $scores);
+                        if ($payload['final_score'] !== null) {
+                            $result->update($payload + [
+                                'is_passed' => $result->kkm !== null && $payload['final_score'] >= (float) $result->kkm,
+                                'calculated_at' => now(),
+                            ]);
+                        }
+                    }
+                });
+        }, 3);
+    }
+
     private function calculateLocked(DiniyyahAssessmentSet $assessmentSet, ClassEnrollment $enrollment): DiniyyahAssessmentResult
     {
         if (! app(DiniyyahGradeLock::class)->allowsInput($assessmentSet)) {
@@ -248,7 +289,8 @@ class DiniyyahScoreCalculator
         $dailyScores = $this->scoresForComponents($dailyComponents, $scores);
         $examScores = $this->scoresForComponents($examComponents, $scores);
 
-        $isComplete = $this->requiredComponentsComplete($dailyComponents, $scores)
+        $hasSecondDailyTest = $dailyComponents->contains(fn (DiniyyahScoreComponent $component) => $component->isSecondDailyTest());
+        $isComplete = $this->requiredComponentsComplete($dailyComponents, $scores, allowNoRequired: $hasSecondDailyTest && $dailyScores->isNotEmpty())
             && $this->requiredComponentsComplete($examComponents, $scores);
 
         $dailyRaw = $dailyScores->isNotEmpty() ? $dailyScores->avg() : null;
@@ -302,15 +344,13 @@ class DiniyyahScoreCalculator
             ->values();
     }
 
-    private function requiredComponentsComplete(Collection $components, Collection $scores): bool
+    private function requiredComponentsComplete(Collection $components, Collection $scores, bool $allowNoRequired = false): bool
     {
-        $requiredComponents = $components->where('is_required', true);
+        $requiredComponents = $components->where('is_required', true)
+            ->reject(fn (DiniyyahScoreComponent $component) => $component->isSecondDailyTest());
 
-        if ($requiredComponents->isEmpty()) {
-            return false;
-        }
-
-        return $requiredComponents->every(fn ($component) => $scores->get($component->id)?->score !== null);
+        return ($allowNoRequired || $requiredComponents->isNotEmpty())
+            && $requiredComponents->every(fn ($component) => $scores->get($component->id)?->score !== null);
     }
 
     private function frozen(DiniyyahAssessmentSet $set): bool

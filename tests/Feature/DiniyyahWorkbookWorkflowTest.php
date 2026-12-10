@@ -204,7 +204,15 @@ class DiniyyahWorkbookWorkflowTest extends TestCase
         $this->assertSame('82.00', $result->final_score);
         $this->assertTrue($result->is_complete);
         $this->assertSame('60.00', $components['keaktifan_presensi']->scores()->sole()->score);
-        $this->get(route('guru.diniyyah-scores.edit', $set))->assertOk()->assertSee('(bawaan)');
+        $this->get(route('guru.diniyyah-scores.edit', $set))->assertOk()
+            ->assertSee('>(opsional)</span>', false)
+            ->assertSee('>(bawaan)</span>', false)
+            ->assertSee('>Wajib diisi</span>', false)
+            ->assertSee('>Otomatis</span>', false)
+            ->assertSee('data-label="Nilai Ujian (wajib diisi)"', false)
+            ->assertSee('data-label="Ulangan Harian 2 (opsional)"', false)
+            ->assertSee('data-label="Keaktifan/Presensi"', false)
+            ->assertSee('aria-required="true"', false);
 
         $this->actingAs($c['teachers']['wali']->user)->post(route('diniyyah.ledger.seal-diniyyah', $c['ct']))->assertSessionHasNoErrors();
         DiniyyahClassJournal::create(['diniyyah_teacher_assignment_id' => $set->classSubject->teacherAssignments()->sole()->id,
@@ -376,7 +384,8 @@ class DiniyyahWorkbookWorkflowTest extends TestCase
 
         $this->actingAs($c['teachers']['wali']->user)->get($edit)->assertForbidden();
         $this->actingAs($teacher)->get($edit)->assertOk()
-            ->assertSee('data-exam-name-dialog', false)->assertSee('Nama Ujian Praktik wajib diisi');
+            ->assertSee('data-exam-name-dialog', false)->assertSee('Nama Ujian Praktik wajib diisi')
+            ->assertSee('data-label="Nilai Akhir (wajib diisi)"', false);
         $this->put(route('guru.diniyyah-scores.update', $set), [
             'scores' => [$c['enrollment']->id => [$set->components()->sole()->id => 80]],
         ])->assertSessionHasNoErrors();

@@ -22,6 +22,7 @@ use App\Models\User;
 use App\Services\DiniyyahAssessmentComponentBuilder;
 use App\Services\DiniyyahTeacherScoreEditor;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\DB;
 use Spatie\Permission\Models\Role;
 use Tests\TestCase;
 
@@ -297,6 +298,67 @@ class GuruDiniyyahScoreInputTest extends TestCase
         $legacyChange['score'] = 100;
         $this->putJson($url, ['changes' => [$legacyChange]])->assertOk()->assertJsonPath('saved.0.score', '100.00');
         $this->assertSame('100.00', $legacyScore->fresh()->score);
+    }
+
+    public function test_second_daily_test_rollout_completes_only_unblocked_results_and_preserves_saved_scores(): void
+    {
+        [$set, $teacher, $enrollment, $daily, $exam] = $this->makeInputContext();
+        $secondTest = $set->components()->create([
+            'code' => 'ulangan_harian_2', 'name' => 'Ulangan Harian 2', 'component_group' => 'daily', 'is_required' => true,
+        ])->fresh();
+        $this->assertFalse($secondTest->is_required);
+        DB::table('diniyyah_score_components')->where('id', $secondTest->id)->update(['is_required' => true]);
+
+        $otherEnrollments = [];
+        foreach (['already_complete' => '002', 'missing_exam' => '003'] as $case => $nis) {
+            $student = Student::create(['name' => 'Santri '.$nis, 'nis' => $nis, 'gender' => 'male', 'status' => 'active']);
+            $otherEnrollments[$case] = ClassEnrollment::create([
+                'academic_term_id' => $enrollment->academic_term_id, 'classroom_term_id' => $enrollment->classroom_term_id,
+                'student_id' => $student->id, 'status' => 'active',
+            ]);
+        }
+        $completeId = $otherEnrollments['already_complete']->id;
+        $missingExamId = $otherEnrollments['missing_exam']->id;
+
+        $gradesByEnrollment = [
+            $enrollment->id => [$daily->id => 80, $exam->id => 90],
+            $completeId => [$daily->id => 80, $secondTest->id => 75.25, $exam->id => 90],
+            $missingExamId => [$daily->id => 80],
+        ];
+        foreach ($gradesByEnrollment as $enrollmentId => $grades) {
+            foreach ($grades as $componentId => $score) {
+                $set->scores()->create(['class_enrollment_id' => $enrollmentId, 'diniyyah_score_component_id' => $componentId, 'score' => $score]);
+            }
+        }
+        $pending = $set->results()->create(['class_enrollment_id' => $enrollment->id, 'kkm' => 70])->fresh();
+        $complete = $set->results()->create(['class_enrollment_id' => $completeId, 'final_score' => 85.05, 'is_complete' => true])->fresh();
+        $missingExam = $set->results()->create(['class_enrollment_id' => $missingExamId])->fresh();
+        $snapshot = DiniyyahLedgerSnapshot::create([
+            'academic_term_id' => $enrollment->academic_term_id, 'classroom_term_id' => $enrollment->classroom_term_id,
+            'title' => 'Leger Diniyyah terkunci', 'status' => 'draft', 'diniyyah_locked_at' => now(),
+        ])->fresh();
+        $migration = require database_path('migrations/2026_12_10_140000_make_second_daily_test_optional.php');
+        $migration->up();
+        $this->assertTrue($secondTest->fresh()->is_required);
+        $this->assertSame($pending->toArray(), $pending->fresh()->toArray());
+        $this->assertSame($snapshot->toArray(), $snapshot->fresh()->toArray());
+
+        $snapshot->update(['diniyyah_locked_at' => null]);
+        $scores = $set->scores()->orderBy('id')->get()->toArray();
+        $migration->up();
+        $migration->up();
+
+        $this->assertFalse($secondTest->fresh()->is_required);
+        $this->assertSame($scores, $set->scores()->orderBy('id')->get()->toArray());
+        $this->assertSame($complete->toArray(), $complete->fresh()->toArray());
+        $this->assertSame($missingExam->toArray(), $missingExam->fresh()->toArray());
+        $pending->refresh();
+        $this->assertSame('86.00', $pending->final_score);
+        $this->assertTrue($pending->is_complete);
+        $this->assertTrue($pending->is_passed);
+        $this->actingAs($teacher->user)->get(route('guru.diniyyah-scores.edit', $set))
+            ->assertOk()->assertViewHas('completeStudents', 2)
+            ->assertSee('>(opsional)</span>', false)->assertSee('value="75.25"', false);
     }
 
     public function test_editing_endpoints_enforce_assignment_and_frozen_documents(): void

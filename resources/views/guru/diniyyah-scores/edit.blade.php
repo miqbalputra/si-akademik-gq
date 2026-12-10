@@ -24,7 +24,8 @@
             }
             .score-matrix td::before {
                 content:attr(data-label);
-                text-transform:none; letter-spacing:normal; color:var(--ui-muted); font-size:12px; line-height:18px; font-weight:400; }
+                white-space:normal; text-transform:none; letter-spacing:normal; color:var(--ui-muted); font-size:12px; line-height:18px; font-weight:400; }
+            .score-matrix td[data-required-score]::before { color:var(--ui-warning-ink); font-weight:600; }
             .score-matrix td[data-label="Santri"]::before { display:none; }
             .score-matrix td[data-label="Santri"] {  padding-bottom:.5rem;
                 border-bottom:1px solid var(--ui-surface-muted); margin-bottom:.25rem; font-size:14px; line-height:20px; font-weight:500; }
@@ -175,7 +176,7 @@
                 <button type="button" data-add-component="ulangan" class="btn btn-outline min-h-11">+ Ulangan Harian</button>
                 <button type="button" data-add-component="tugas" class="btn btn-outline min-h-11">+ Nilai Tugas</button>
             </div>
-            <p class="mt-2 text-theme-xs text-muted">Kolom bawaan terdiri dari Ulangan Harian 1, Ulangan Harian 2, dan Nilai Tugas 1. Kolom tambahan yang kosong tidak masuk rata-rata. Untuk menghapus kolom tambahan, kosongkan nilai semua santri pada kolom itu.</p>
+            <p class="mt-2 text-theme-xs text-muted">Ulangan Harian 2 boleh dikosongkan. Kolom opsional yang kosong tidak masuk rata-rata. Untuk menghapus kolom tambahan, kosongkan nilai semua santri pada kolom itu.</p>
             <div data-optional-components class="flex flex-wrap gap-x-2 [&>button]:mt-2">
                 @foreach ($assessmentSet->components as $component)
                     @if ($component->isOptionalInputColumn())
@@ -188,6 +189,14 @@
         </section>
     @endif
 
+    @php
+        $gradedGroups = $assessmentSet->assessment_method === 'direct_final' ? ['final'] : ['daily', 'exam'];
+        $requiredInputs = $assessmentSet->components
+            ->whereIn('component_group', $gradedGroups)
+            ->filter(fn ($component) => $component->is_required && $component->code !== 'keaktifan_presensi' && ! $component->isSecondDailyTest())
+            ->keyBy('id');
+    @endphp
+
     <!-- Existing IDs and saved values are preserved when adding optional columns. -->
     <form data-score-form method="POST" action="{{ route('guru.diniyyah-scores.update', $assessmentSet) }}" class="rounded-2xl glass-card shadow-sm overflow-hidden animate-fade-in-up" style="animation-delay:150ms;">
         @csrf
@@ -199,7 +208,19 @@
                     <tr class="bg-surface-subtle border-b border-line text-theme-xs font-normal uppercase text-muted">
                         <th class="md:sticky md:left-0 md:z-10 md:bg-surface-subtle px-6 py-4 text-theme-xs font-medium">Santri</th>
                         @foreach ($assessmentSet->components as $component)
-                            <th data-component-id="{{ $component->id }}" class="px-6 py-4 text-theme-xs font-medium">{{ $component->inputLabel() }} @if($component->isDefaultInputColumn())<span class="normal-case text-muted">(bawaan)</span>@elseif(! $component->is_required)<span class="normal-case text-muted">(tambahan opsional)</span>@endif</th>
+                            <th scope="col" data-component-id="{{ $component->id }}" class="px-6 py-4 text-theme-xs font-medium">
+                                {{ $component->inputLabel() }}
+                                @if ($component->isDefaultInputColumn())
+                                    <span class="normal-case text-muted">{{ $component->isSecondDailyTest() ? '(opsional)' : '(bawaan)' }}</span>
+                                @elseif (! $component->is_required && $component->code !== 'keaktifan_presensi')
+                                    <span class="normal-case text-muted">(tambahan opsional)</span>
+                                @endif
+                                @if ($requiredInputs->has($component->id))
+                                    <span class="mt-1 block w-fit rounded-full border border-warning-line bg-warning-soft px-2 py-0.5 text-theme-xs font-semibold normal-case text-warning-ink">Wajib diisi</span>
+                                @elseif ($component->code === 'keaktifan_presensi')
+                                    <span class="mt-1 block normal-case text-brand-ink">Otomatis</span>
+                                @endif
+                            </th>
                         @endforeach
                         <th data-result-heading class="px-6 py-4 text-theme-xs font-medium">Nilai Akhir</th>
                     </tr>
@@ -225,11 +246,19 @@
                             @foreach ($assessmentSet->components as $component)
                                 @php
                                     $score = $scores->get($enrollment->id.'-'.$component->id)?->score;
+                                    $isRequired = $requiredInputs->has($component->id);
+                                    $label = $component->inputLabel();
+                                    if ($isRequired) {
+                                        $label .= ' (wajib diisi)';
+                                    } elseif ($component->isSecondDailyTest()) {
+                                        $label .= ' (opsional)';
+                                    }
                                 @endphp
-                                <td data-component-id="{{ $component->id }}" data-label="{{ $component->inputLabel() }}" class="px-6 py-3">
+                                <td data-component-id="{{ $component->id }}" data-label="{{ $label }}" @if ($isRequired) data-required-score @endif class="px-6 py-3">
                                     <input
                                         data-score data-saved="{{ $score }}" data-enrollment-id="{{ $enrollment->id }}" data-component-id="{{ $component->id }}"
                                         aria-label="{{ $enrollment->student?->name }} — {{ $component->inputLabel() }}"
+                                        @if ($isRequired && $canEdit) aria-required="true" @endif
                                         type="text"
                                         inputmode="decimal"
                                         name="scores[{{ $enrollment->id }}][{{ $component->id }}]"
@@ -240,7 +269,7 @@
                                         @disabled(! $canEdit)
                                     >
                                     @if($component->code === 'keaktifan_presensi')
-                                        <div class="mt-1 text-theme-xs font-normal text-center text-brand-400 uppercase">Otomatis</div>
+                                        <div class="mt-1 text-theme-xs font-normal text-center text-brand-400 uppercase md:hidden">Otomatis</div>
                                     @endif
                                 </td>
                             @endforeach

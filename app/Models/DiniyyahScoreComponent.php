@@ -13,6 +13,17 @@ class DiniyyahScoreComponent extends Model
 {
     use HasFactory;
 
+    public const SECOND_DAILY_TEST_CODE = 'ulangan_harian_2';
+
+    protected static function booted(): void
+    {
+        static::saving(function (self $component): void {
+            if ($component->isSecondDailyTest()) {
+                $component->is_required = false;
+            }
+        });
+    }
+
     public function inputLabel(): string
     {
         return $this->code === 'nilai_tugas' && $this->name === 'Nilai Tugas' ? 'Nilai Tugas 1' : $this->name;
@@ -20,7 +31,12 @@ class DiniyyahScoreComponent extends Model
 
     public function isDefaultInputColumn(): bool
     {
-        return in_array($this->code, ['ulangan_harian_1', 'ulangan_harian_2', 'nilai_tugas', 'nilai_tugas_1'], true);
+        return in_array($this->code, ['ulangan_harian_1', self::SECOND_DAILY_TEST_CODE, 'nilai_tugas', 'nilai_tugas_1'], true);
+    }
+
+    public function isSecondDailyTest(): bool
+    {
+        return $this->code === self::SECOND_DAILY_TEST_CODE && $this->component_group === 'daily';
     }
 
     public function isOptionalInputColumn(): bool
