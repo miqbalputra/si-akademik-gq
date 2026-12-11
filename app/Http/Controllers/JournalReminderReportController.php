@@ -6,6 +6,7 @@ use App\Models\AcademicTerm;
 use App\Services\JournalReminderImageRenderer;
 use App\Services\JournalReminderPdfRenderer;
 use App\Services\JournalReminderReportService;
+use App\Services\GuruJournalReminderSettingService;
 use Carbon\Carbon;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Log;
@@ -15,14 +16,33 @@ use Throwable;
 
 class JournalReminderReportController extends Controller
 {
-    public function index(Request $request, JournalReminderReportService $service)
+    public function index(Request $request, JournalReminderReportService $service, GuruJournalReminderSettingService $reminderSettings)
     {
         $this->authorize($request);
         $filters = $this->filters($request);
         $report = $service->build($filters['term']->id, $filters['start'], $filters['end']);
         $terms = AcademicTerm::query()->with('academicYear')->orderByDesc('starts_at')->get();
+        $remindersEnabled = $reminderSettings->isEnabled();
+        $canManageReminderSetting = $request->user('admin')?->hasRole('admin') ?? false;
 
-        return view('admin.journal-reminders.index', compact('filters', 'report', 'terms'));
+        return view('admin.journal-reminders.index', compact('filters', 'report', 'terms', 'remindersEnabled', 'canManageReminderSetting'));
+    }
+
+    public function updateNotificationSetting(Request $request, GuruJournalReminderSettingService $reminderSettings)
+    {
+        $actor = $request->user('admin');
+        abort_unless($actor?->hasRole('admin'), 403);
+
+        $data = $request->validate([
+            'enabled' => ['required', 'boolean'],
+        ]);
+
+        $enabled = (bool) $data['enabled'];
+        $reminderSettings->setEnabled($enabled, $actor);
+
+        return back()->with('status', $enabled
+            ? 'Notifikasi pengingat jurnal untuk guru diaktifkan.'
+            : 'Notifikasi pengingat jurnal untuk guru dinonaktifkan.');
     }
 
     public function export(Request $request, string $format, JournalReminderReportService $service, JournalReminderPdfRenderer $pdf, JournalReminderImageRenderer $image)

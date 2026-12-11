@@ -350,6 +350,7 @@ Route::middleware('auth:admin')->prefix('admin/rekap-jp-bulanan')->name('admin.m
 // Rekap yang siap dibagikan untuk mengingatkan guru dengan jurnal KBM kosong.
 Route::middleware('auth:admin')->prefix('admin/pengingat-jurnal')->name('admin.journal-reminders.')->group(function () {
     Route::get('/', [JournalReminderReportController::class, 'index'])->name('index');
+    Route::put('/notification-setting', [JournalReminderReportController::class, 'updateNotificationSetting'])->name('setting.update');
     Route::get('/export/{format}', [JournalReminderReportController::class, 'export'])
         ->whereIn('format', ['pdf', 'png', 'jpg'])
         ->name('export');

@@ -12,6 +12,9 @@
         @if ($errors->any())
             <div class="rounded-2xl border border-danger-line bg-danger-soft p-4 text-theme-sm font-medium text-danger-ink">{{ $errors->first() }}</div>
         @endif
+        @if (session('status'))
+            <div class="rounded-2xl border border-success-line bg-success-soft p-4 text-theme-sm font-medium text-success-ink" role="status">{{ session('status') }}</div>
+        @endif
 
         <header class="school-dashboard-hero p-6 sm:p-8">
             <div class="relative z-10">
@@ -20,6 +23,24 @@
                 <p class="mt-2 max-w-3xl text-theme-sm font-normal text-on-primary/80">Bagikan rekap ini kepada guru yang masih memiliki jurnal KBM kosong. Libur, agenda tanpa KBM, serta izin dan sakit yang terverifikasi tidak dihitung.</p>
             </div>
         </header>
+
+        @if ($canManageReminderSetting)
+            <section class="card-lg flex flex-col gap-4 p-5 sm:flex-row sm:items-center sm:justify-between sm:p-6">
+                <div>
+                    <div class="flex flex-wrap items-center gap-2">
+                        <h2 class="text-heading ui-card-title">Notifikasi pengingat jurnal di portal guru</h2>
+                        <span class="badge {{ $remindersEnabled ? 'bg-success-soft text-success-ink' : 'bg-gray-100 text-gray-600 dark:bg-gray-800 dark:text-gray-300' }} text-theme-xs font-medium">{{ $remindersEnabled ? 'Aktif' : 'Nonaktif' }}</span>
+                    </div>
+                    <p class="mt-1 max-w-3xl text-theme-sm font-normal text-muted">{{ $remindersEnabled ? 'Guru akan melihat pengingat saat masih ada jurnal kosong. Matikan sementara selama masa pembuatan rapor.' : 'Pengingat otomatis tidak muncul untuk guru. Rekap jurnal di halaman ini tetap tersedia.' }}</p>
+                </div>
+                <form method="POST" action="{{ route('admin.journal-reminders.setting.update') }}" class="shrink-0">
+                    @csrf
+                    @method('PUT')
+                    <input type="hidden" name="enabled" value="{{ $remindersEnabled ? '0' : '1' }}">
+                    <button type="submit" class="btn {{ $remindersEnabled ? 'border border-warning-line bg-warning-soft text-warning-ink hover:bg-warning-600 hover:text-white' : 'btn-primary' }} min-h-11 w-full text-theme-sm font-medium sm:w-auto">{{ $remindersEnabled ? 'Nonaktifkan notifikasi' : 'Aktifkan notifikasi' }}</button>
+                </form>
+            </section>
+        @endif
 
         <section class="card-lg p-5 sm:p-6">
             <form method="GET" class="grid gap-4 md:grid-cols-4">

@@ -33,6 +33,7 @@ use App\Observers\UserObserver;
 use App\Policies\DiniyyahClassJournalPolicy;
 use App\Policies\ReportCardPolicy;
 use App\Services\GuruJournalReminderPreferenceService;
+use App\Services\GuruJournalReminderSettingService;
 use App\Services\GuruPerformaService;
 use App\Services\TafsirJournalMenuService;
 use App\Services\TasmiWaliReminderPreferenceService;
@@ -100,6 +101,12 @@ class AppServiceProvider extends ServiceProvider
             );
 
             if (! $isGuruPortal || $isJournalForm || ! $user?->hasRole('guru') || ! $user->teacher) {
+                $view->with('journalOverdueReminder', null);
+
+                return;
+            }
+
+            if (! app(GuruJournalReminderSettingService::class)->isEnabled()) {
                 $view->with('journalOverdueReminder', null);
 
                 return;
