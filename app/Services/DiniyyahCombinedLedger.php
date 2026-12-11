@@ -109,7 +109,10 @@ class DiniyyahCombinedLedger
             throw new DomainException('Set penilaian revisi tidak cocok dengan leger yang dikunci.');
         }
 
-        $values = $sets->map(fn ($set) => $set->results->where('is_complete', true)->whereNotNull('final_score')->pluck('final_score', 'class_enrollment_id'));
+        $usesNewPolicy = ($data['assessment_policy'] ?? null) === 'tafsir-uas-v1';
+        $values = $sets->map(fn ($set) => $usesNewPolicy && $set->usesTafsirUas()
+            ? $set->results->keyBy('class_enrollment_id')->map(fn ($result) => $set->savedTafsirUas($result))
+            : $set->results->where('is_complete', true)->whereNotNull('final_score')->pluck('final_score', 'class_enrollment_id'));
         $ranking = collect();
         $combined = ($data['layout_version'] ?? '') === 'combined-v1';
         $numericTahfidz = collect(self::FIELDS)->filter(fn ($field) => $field[2])->keys();
@@ -124,7 +127,7 @@ class DiniyyahCombinedLedger
                     if ($score === null || ! $cell) {
                         throw new DomainException("Nilai {$column['label']} milik {$row->student_name} belum lengkap.");
                     }
-                    if ($score !== $cell->value_numeric) {
+                    if ($cell->value_numeric === null || (float) $score !== (float) $cell->value_numeric) {
                         $changed = true;
                         $cell->update(['value_numeric' => $score, 'value_text' => (string) (float) $score]);
                     }
@@ -177,14 +180,17 @@ class DiniyyahCombinedLedger
 
     public function diniyyahFingerprint(DiniyyahLedgerSnapshot $snapshot, bool $gradesOnly = false): string
     {
+        $applyAssessmentPolicy = ($snapshot->snapshot_data['assessment_policy'] ?? null) === 'tafsir-uas-v1';
         $sets = DiniyyahAssessmentSet::where('appears_on_ledger', true)
-            ->whereHas('classSubject', fn ($q) => $q->where('classroom_term_id', $snapshot->classroom_term_id)->where('is_active', true)->where('appears_on_ledger', true))
-            ->with(['components', 'scores', 'results'])->orderBy('id')->get();
+            ->whereHas('classSubject', fn ($q) => $q->where('classroom_term_id', $snapshot->classroom_term_id)
+                ->where('is_active', true)->where('appears_on_ledger', true)->when($applyAssessmentPolicy, fn ($q) => $q->assessed()))
+            ->with(['components', 'scores', 'results', 'classSubject.subject', 'classSubject.classroomTerm.classroom'])->orderBy('id')->get();
 
         if ($gradesOnly) {
             return hash('sha256', json_encode($sets->map(fn ($set) => [
                 $set->id, $set->title, $set->tested_material, $set->assessment_method, $set->daily_weight, $set->exam_weight, $set->sort_order,
-                $set->results->sortBy('class_enrollment_id')->map(fn ($result) => [$result->class_enrollment_id, $result->final_score, $result->is_complete])->values(),
+                $set->results->sortBy('class_enrollment_id')->map(fn ($result) => [$result->class_enrollment_id, $result->final_score, $result->is_complete,
+                    ...($applyAssessmentPolicy && $set->usesTafsirUas() ? [$result->exam_raw_score] : [])])->values(),
             ])->all(), JSON_THROW_ON_ERROR));
         }
 
@@ -192,7 +198,8 @@ class DiniyyahCombinedLedger
             $set->id, $set->title, $set->tested_material, $set->assessment_method, $set->status, $set->kkm, $set->kkm_revision_id, $set->daily_weight, $set->exam_weight, $set->sort_order,
             $set->components->sortBy('id')->map(fn ($c) => [$c->id, $c->code, $c->component_group, $c->is_required])->values(),
             $set->scores->sortBy('id')->map(fn ($s) => [$s->id, $s->class_enrollment_id, $s->diniyyah_score_component_id, $s->score])->values(),
-            $set->results->sortBy('id')->map(fn ($r) => [$r->id, $r->class_enrollment_id, $r->final_score, $r->is_complete, $r->kkm_revision_id])->values(),
+            $set->results->sortBy('id')->map(fn ($r) => [$r->id, $r->class_enrollment_id, $r->final_score, $r->is_complete, $r->kkm_revision_id,
+                ...($applyAssessmentPolicy && $set->usesTafsirUas() ? [$r->exam_raw_score] : [])])->values(),
         ])->all(), JSON_THROW_ON_ERROR));
     }
 

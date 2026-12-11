@@ -105,7 +105,7 @@ class DiniyyahTeacherScoreEditor
     {
         return app(DiniyyahKkmResolver::class)->withClassLocks($set->classSubject->classroomTerm, function () use ($set, $user, $type, $expectedCode) {
             $this->authorize($set, $user);
-            abort_unless(in_array($set->assessment_method, ['weighted', 'practical'], true) && ! $set->classSubject->subject?->isSuluk(), 422, 'Penilaian ini tidak menggunakan ulangan harian atau tugas.');
+            abort_unless(in_array($set->assessment_method, ['weighted', 'practical'], true) && ! $set->usesTafsirUas() && ! $set->classSubject->subject?->isSuluk(), 422, 'Penilaian ini tidak menggunakan ulangan harian atau tugas.');
             $builder = app(DiniyyahAssessmentComponentBuilder::class);
             $set->load('components');
             $component = $set->components->firstWhere('code', $expectedCode);
@@ -138,7 +138,7 @@ class DiniyyahTeacherScoreEditor
     {
         return app(DiniyyahKkmResolver::class)->withClassLocks($set->classSubject->classroomTerm, function () use ($set, $user, $componentId) {
             $this->authorize($set, $user);
-            abort_unless(in_array($set->assessment_method, ['weighted', 'practical'], true) && ! $set->classSubject->subject?->isSuluk(), 422, 'Penilaian ini tidak menggunakan ulangan harian atau tugas.');
+            abort_unless(in_array($set->assessment_method, ['weighted', 'practical'], true) && ! $set->usesTafsirUas() && ! $set->classSubject->subject?->isSuluk(), 422, 'Penilaian ini tidak menggunakan ulangan harian atau tugas.');
 
             $component = $set->gradingComponents()->lockForUpdate()->find($componentId);
             abort_unless($component, 404, 'Kolom sudah tidak ada pada penilaian ini. Muat ulang halaman.');

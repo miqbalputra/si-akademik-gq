@@ -19,7 +19,7 @@ class DiniyyahScoreCalculator
     public function syncAttendanceScores(DiniyyahAssessmentSet $assessmentSet, ?ClassEnrollment $enrollment = null): void
     {
         $assessmentSet->loadMissing('components', 'classSubject');
-        if ($assessmentSet->usesDirectPracticeScore() || $this->frozen($assessmentSet)) {
+        if ($assessmentSet->usesTafsirUas() || $assessmentSet->usesDirectPracticeScore() || $this->frozen($assessmentSet)) {
             return;
         }
         $attendanceComponent = $assessmentSet->components->firstWhere('code', 'keaktifan_presensi');
@@ -101,6 +101,7 @@ class DiniyyahScoreCalculator
     {
         $assessmentSetIds = DiniyyahAssessmentSet::query()
             ->where('diniyyah_class_subject_id', $classSubjectId)
+            ->whereHas('classSubject', fn ($subject) => $subject->assessed())
             ->pluck('id');
 
         foreach ($assessmentSetIds as $assessmentSetId) {
@@ -110,7 +111,7 @@ class DiniyyahScoreCalculator
             }
             app(DiniyyahKkmResolver::class)->withAssessmentLock($set, function () use ($set): void {
                 $set->refresh();
-                if ($set->usesDirectPracticeScore() || $this->frozen($set)) {
+                if ($set->usesTafsirUas() || $set->usesDirectPracticeScore() || $this->frozen($set)) {
                     return;
                 }
                 $before = $set->scores()->whereHas('component', fn ($q) => $q->where('code', 'keaktifan_presensi'))->orderBy('class_enrollment_id')->pluck('score', 'class_enrollment_id')->all();
@@ -165,11 +166,7 @@ class DiniyyahScoreCalculator
         foreach ($enrollments as $enrollment) {
             $scores = $allScores->get($enrollment->id, collect())->keyBy('diniyyah_score_component_id');
 
-            $payload = match ($assessmentSet->assessment_method) {
-                'direct_final' => $this->calculateDirectFinal($assessmentSet, $scores),
-                'practical', 'weighted' => $this->calculateWeighted($assessmentSet, $scores),
-                default => $this->calculateWeighted($assessmentSet, $scores),
-            };
+            $payload = $this->calculateResult($assessmentSet, $scores);
 
             $upsertResults[] = array_merge([
                 'diniyyah_assessment_set_id' => $assessmentSet->id,
@@ -187,10 +184,14 @@ class DiniyyahScoreCalculator
         }
 
         if (! empty($upsertResults)) {
+            $columns = ['exam_raw_score', 'exam_weighted_score', 'final_score', 'kkm', 'kkm_revision_id', 'is_complete', 'is_passed', 'calculated_at', 'updated_at'];
+            if (! $assessmentSet->usesTafsirUas()) {
+                array_push($columns, 'daily_raw_score', 'daily_weighted_score');
+            }
             DiniyyahAssessmentResult::upsert(
                 $upsertResults,
                 ['diniyyah_assessment_set_id', 'class_enrollment_id'],
-                ['daily_raw_score', 'exam_raw_score', 'daily_weighted_score', 'exam_weighted_score', 'final_score', 'kkm', 'kkm_revision_id', 'is_complete', 'is_passed', 'calculated_at', 'updated_at']
+                $columns
             );
         }
 
@@ -254,11 +255,10 @@ class DiniyyahScoreCalculator
             ->get()
             ->keyBy('diniyyah_score_component_id');
 
-        $payload = match ($assessmentSet->assessment_method) {
-            'direct_final' => $this->calculateDirectFinal($assessmentSet, $scores),
-            'practical', 'weighted' => $this->calculateWeighted($assessmentSet, $scores),
-            default => $this->calculateWeighted($assessmentSet, $scores),
-        };
+        $payload = $this->calculateResult($assessmentSet, $scores);
+        if ($assessmentSet->usesTafsirUas()) {
+            unset($payload['daily_raw_score'], $payload['daily_weighted_score']);
+        }
 
         return DiniyyahAssessmentResult::updateOrCreate(
             [
@@ -275,6 +275,15 @@ class DiniyyahScoreCalculator
                 'calculated_at' => now(),
             ],
         );
+    }
+
+    private function calculateResult(DiniyyahAssessmentSet $set, Collection $scores): array
+    {
+        return match (true) {
+            $set->usesTafsirUas() => $this->calculateDirectFinal($set, $scores, $set->tafsirScoreGroup()),
+            $set->assessment_method === 'direct_final' => $this->calculateDirectFinal($set, $scores),
+            default => $this->calculateWeighted($set, $scores),
+        };
     }
 
     /**
@@ -318,18 +327,18 @@ class DiniyyahScoreCalculator
      * @param  Collection<int, DiniyyahScore>  $scores
      * @return array<string, mixed>
      */
-    private function calculateDirectFinal(DiniyyahAssessmentSet $assessmentSet, Collection $scores): array
+    private function calculateDirectFinal(DiniyyahAssessmentSet $assessmentSet, Collection $scores, string $group = 'final'): array
     {
-        $finalComponents = $assessmentSet->components->where('component_group', 'final');
+        $finalComponents = $assessmentSet->components->where('component_group', $group);
         $finalScores = $this->scoresForComponents($finalComponents, $scores);
         $isComplete = $this->requiredComponentsComplete($finalComponents, $scores);
         $finalScore = $isComplete && $finalScores->isNotEmpty() ? round($finalScores->avg(), 2) : null;
 
         return [
             'daily_raw_score' => null,
-            'exam_raw_score' => null,
+            'exam_raw_score' => $group === 'exam' ? $finalScore : null,
             'daily_weighted_score' => null,
-            'exam_weighted_score' => null,
+            'exam_weighted_score' => $group === 'exam' ? $finalScore : null,
             'final_score' => $finalScore,
             'is_complete' => $isComplete,
         ];

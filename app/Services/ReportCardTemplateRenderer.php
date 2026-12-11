@@ -77,7 +77,8 @@ class ReportCardTemplateRenderer
             'I22' => $this->number($data['subject_average'], 2),
             'A26' => $data['tahfidz']['tahfidz_juz'] ?? '—',
             ...$tahfidzScores,
-            'J35' => $subjectScores === [] ? '—' : $this->printedTotal([...$subjectScores, ...$tahfidzScores, ...$practiceScores]),
+            'J35' => $subjectScores === [] && empty($data['subject_layout_configured'])
+                ? '—' : $this->printedTotal([...$subjectScores, ...$tahfidzScores, ...$practiceScores]),
             'A36' => $note,
             'F39' => $data['attendance']['sick_count'], 'F40' => $data['attendance']['permission_count'], 'F41' => $data['attendance']['absent_count'],
         ];
@@ -110,8 +111,13 @@ class ReportCardTemplateRenderer
             if ($cell['row'] === 33) {
                 $i = $cell['practice_index'] ?? 0;
                 $line = $data['practice'][$i] ?? null;
+                $practiceArabic = $line['show_practice_arabic'] ?? false;
+                if ($cell['col'] === 1 && $practiceArabic) {
+                    $cell['wrap'] = true;
+                    $cell['practice_arabic'] = true;
+                }
                 $cell['text'] = match ($cell['col']) {
-                    1 => $line ? ($line['material'] ?: $line['name']) : '—', 10 => $practiceScores[$i] ?? '—', default => ''
+                    1 => $line ? ($line['material'] ?: $line['name']).($practiceArabic ? "\n".$line['arabic_name'] : '') : '—', 10 => $practiceScores[$i] ?? '—', default => ''
                 };
             }
             if (in_array($cell['address'], ['D8', 'D9', 'D10'])) {
@@ -135,16 +141,20 @@ class ReportCardTemplateRenderer
                 continue;
             }
             $capacity = max(1, (int) floor(($cell['width'] - 4) / ($cell['size'] * 4 / 3 * .48)));
-            $lineCount = 1;
-            $length = 0;
-            foreach (preg_split('/\s+/u', (string) $cell['text']) as $word) {
-                $wordLength = mb_strlen($word);
-                if ($length && $length + 1 + $wordLength > $capacity) {
-                    $lineCount++;
-                    $length = 0;
+            $lineCount = 0;
+            $lines = empty($cell['practice_arabic']) ? [(string) $cell['text']] : explode("\n", (string) $cell['text']);
+            foreach ($lines as $line) {
+                $lineCount++;
+                $length = 0;
+                foreach (preg_split('/\s+/u', $line) as $word) {
+                    $wordLength = mb_strlen($word);
+                    if ($length && $length + 1 + $wordLength > $capacity) {
+                        $lineCount++;
+                        $length = 0;
+                    }
+                    $lineCount += max(0, (int) ceil($wordLength / $capacity) - 1);
+                    $length += ($length ? 1 : 0) + $wordLength;
                 }
-                $lineCount += max(0, (int) ceil($wordLength / $capacity) - 1);
-                $length += ($length ? 1 : 0) + $wordLength;
             }
             $required = $lineCount * $cell['size'] * 4 / 3 * 1.12 + 2;
             $key = (string) $cell['y'];

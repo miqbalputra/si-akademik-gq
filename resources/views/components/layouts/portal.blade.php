@@ -76,6 +76,7 @@
     ];
     if ($isManagementPortal && $portalUser?->hasRole('admin')) {
         array_unshift($managementArchiveItems, ['label' => 'Peringkat Semua Kelas', 'href' => route('admin.class-rankings.index'), 'match' => ['admin.class-rankings.*']]);
+        $managementArchiveItems[] = ['label' => 'Pengaturan Mapel Rapor', 'href' => route('admin.report-card-subjects.index'), 'match' => ['admin.report-card-subjects.*']];
     }
 
     $portalNavGroups = $isGuruPortal

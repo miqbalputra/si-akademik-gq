@@ -44,4 +44,9 @@ class DiniyyahSubject extends Model
     {
         return strtolower(trim($this->code ?? '')) === 'suluk' || strtolower(trim($this->name ?? '')) === 'suluk';
     }
+
+    public static function isTafsir(?string $code, ?string $name = null): bool
+    {
+        return strtolower(trim($code ?? '')) === 'tafsir' || preg_match('/\btafsir\b/i', $name ?? '') === 1;
+    }
 }

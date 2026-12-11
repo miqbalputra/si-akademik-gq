@@ -39,7 +39,19 @@
         @endcan
         <section class="card-lg p-5 overflow-x-auto"><h2 class="ui-card-title mb-4">Nilai dari leger final</h2>
             <table class="w-full text-left"><thead><tr><th class="p-2">Mata pelajaran</th><th class="p-2">KKM</th><th class="p-2">Nilai</th><th class="p-2">Rata-rata kelas</th></tr></thead><tbody>
-            @foreach(array_merge($printData['subjects'], $printData['practice']) as $line)<tr class="border-t border-line"><td class="p-2">{{ $line['name'] }} {{ $line['material'] ? '— '.$line['material'] : '' }}</td><td class="p-2">{{ $line['kkm'] }}</td><td class="p-2">{{ $line['score'] }}</td><td class="p-2">{{ $line['class_average'] }}</td></tr>@endforeach
+            @foreach(array_merge($printData['subjects'], $printData['practice']) as $line)
+                <tr class="border-t border-line">
+                    <td class="p-2">
+                        {{ $line['name'] }} {{ $line['material'] ? '— '.$line['material'] : '' }}
+                        @if (filled($line['arabic_name'] ?? null))
+                            <span class="block text-muted"><bdi lang="ar" dir="rtl">{{ $line['arabic_name'] }}</bdi></span>
+                        @endif
+                    </td>
+                    <td class="p-2">{{ $line['kkm'] }}</td>
+                    <td class="p-2">{{ $line['score'] }}</td>
+                    <td class="p-2">{{ $line['class_average'] }}</td>
+                </tr>
+            @endforeach
             </tbody></table>
             <p class="mt-4 font-semibold">Total di leger {{ $printData['total'] }} · Peringkat {{ (int)$printData['rank'] }}</p>
         </section>

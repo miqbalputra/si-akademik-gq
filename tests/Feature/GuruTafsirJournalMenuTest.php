@@ -7,6 +7,7 @@ use App\Models\AcademicYear;
 use App\Models\Classroom;
 use App\Models\ClassroomTerm;
 use App\Models\ClassSession;
+use App\Models\DiniyyahAssessmentSet;
 use App\Models\DiniyyahClassSubject;
 use App\Models\DiniyyahSubject;
 use App\Models\DiniyyahTeacherAssignment;
@@ -39,8 +40,10 @@ class GuruTafsirJournalMenuTest extends TestCase
         $this->actingAs($context['user'])
             ->get(route('guru.dashboard'))
             ->assertOk()
-            ->assertSee('Jurnal Tafsir serentak')
+            ->assertSeeText('Jurnal Tafsir')
             ->assertSee(route('guru.diniyyah-tafsir-journals.index'), false);
+        $this->assertFalse(DiniyyahAssessmentSet::whereHas('classSubject.teacherAssignments', fn ($query) => $query
+            ->where('teacher_id', $context['teacher']->id))->exists());
 
         $this->actingAs($context['user'])
             ->get(route('guru.diniyyah-tafsir-journals.index', ['date' => '2026-08-13']))
@@ -57,7 +60,7 @@ class GuruTafsirJournalMenuTest extends TestCase
         $this->actingAs($individual['user'])
             ->get(route('guru.dashboard'))
             ->assertOk()
-            ->assertDontSee('Jurnal Tafsir serentak')
+            ->assertDontSeeText('Jurnal Tafsir')
             ->assertDontSee(route('guru.diniyyah-tafsir-journals.index'), false);
 
         $withoutSchedule = $this->makeTeacherWithoutSchedule();
@@ -65,7 +68,7 @@ class GuruTafsirJournalMenuTest extends TestCase
         $this->actingAs($withoutSchedule)
             ->get(route('guru.dashboard'))
             ->assertOk()
-            ->assertDontSee('Jurnal Tafsir serentak')
+            ->assertDontSeeText('Jurnal Tafsir')
             ->assertDontSee(route('guru.diniyyah-tafsir-journals.index'), false);
     }
 
@@ -78,7 +81,7 @@ class GuruTafsirJournalMenuTest extends TestCase
         $this->actingAs($user)
             ->get(route('guru.dashboard'))
             ->assertOk()
-            ->assertDontSee('Jurnal Tafsir serentak')
+            ->assertDontSeeText('Jurnal Tafsir')
             ->assertDontSee(route('guru.diniyyah-tafsir-journals.index'), false);
     }
 

@@ -26,6 +26,16 @@ class ReportCardPrintService
         if ($data && $card->status === 'draft') {
             // Presentation only: never rewrite an existing snapshot while viewing it.
             $data['options']['principal_name'] = config('report-cards.principal_name');
+            if ($card->report_type === 'diniyyah' && ($classroom = $card->classroomTerm)) {
+                if (! isset($data['subject_catalog']) && isset($data['ledger_snapshot_id'])) {
+                    $ledger = DiniyyahLedgerSnapshot::where('classroom_term_id', $classroom->id)->find($data['ledger_snapshot_id']);
+                    if ($ledger && ($catalog = app(ReportCardTemplateData::class)->subjectCatalog($ledger, $card))) {
+                        $saved = collect($data['subjects'])->merge($data['practice'])->keyBy('source_id');
+                        $data['subject_catalog'] = array_map(fn ($entry) => array_replace($entry, $saved->get($entry['source_id'], [])), $catalog);
+                    }
+                }
+                $data = app(ReportCardSubjectLayout::class)->apply($data, $classroom);
+            }
         }
         if ($data && ($data['date_policy'] ?? '') === 'admin-period-v1' && $card->status === 'draft') {
             $data['options']['issue_date'] = $card->academicTerm()->first()?->report_issue_date?->format('Y-m-d');

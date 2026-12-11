@@ -18,6 +18,17 @@ class Classroom extends Model
         return ['is_active' => 'boolean'];
     }
 
+    public function mustawaLevel(): ?int
+    {
+        $level = strtolower(str_replace(' ', '', trim($this->level_name ?? '')));
+        if (preg_match('/^(?:mustawa|kelas|m)?([1-6])$/', $level, $matches)) {
+            return (int) $matches[1];
+        }
+
+        return $level === '' && preg_match('/^(?:mustawa|kelas|m)\s*([1-6])(?:\s|$)/i', trim($this->name), $matches)
+            ? (int) $matches[1] : null;
+    }
+
     public function classroomTerms(): HasMany
     {
         return $this->hasMany(ClassroomTerm::class);

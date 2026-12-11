@@ -180,7 +180,9 @@ class GuruDiniyyahScoreController extends Controller
 
         $totalCells = $enrollments->count() * $assessmentSet->components->count();
         $filledCells = $scores->filter(fn (DiniyyahScore $score): bool => $score->score !== null)->count();
-        $completeStudents = $results->where('is_complete', true)->count();
+        $completeStudents = $assessmentSet->usesTafsirUas()
+            ? $results->filter(fn ($result) => $assessmentSet->savedTafsirUas($result) !== null)->count()
+            : $results->where('is_complete', true)->count();
         $completionPercentage = $enrollments->isNotEmpty() ? round($completeStudents / $enrollments->count() * 100, 2) : 0.0;
         $kkmFeedback = app(DiniyyahTeacherScoreEditor::class)->kkmFeedback($assessmentSet, $results);
 

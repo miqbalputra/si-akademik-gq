@@ -42,17 +42,20 @@ class ReportCardWorkflow
 
         $this->ensurePrintComplete($reportCard);
         $snapshot = $reportCard->snapshots()->latest('id')->first();
+        $data = $snapshot?->snapshot_data;
+        if (isset($data['print'])) {
+            $data['print'] = app(ReportCardPrintService::class)->data($reportCard);
+        }
         if (($snapshot?->snapshot_data['print']['date_policy'] ?? '') === 'admin-period-v1') {
             $date = $reportCard->academicTerm?->report_issue_date?->format('Y-m-d');
             if (! $date) {
                 throw new DomainException('Admin belum menetapkan tanggal rapor periode ini.');
             }
-            $data = $snapshot->snapshot_data;
             $data['print']['options']['issue_date'] = $date;
-            if ($data !== $snapshot->snapshot_data) {
-                $reportCard->snapshots()->create(['layout_version' => $snapshot->layout_version, 'snapshot_data' => $data, 'generated_by' => $user->id, 'generated_at' => now()]);
-            }
             $reportCard->update(['issue_date' => $date]);
+        }
+        if ($snapshot && $data !== $snapshot->snapshot_data) {
+            $reportCard->snapshots()->create(['layout_version' => $snapshot->layout_version, 'snapshot_data' => $data, 'generated_by' => $user->id, 'generated_at' => now()]);
         }
 
         $reportCard->update([

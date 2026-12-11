@@ -14,11 +14,12 @@ class DiniyyahInputProgressService
     {
         $enrollments = $classroom->enrollments()->where('status', 'active')->forVisibleStudents()
             ->with('student:id,name')->orderBy('roll_number')->orderBy('id')->get();
-        $subjects = $classroom->diniyyahClassSubjects()->where('is_active', true)->where('appears_on_ledger', true)
+        $subjects = $classroom->diniyyahClassSubjects()->where('is_active', true)->where('appears_on_ledger', true)->assessed()
             ->with(['subject', 'teacherAssignments.teacher', 'assessmentSets.results' => fn ($query) => $query->whereIn('class_enrollment_id', $enrollments->modelKeys())])
             ->orderBy('sort_order')->orderBy('id')->get();
         $homeroomNames = $this->currentTeacherNames($classroom->homeroomAssignments()->with('teacher')->get());
-        $columns = $subjects->flatMap(function (DiniyyahClassSubject $subject) use ($enrollments, $homeroomNames): array {
+        $columns = $subjects->flatMap(function (DiniyyahClassSubject $subject) use ($classroom, $enrollments, $homeroomNames): array {
+            $subject->setRelation('classroomTerm', $classroom);
             $sets = $subject->assessmentSets->where('appears_on_ledger', true);
             $teachers = $subject->subject?->isSuluk() ? $homeroomNames : $this->currentTeacherNames($subject->teacherAssignments);
             $name = $subject->subject?->name ?? 'Mapel kelas';
@@ -30,6 +31,10 @@ class DiniyyahInputProgressService
             return $sets->map(function (DiniyyahAssessmentSet $set) use ($enrollments, $subject, $name, $teachers): array {
                 $set->setRelation('classSubject', $subject);
                 $scores = $set->results->where('is_complete', true)->whereNotNull('final_score')->pluck('final_score', 'class_enrollment_id');
+                if ($set->usesTafsirUas()) {
+                    $scores = $set->results->keyBy('class_enrollment_id')
+                        ->map(fn ($result) => $set->savedTafsirUas($result))->filter(fn ($score) => $score !== null);
+                }
                 $reason = match (true) {
                     $set->missingExamName() => 'Nama ujian Praktik Ibadah belum diisi.',
                     $scores->count() < $enrollments->count() => $scores->count().' dari '.$enrollments->count().' santri sudah dinilai.',

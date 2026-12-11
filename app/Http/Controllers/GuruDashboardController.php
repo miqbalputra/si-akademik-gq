@@ -34,6 +34,7 @@ class GuruDashboardController extends Controller
         // Auto-create assessment sets for assignments that don't have one yet
         if ($teacher) {
             $assignments = DiniyyahTeacherAssignment::with('classSubject.subject')
+                ->whereHas('classSubject', fn ($subject) => $subject->assessed())
                 ->where('teacher_id', $teacher->id)
                 ->where(function ($query) {
                     $query->whereNull('ends_at')->orWhere('ends_at', '>=', $this->wibToday());
@@ -83,6 +84,7 @@ class GuruDashboardController extends Controller
         $diniyyahAssessmentSets = DiniyyahAssessmentSet::query()
             ->with(['classSubject.classroomTerm.classroom', 'classSubject.subject'])
             ->whereIn('status', ['active', 'needs_revision'])
+            ->whereHas('classSubject', fn ($subject) => $subject->assessed())
             ->whereHas('classSubject.teacherAssignments', function (Builder $query) use ($teacher) {
                 $query->where('teacher_id', $teacher?->id ?? 0)
                     ->where(function ($query) {
@@ -104,7 +106,7 @@ class GuruDashboardController extends Controller
 
         // 3b. Data Assignments Guru Diniyyah (Untuk Jurnal)
         $diniyyahAssignments = DiniyyahTeacherAssignment::query()
-            ->with('classSubject.subject')
+            ->with('classSubject.subject', 'classSubject.classroomTerm')
             ->where('teacher_id', $teacher?->id ?? 0)
             ->where(function ($query) {
                 $query->whereNull('ends_at')->orWhere('ends_at', '>=', $this->wibToday());
@@ -142,9 +144,10 @@ class GuruDashboardController extends Controller
 
         // 4. Data Agenda & Libur Sekolah
         // We get classroom terms associated with this teacher (all roles) to filter events
-        $allTeacherClassroomTerms = $homeroomClassroomTerms->concat(
-            $diniyyahAssessmentSets->pluck('classSubject.classroomTerm')->filter()
-        )->unique('id')->values();
+        $allTeacherClassroomTerms = $homeroomClassroomTerms
+            ->concat($diniyyahAssessmentSets->pluck('classSubject.classroomTerm')->filter())
+            ->concat($diniyyahAssignments->pluck('classSubject.classroomTerm')->filter())
+            ->unique('id')->values();
 
         $schoolEvents = SchoolEvent::query()
             ->with('targetClassroomTerms.classroom')

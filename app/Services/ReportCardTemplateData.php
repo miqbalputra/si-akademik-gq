@@ -2,8 +2,10 @@
 
 namespace App\Services;
 
+use App\Models\DiniyyahAssessmentSet;
 use App\Models\DiniyyahLedgerRow;
 use App\Models\DiniyyahLedgerSnapshot;
+use App\Models\DiniyyahSubject;
 use App\Models\ReportCard;
 
 /** Freeze printable values from the ledger. Rendering never reads live scores. */
@@ -11,35 +13,6 @@ class ReportCardTemplateData
 {
     public function capture(DiniyyahLedgerSnapshot $snapshot, DiniyyahLedgerRow $row, ReportCard $card): array
     {
-        $snapshot->loadMissing('rows.cells');
-        $columns = collect($snapshot->snapshot_data['columns'] ?? [])->keyBy('assessment_set_id');
-        $subjects = [];
-        $practice = [];
-        foreach ($card->lines()->orderBy('sort_order')->get() as $line) {
-            $column = $columns->get($line->source_id, []);
-            if (array_key_exists('appears_on_report', $column) && ! $column['appears_on_report']) {
-                continue;
-            }
-            $scores = $snapshot->rows->flatMap(fn ($r) => $r->cells->where('source_type', 'diniyyah_assessment_set')->where('source_id', $line->source_id))->pluck('value_numeric')->filter(fn ($v) => $v !== null);
-            $entry = [
-                'source_id' => $line->source_id,
-                'name' => $column['subject_name'] ?? $line->subject_name,
-                'arabic_name' => $column['subject_arabic_name'] ?? $line->subject_arabic_name,
-                'material' => $column['tested_material'] ?? $line->tested_material,
-                'kkm' => $line->kkm,
-                'kkm_revision_id' => $line->kkm_revision_id,
-                'score' => $line->score_numeric === null ? null : round((float) $line->score_numeric, 1),
-                'score_raw' => $line->score_numeric === null ? null : (float) $line->score_numeric,
-                'class_average' => $scores->isEmpty() ? null : round($scores->avg(), 1),
-            ];
-            $isPractice = ($column['assessment_method'] ?? '') === 'practical'
-                || preg_match('/praktik|praktek/iu', ($column['subject_code'] ?? '').' '.$entry['name']);
-            if ($isPractice) {
-                $practice[] = $entry;
-            } else {
-                $subjects[] = $entry;
-            }
-        }
         $cells = $row->cells->keyBy('column_key');
         $tahfidz = [];
         foreach (['tahfidz_juz', 'tahfidz_uas', 'tahfidz_sabaq', 'tahfidz_sabqi', 'tahfidz_manzil'] as $key) {
@@ -50,7 +23,7 @@ class ReportCardTemplateData
             ->filter(fn ($a) => (! $a->starts_at || $a->starts_at->lte(today())) && (! $a->ends_at || $a->ends_at->gte(today())))
             ->pluck('teacher.name')->filter()->unique()->values();
 
-        return [
+        return app(ReportCardSubjectLayout::class)->apply([
             'ledger_snapshot_id' => $snapshot->id,
             'date_policy' => 'admin-period-v1',
             'note_policy' => 'top-three-v2',
@@ -59,8 +32,8 @@ class ReportCardTemplateData
             'student_nis' => $row->student_nis,
             'classroom_name' => $snapshot->classroomTerm->name,
             'academic_year' => preg_replace('/^(\d{4})\s*[-\/]\s*(\d{4})$/', '$1/$2', trim($snapshot->academicTerm->academicYear?->name ?? '')),
-            'subjects' => $subjects, 'practice' => $practice, 'tahfidz' => $tahfidz,
-            'subject_average' => count($subjects) ? round(collect($subjects)->avg('score_raw'), 2) : null,
+            'subject_catalog' => $this->subjectCatalog($snapshot, $card),
+            'tahfidz' => $tahfidz,
             'total' => $cells->get('combined_total')?->value_numeric ?? $row->total_diniyyah_score,
             'rank' => $cells->get('combined_rank')?->value_numeric ?? $row->rank_in_class,
             'attendance' => $card->attendance->only(['sick_count', 'permission_count', 'absent_count']),
@@ -73,7 +46,48 @@ class ReportCardTemplateData
                 'note' => $card->homeroom_note,
                 'promotion_status' => null, 'next_class' => null,
             ],
-        ];
+        ], $snapshot->classroomTerm);
+    }
+
+    public function subjectCatalog(DiniyyahLedgerSnapshot $snapshot, ReportCard $card): array
+    {
+        $snapshot->loadMissing('rows.cells');
+        $columns = collect($snapshot->snapshot_data['columns'] ?? [])->whereNotNull('assessment_set_id')->keyBy('assessment_set_id');
+        $lines = $card->lines()->orderBy('sort_order')->orderBy('id')->get();
+        $legacyIds = $lines->where('source_type', 'diniyyah_assessment_set')
+            ->pluck('source_id')->filter(fn ($id) => empty($columns->get($id)['subject_id']))->unique();
+        $legacySubjects = $legacyIds->isEmpty() ? collect() : DiniyyahAssessmentSet::withTrashed()
+            ->with(['classSubject' => fn ($query) => $query->withTrashed()->with(['subject' => fn ($query) => $query->withTrashed()])])
+            ->whereIn('id', $legacyIds)->get()->keyBy('id');
+
+        return $lines->map(function ($line) use ($columns, $legacySubjects, $snapshot): array {
+            $isAssessment = $line->source_type === 'diniyyah_assessment_set';
+            $column = $isAssessment ? $columns->get($line->source_id, []) : [];
+            $subject = $isAssessment ? $legacySubjects->get($line->source_id)?->classSubject?->subject : null;
+            $scores = $snapshot->rows->flatMap(fn ($row) => $row->cells
+                ->where('source_type', 'diniyyah_assessment_set')->where('source_id', $line->source_id))
+                ->pluck('value_numeric')->filter(fn ($value) => $value !== null);
+            $name = $column['subject_name'] ?? $line->subject_name;
+            $code = $column['subject_code'] ?? $subject?->code;
+            $isPractice = ! DiniyyahSubject::isTafsir($code, $name)
+                && (($column['assessment_method'] ?? '') === 'practical' || preg_match('/praktik|praktek/iu', $code.' '.$name));
+
+            return [
+                'subject_id' => $column['subject_id'] ?? $subject?->id,
+                'subject_code' => $code,
+                'visible_by_default' => $column['appears_on_report'] ?? true,
+                'section' => $isPractice ? 'practice' : 'subjects',
+                'source_id' => $line->source_id,
+                'name' => $name,
+                'arabic_name' => $column['subject_arabic_name'] ?? $line->subject_arabic_name,
+                'material' => $column['tested_material'] ?? $line->tested_material,
+                'kkm' => $line->kkm,
+                'kkm_revision_id' => $line->kkm_revision_id,
+                'score' => $line->score_numeric === null ? null : round((float) $line->score_numeric, 1),
+                'score_raw' => $line->score_numeric === null ? null : (float) $line->score_numeric,
+                'class_average' => $scores->isEmpty() ? null : round($scores->avg(), 1),
+            ];
+        })->all();
     }
 
     public function words(?float $score): string
@@ -115,7 +129,7 @@ class ReportCardTemplateData
                 $missing[] = str_replace('_', ' ', $key);
             }
         }
-        if (! count($data['subjects'])) {
+        if (! count($data['subjects']) && empty($data['subject_layout_configured'])) {
             $missing[] = 'Mata pelajaran';
         }
         foreach (array_merge($data['subjects'], $data['practice']) as $line) {

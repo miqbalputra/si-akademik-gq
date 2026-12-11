@@ -67,10 +67,42 @@ class DiniyyahAssessmentSet extends Model
         return $this->assessment_method === 'direct_final' && $this->classSubject?->subject?->isPraktikIbadah();
     }
 
+    public function usesTafsirUas(): bool
+    {
+        $subject = $this->classSubject?->subject;
+
+        return DiniyyahSubject::isTafsir($subject?->code, $subject?->name)
+            && $this->classSubject?->classroomTerm?->classroom?->mustawaLevel() === 1;
+    }
+
+    public function tafsirScoreGroup(): string
+    {
+        if ($this->assessment_method !== 'direct_final') {
+            return 'exam';
+        }
+        $hasExam = $this->relationLoaded('components')
+            ? $this->components->contains('component_group', 'exam')
+            : $this->components()->where('component_group', 'exam')->exists();
+
+        return $hasExam ? 'exam' : 'final';
+    }
+
+    public function savedTafsirUas(?DiniyyahAssessmentResult $result): ?float
+    {
+        $score = $result?->exam_raw_score;
+        if ($score === null && $result?->is_complete && $this->assessment_method === 'direct_final') {
+            $score = $result->final_score;
+        }
+
+        return $score === null ? null : (float) $score;
+    }
+
     public function gradingComponents(): HasMany
     {
         $components = $this->components();
-        if ($this->usesDirectPracticeScore()) {
+        if ($this->usesTafsirUas()) {
+            $components->where('component_group', $this->tafsirScoreGroup());
+        } elseif ($this->usesDirectPracticeScore()) {
             $components->where('component_group', 'final');
         }
 
@@ -85,7 +117,9 @@ class DiniyyahAssessmentSet extends Model
     public function gradingScores(): HasMany
     {
         $scores = $this->scores();
-        if ($this->usesDirectPracticeScore()) {
+        if ($this->usesTafsirUas()) {
+            $scores->whereHas('component', fn ($component) => $component->where('component_group', $this->tafsirScoreGroup()));
+        } elseif ($this->usesDirectPracticeScore()) {
             $scores->whereHas('component', fn ($component) => $component->where('component_group', 'final'));
         }
 

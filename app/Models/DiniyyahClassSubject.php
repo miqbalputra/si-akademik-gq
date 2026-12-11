@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use Illuminate\Database\Eloquent\Attributes\Fillable;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -60,6 +61,25 @@ class DiniyyahClassSubject extends Model
     public function assessmentSets(): HasMany
     {
         return $this->hasMany(DiniyyahAssessmentSet::class);
+    }
+
+    public function scopeAssessed(Builder $query): Builder
+    {
+        $upperClassIds = Classroom::withTrashed()->get(['id', 'name', 'level_name'])
+            ->filter(fn (Classroom $classroom) => $classroom->mustawaLevel() > 1)->modelKeys();
+
+        if ($upperClassIds === []) {
+            return $query;
+        }
+
+        return $query->whereNot(fn ($excluded) => $excluded
+            ->whereHas('subject', fn ($subject) => $subject->withTrashed()->where(fn ($tafsir) => $tafsir
+                ->whereRaw('LOWER(TRIM(code)) = ?', ['tafsir'])
+                ->orWhereRaw('LOWER(TRIM(name)) = ?', ['tafsir'])
+                ->orWhereRaw('LOWER(TRIM(name)) LIKE ?', ['tafsir %'])
+                ->orWhereRaw('LOWER(TRIM(name)) LIKE ?', ['% tafsir'])
+                ->orWhereRaw('LOWER(TRIM(name)) LIKE ?', ['% tafsir %'])))
+            ->whereHas('classroomTerm', fn ($classroom) => $classroom->whereIn('classroom_id', $upperClassIds)));
     }
 
     public function rpps(): HasMany

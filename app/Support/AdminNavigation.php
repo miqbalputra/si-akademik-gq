@@ -88,6 +88,7 @@ class AdminNavigation
         }
 
         return $definitions + [
+            'report-card-subjects' => ['group' => 'Rapor', 'label' => 'Pengaturan Mapel Rapor', 'route' => 'admin.report-card-subjects.index', 'roles' => ['admin'], 'icon' => 'heroicon-o-adjustments-horizontal'],
             'class-rankings' => ['group' => 'Rapor', 'label' => 'Peringkat Semua Kelas', 'route' => 'admin.class-rankings.index', 'roles' => ['admin'], 'icon' => 'heroicon-o-chart-bar'],
             'journal-reminders' => ['group' => 'Diniyyah', 'label' => 'Pengingat Jurnal KBM', 'route' => 'admin.journal-reminders.index', 'roles' => ['admin', 'kabag_diniyyah'], 'icon' => 'heroicon-o-bell-alert'],
             'monthly-jp' => ['group' => 'Diniyyah', 'label' => 'Rekap JP Bulanan', 'route' => 'admin.monthly-jp-recap.index', 'roles' => ['admin', 'kabag_diniyyah', 'kepala_sekolah'], 'icon' => 'heroicon-o-chart-bar'],

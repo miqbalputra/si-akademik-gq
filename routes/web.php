@@ -36,6 +36,7 @@ use App\Http\Controllers\NotificationController;
 use App\Http\Controllers\PkbmGradePortalController;
 use App\Http\Controllers\RekapJurnalGuruExportController;
 use App\Http\Controllers\ReportCardController;
+use App\Http\Controllers\ReportCardSubjectSettingsController;
 use App\Http\Controllers\SchoolCalendarController;
 use App\Http\Controllers\SchoolEventRecapExportController;
 use App\Http\Controllers\TahfidzReportController;
@@ -294,6 +295,11 @@ Route::middleware(['auth:admin', 'role:admin'])->prefix('admin/class-attendance-
 Route::middleware(['auth:admin', 'role:admin'])->prefix('admin/peringkat-kelas')->name('admin.class-rankings.')->group(function () {
     Route::get('/', [AdminClassRankingController::class, 'index'])->name('index');
     Route::get('/export/{format}', [AdminClassRankingController::class, 'export'])->whereIn('format', ['xlsx', 'pdf'])->name('export');
+});
+
+Route::middleware(['auth:admin', 'role:admin'])->prefix('admin/mapel-rapor')->name('admin.report-card-subjects.')->group(function () {
+    Route::get('/', [ReportCardSubjectSettingsController::class, 'index'])->name('index');
+    Route::put('/{classroom}', [ReportCardSubjectSettingsController::class, 'update'])->name('update');
 });
 
 Route::middleware(['auth:web', 'role:guru'])->prefix('attendance-reports')->name('class-attendance-report.')->group(function () {

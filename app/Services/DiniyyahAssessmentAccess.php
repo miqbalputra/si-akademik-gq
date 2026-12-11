@@ -14,7 +14,7 @@ class DiniyyahAssessmentAccess
     public function classSubjects(User $user): Builder
     {
         $teacher = $user->teacher;
-        $query = DiniyyahClassSubject::where('is_active', true);
+        $query = DiniyyahClassSubject::where('is_active', true)->assessed();
         if (! $user->hasRole('guru') || ! $teacher || $teacher->status !== 'active') {
             return $query->whereIn('id', []);
         }

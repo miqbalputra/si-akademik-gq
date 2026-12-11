@@ -8,6 +8,7 @@ use App\Models\ClassEnrollment;
 use App\Models\Classroom;
 use App\Models\ClassroomTerm;
 use App\Models\DiniyyahLedgerSnapshot;
+use App\Models\DiniyyahSubject;
 use App\Models\HomeroomAssignment;
 use App\Models\ReportCard;
 use App\Models\School;
@@ -79,6 +80,86 @@ class ReportCardF4Test extends TestCase
             $this->assertSame(0, $automation->createMissing($snapshot->fresh(), $user->id));
             $this->assertSame($before, $card->fresh(['lines', 'attendance', 'snapshots'])->toArray());
         }
+    }
+
+    public function test_admin_subject_settings_apply_to_existing_drafts_and_freeze_at_lock(): void
+    {
+        [$snapshot, $homeroom] = $this->context();
+        $classroom = $snapshot->classroomTerm;
+        $ledgerData = $snapshot->snapshot_data;
+        $fields = [];
+        foreach ($ledgerData['columns'] as $index => &$column) {
+            $code = 'report-test-'.($index + 1);
+            $subject = DiniyyahSubject::create(['code' => $code, 'name' => $column['subject_name']]);
+            $classroom->diniyyahClassSubjects()->create(['subject_id' => $subject->id, 'assessment_method' => 'weighted', 'sort_order' => $index + 1]);
+            $column['subject_id'] = $subject->id;
+            $fields[$subject->id] = [
+                'visible' => $index === 0 ? '0' : '1',
+                'sort_order' => $index === 1 ? 1 : 2,
+                'arabic_name' => [1 => 'السلوك', 2 => 'الصلاة'][$index] ?? null,
+            ];
+        }
+        unset($column);
+        $snapshot->update(['snapshot_data' => $ledgerData]);
+        app(ReportCardAutomation::class)->createMissing($snapshot, $homeroom->id);
+        $card = ReportCard::sole();
+        $archive = $card->snapshots()->sole();
+        $archivedPrint = $archive->snapshot_data;
+        unset($archivedPrint['print']['subject_catalog']);
+        $archive->update(['snapshot_data' => $archivedPrint]);
+        $before = $card->fresh(['lines', 'snapshots'])->toArray();
+        $ledgerBefore = $snapshot->fresh(['rows.cells'])->toArray();
+        $indexUrl = route('admin.report-card-subjects.index', ['academic_term_id' => $classroom->academic_term_id, 'classroom_term_id' => $classroom->id]);
+        $updateUrl = route('admin.report-card-subjects.update', $classroom);
+
+        Role::findOrCreate('kabag_diniyyah', 'web');
+        $kabag = User::factory()->create()->assignRole('kabag_diniyyah');
+        $this->actingAs($kabag, 'admin')->get($indexUrl)->assertForbidden();
+        $this->put($updateUrl, ['subjects' => $fields])->assertForbidden();
+        Role::findOrCreate('admin', 'web');
+        $admin = User::factory()->create()->assignRole('admin');
+        $this->actingAs($admin, 'admin')->get($indexUrl)->assertOk()->assertSee('Pengaturan Mapel Rapor')->assertSee('Fiqih');
+
+        $this->from($indexUrl)->put($updateUrl, ['subjects' => $fields])->assertRedirect($indexUrl)->assertSessionHasNoErrors();
+        $data = app(ReportCardPrintService::class)->data($card);
+        $this->assertSame(['Suluk'], array_column($data['subjects'], 'name'));
+        $this->assertSame('السلوك', $data['subjects'][0]['arabic_name']);
+        $this->assertSame(90.0, $data['subject_average']);
+        $this->assertSame($before, $card->fresh(['lines', 'snapshots'])->toArray());
+        $this->assertSame($ledgerBefore, $snapshot->fresh(['rows.cells'])->toArray());
+
+        $fields[array_key_first($fields)]['visible'] = '1';
+        $this->from($indexUrl)->put($updateUrl, ['subjects' => $fields])->assertSessionHasNoErrors();
+        $this->assertSame(['Suluk', 'Fiqih'], array_column(app(ReportCardPrintService::class)->data($card)['subjects'], 'name'));
+        $this->actingAs($homeroom, 'web')->get(route('report-cards.show', $card))->assertOk()->assertSeeInOrder(['Suluk', 'السلوك', 'Fiqih']);
+        $this->get(route('report-cards.print', $card))->assertOk()->assertSeeInOrder(['Suluk', 'السلوك', 'Fiqih', 'الصلاة']);
+
+        app(ReportCardWorkflow::class)->lock($card, $homeroom);
+        app(ReportCardWorkflow::class)->publish($card, $homeroom);
+        $locked = $card->fresh(['lines', 'snapshots'])->toArray();
+        $lockedData = app(ReportCardPrintService::class)->data($card);
+        $fields[array_key_first($fields)]['visible'] = '0';
+        $this->actingAs($admin, 'admin')->from($indexUrl)->put($updateUrl, ['subjects' => $fields])->assertSessionHasNoErrors();
+        $this->assertSame($locked, $card->fresh(['lines', 'snapshots'])->toArray());
+        $this->assertSame($lockedData, app(ReportCardPrintService::class)->data($card));
+    }
+
+    public function test_tafsir_from_old_ledgers_is_printed_only_for_mustawa_one(): void
+    {
+        [$snapshot, $homeroom] = $this->context();
+        $ledgerData = $snapshot->snapshot_data;
+        $ledgerData['columns'][0]['subject_name'] = 'Tafsir Al Quran';
+        $ledgerData['columns'][0]['subject_code'] = 'tafsir';
+        $snapshot->update(['snapshot_data' => $ledgerData]);
+        app(ReportCardAutomation::class)->createMissing($snapshot, $homeroom->id);
+        $card = ReportCard::sole();
+        $print = app(ReportCardPrintService::class);
+        foreach (range(1, 6) as $level) {
+            $snapshot->classroomTerm->classroom()->update(['level_name' => "Mustawa $level"]);
+            $data = $print->data($card->fresh());
+            $this->assertSame($level === 1, in_array('Tafsir Al Quran', array_column($data['subjects'], 'name'), true));
+        }
+        $this->assertDatabaseHas('report_card_lines', ['report_card_id' => $card->id, 'source_id' => 1001, 'score_numeric' => 80.25]);
     }
 
     public function test_homeroom_guide_keeps_legacy_reports_on_their_original_print_path(): void

@@ -125,6 +125,31 @@ class DiniyyahLedgerGeneratorTest extends TestCase
         $this->assertGreaterThan(0, $snapshot->snapshot_data['summary']['blocking_issues']);
     }
 
+    public function test_new_ledgers_use_saved_uas_in_class_one_and_exclude_tafsir_in_classes_two_to_six(): void
+    {
+        [$classroom, [$fiqih, $tafsir], $enrollments] = $this->makeLedgerContext();
+        $tafsir->classSubject->update(['subject_id' => DiniyyahSubject::firstWhere('code', 'tafsir')->id]);
+        foreach ($enrollments as $enrollment) {
+            $fiqih->results()->create(['class_enrollment_id' => $enrollment->id, 'final_score' => 70, 'is_complete' => true]);
+            $tafsir->results()->create(['class_enrollment_id' => $enrollment->id, 'final_score' => 75, 'exam_raw_score' => 90, 'is_complete' => true]);
+        }
+        $generator = app(DiniyyahLedgerGenerator::class);
+        $before = $tafsir->results()->get()->toArray();
+
+        foreach (range(1, 6) as $level) {
+            $classroom->classroom()->update(['level_name' => "Mustawa $level"]);
+            $snapshot = $generator->generate($classroom->fresh());
+            $this->assertSame(0, $snapshot->snapshot_data['summary']['blocking_issues']);
+            $row = $snapshot->rows()->with('cells')->firstOrFail();
+            $tafsirCell = $row->cells->first(fn ($cell) => $cell->source_type === 'diniyyah_assessment_set' && $cell->source_id === $tafsir->id);
+            $this->assertSame($level === 1 ? '90.00' : null, $tafsirCell?->value_numeric);
+            $this->assertSame($level === 1 ? '160.00' : '70.00', $row->total_diniyyah_score);
+        }
+
+        $this->assertSame($before, $tafsir->results()->get()->toArray());
+        $this->assertDatabaseHas('diniyyah_class_subjects', ['id' => $tafsir->diniyyah_class_subject_id, 'is_active' => true]);
+    }
+
     /** @return array{ClassroomTerm, array<int, DiniyyahAssessmentSet>, array<int, ClassEnrollment>} */
     private function makeLedgerContext(): array
     {

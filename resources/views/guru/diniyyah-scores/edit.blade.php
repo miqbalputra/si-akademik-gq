@@ -57,7 +57,9 @@
                 @if($assessmentSet->classSubject?->subject?->isSuluk())
                     <p class="mt-2 text-theme-sm text-muted">Suluk diisi wali kelas. KKM tetap 70 dari Sekolah/Kabag Diniyyah.</p>
                 @else
-                    @if($assessmentSet->usesDirectPracticeScore())
+                    @if($assessmentSet->usesTafsirUas())
+                        <p class="mt-2 text-theme-sm text-muted">Nilai rapor Tafsir diambil dari UAS.</p>
+                    @elseif($assessmentSet->usesDirectPracticeScore())
                         <p class="mt-2 text-theme-sm text-muted">Isi satu Nilai Akhir per santri untuk rapor.</p>
                     @else
                         <p class="mt-2 text-theme-sm text-muted">Nilai akhir = {{ $assessmentSet->daily_weight ?? 40 }}% rata-rata nilai harian + {{ $assessmentSet->exam_weight ?? 60 }}% nilai ujian. Keaktifan/presensi otomatis dari jurnal. Kolom opsional yang kosong tidak dihitung sebagai nol.</p>
@@ -170,7 +172,7 @@
         >
     </div>
 
-    @if($canEdit && in_array($assessmentSet->assessment_method, ['weighted', 'practical'], true) && ! $assessmentSet->classSubject?->subject?->isSuluk())
+    @if($canEdit && in_array($assessmentSet->assessment_method, ['weighted', 'practical'], true) && ! $assessmentSet->usesTafsirUas() && ! $assessmentSet->classSubject?->subject?->isSuluk())
         <section class="mb-4 rounded-2xl glass-card p-4" aria-label="Kelola kolom tambahan">
             <div class="flex flex-wrap items-center gap-3">
                 <button type="button" data-add-component="ulangan" class="btn btn-outline min-h-11">+ Ulangan Harian</button>
@@ -190,7 +192,8 @@
     @endif
 
     @php
-        $gradedGroups = $assessmentSet->assessment_method === 'direct_final' ? ['final'] : ['daily', 'exam'];
+        $usesTafsirUas = $assessmentSet->usesTafsirUas();
+        $gradedGroups = $usesTafsirUas ? [$assessmentSet->tafsirScoreGroup()] : ($assessmentSet->assessment_method === 'direct_final' ? ['final'] : ['daily', 'exam']);
         $requiredInputs = $assessmentSet->components
             ->whereIn('component_group', $gradedGroups)
             ->filter(fn ($component) => $component->is_required && $component->code !== 'keaktifan_presensi' && ! $component->isSecondDailyTest())
@@ -209,7 +212,7 @@
                         <th class="md:sticky md:left-0 md:z-10 md:bg-surface-subtle px-6 py-4 text-theme-xs font-medium">Santri</th>
                         @foreach ($assessmentSet->components as $component)
                             <th scope="col" data-component-id="{{ $component->id }}" class="px-6 py-4 text-theme-xs font-medium">
-                                {{ $component->inputLabel() }}
+                                {{ $usesTafsirUas && $assessmentSet->components->count() === 1 ? 'Nilai UAS' : $component->inputLabel() }}
                                 @if ($component->isDefaultInputColumn())
                                     <span class="normal-case text-muted">{{ $component->isSecondDailyTest() ? '(opsional)' : '(bawaan)' }}</span>
                                 @elseif (! $component->is_required && $component->code !== 'keaktifan_presensi')
@@ -229,7 +232,8 @@
                     @foreach ($enrollments as $enrollment)
                         @php
                             $result = $results->get($enrollment->id);
-                            $studentComplete = (bool) $result?->is_complete;
+                            $finalScore = $usesTafsirUas ? $assessmentSet->savedTafsirUas($result) : $result?->final_score;
+                            $studentComplete = $usesTafsirUas ? $finalScore !== null : (bool) $result?->is_complete;
                         @endphp
                         <tr class="hover:bg-surface-subtle/50 transition-colors" data-enrollment-id="{{ $enrollment->id }}" data-student-name="{{ $enrollment->student?->name }}" data-student="{{ Str::lower($enrollment->student?->name.' '.$enrollment->student?->nis) }}">
                             <td data-label="Santri" class="md:sticky md:left-0 md:z-10 md:bg-surface px-6 py-4 font-medium">
@@ -275,7 +279,7 @@
                             @endforeach
                             <td data-row-result data-label="Nilai Akhir" class="px-6 py-3 font-medium text-heading text-theme-sm">
                                 <div class="text-right md:text-left">
-                                    <span data-row-final-score>{{ $result?->final_score ?? '-' }}</span>
+                                    <span data-row-final-score>{{ $finalScore ?? '-' }}</span>
                                     <span data-row-kkm-warning class="mt-1 block whitespace-normal text-theme-xs text-warning-ink" @if(! in_array($enrollment->id, $kkmFeedback['below_kkm_enrollment_ids'], true)) hidden @endif>Perlu tindak lanjut: di bawah KKM <span data-row-kkm>{{ $kkmFeedback['kkm'] }}</span></span>
                                 </div>
                             </td>

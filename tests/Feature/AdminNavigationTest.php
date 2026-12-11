@@ -51,6 +51,7 @@ class AdminNavigationTest extends TestCase
         $this->assertNotContains('DataReadinessAudit', $keys);
         $this->assertNotContains('DemoFlow', $keys);
         $this->assertSame($role === 'admin', in_array('class-rankings', $keys));
+        $this->assertSame($role === 'admin', in_array('report-card-subjects', $keys));
         $this->assertSame(in_array($role, ['admin', 'kabag_tahfidz']), in_array('tasmi-report', $keys));
 
         auth()->shouldUse('admin');
@@ -80,7 +81,7 @@ class AdminNavigationTest extends TestCase
         $document->loadHTML($response->getContent(), LIBXML_NOERROR | LIBXML_NOWARNING);
         $xpath = new DOMXPath($document);
         $rapor = $xpath->query('//*[@data-gq-nav-group="Rapor"]//*[@data-gq-nav-key]');
-        $this->assertSame(['ReportCardResource', 'class-rankings'], array_map(fn ($node) => $node->getAttribute('data-gq-nav-key'), iterator_to_array($rapor)));
+        $this->assertSame(['ReportCardResource', 'report-card-subjects', 'class-rankings'], array_map(fn ($node) => $node->getAttribute('data-gq-nav-key'), iterator_to_array($rapor)));
     }
 
     public function test_every_admin_menu_destination_opens_without_a_server_error_or_login_loop(): void

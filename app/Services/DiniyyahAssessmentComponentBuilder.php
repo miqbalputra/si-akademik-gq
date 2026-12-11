@@ -45,9 +45,15 @@ class DiniyyahAssessmentComponentBuilder
 
     public function createDefaults(DiniyyahAssessmentSet $assessmentSet): void
     {
-        $components = match ($assessmentSet->assessment_method) {
-            'direct_final' => $this->directFinalComponents(),
-            'practical', 'weighted' => $this->weightedComponents(),
+        $usesTafsirUas = $assessmentSet->usesTafsirUas();
+        if ($usesTafsirUas && $assessmentSet->gradingComponents()->exists()) {
+            return;
+        }
+        $components = match (true) {
+            $usesTafsirUas => [
+                ['code' => 'nilai_ujian_mentah', 'name' => 'Nilai UAS', 'component_group' => 'exam', 'sort_order' => 50],
+            ],
+            $assessmentSet->assessment_method === 'direct_final' => $this->directFinalComponents(),
             default => $this->weightedComponents(),
         };
 

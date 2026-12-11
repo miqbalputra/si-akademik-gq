@@ -14,6 +14,7 @@ use App\Models\DiniyyahScoreComponent;
 use App\Models\DiniyyahSubject;
 use App\Models\School;
 use App\Models\Student;
+use App\Services\DiniyyahAssessmentComponentBuilder;
 use App\Services\DiniyyahScoreCalculator;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
@@ -42,6 +43,33 @@ class DiniyyahAssessmentRecalculationTest extends TestCase
         $this->assertSame(2, $count);
         $this->assertSame(2, $assessmentSet->results()->where('is_complete', true)->count());
         $this->assertSame(2, $assessmentSet->results()->where('final_score', 80)->count());
+    }
+
+    public function test_mustawa_one_tafsir_uses_uas_and_keeps_legacy_daily_scores(): void
+    {
+        [$assessment, [$enrollment]] = $this->makeWeightedAssessmentWithEnrollments(1);
+        $tafsir = DiniyyahSubject::firstWhere('code', 'tafsir');
+        $assessment->classSubject->update(['subject_id' => $tafsir->id]);
+        $assessment->refresh();
+        foreach ($assessment->components as $component) {
+            $assessment->scores()->create([
+                'diniyyah_score_component_id' => $component->id,
+                'class_enrollment_id' => $enrollment->id,
+                'score' => $component->component_group === 'exam' ? 93 : 30,
+            ]);
+        }
+
+        $this->assertSame(['exam'], $assessment->gradingComponents()->pluck('component_group')->all());
+        $result = app(DiniyyahScoreCalculator::class)->calculate($assessment, $enrollment);
+        $this->assertSame('93.00', $result->final_score);
+        $this->assertSame('93.00', $result->exam_raw_score);
+        $this->assertTrue($result->is_complete);
+        $this->assertSame(2, $assessment->scores()->count());
+        $this->assertSame(1, $assessment->scores()->where('score', 30)->count());
+
+        $newSet = $assessment->classSubject->assessmentSets()->create(['title' => 'UAS Tafsir', 'assessment_method' => 'weighted']);
+        app(DiniyyahAssessmentComponentBuilder::class)->createDefaults($newSet);
+        $this->assertSame(['Nilai UAS'], $newSet->components()->pluck('name')->all());
     }
 
     /**

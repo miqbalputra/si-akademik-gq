@@ -33,13 +33,17 @@ class DiniyyahLedgerGenerator
                 throw new DomainException('Data Diniyyah berubah setelah dikunci. Hubungi Admin untuk meninjau sumber nilai.');
             }
             $includeTahfidz = $includeTahfidz || ($existingSnapshot?->snapshot_data['layout_version'] ?? '') === 'combined-v1';
+            // A previously sealed ledger must keep the assessment scope that was sealed.
+            $applyAssessmentPolicy = ! $sealedScores || ($existingSnapshot->snapshot_data['assessment_policy'] ?? null) === 'tafsir-uas-v1';
+            $assessmentPolicy = $applyAssessmentPolicy ? ['assessment_policy' => 'tafsir-uas-v1'] : [];
 
             $assessmentSets = DiniyyahAssessmentSet::query()
-                ->with(['classSubject.subject', 'results'])
-                ->whereHas('classSubject', function ($query) use ($classroomTerm) {
+                ->with(['classSubject.subject', 'classSubject.classroomTerm.classroom', 'results'])
+                ->whereHas('classSubject', function ($query) use ($classroomTerm, $applyAssessmentPolicy) {
                     $query->where('classroom_term_id', $classroomTerm->id)
                         ->where('appears_on_ledger', true)
-                        ->where('is_active', true);
+                        ->where('is_active', true)
+                        ->when($applyAssessmentPolicy, fn ($query) => $query->assessed());
                 })
                 ->where('appears_on_ledger', true)
                 ->orderBy('sort_order')
@@ -48,6 +52,7 @@ class DiniyyahLedgerGenerator
             $scoreColumns = $assessmentSets->map(fn (DiniyyahAssessmentSet $set) => [
                 'key' => $this->columnKey($set),
                 'label' => $set->title,
+                'subject_id' => $set->classSubject?->subject_id,
                 'subject_name' => $set->classSubject?->subject?->name,
                 'subject_code' => $set->classSubject?->subject?->code,
                 'subject_arabic_name' => $set->classSubject?->subject?->arabic_name,
@@ -74,7 +79,7 @@ class DiniyyahLedgerGenerator
                     'generated_by' => $generatedBy,
                     'snapshot_data' => [
                         'columns' => $columns->all(),
-                    ] + ($sealedScores ? ['diniyyah_sealed_scores' => $sealedScores] : []),
+                    ] + $assessmentPolicy + ($sealedScores ? ['diniyyah_sealed_scores' => $sealedScores] : []),
                 ],
             );
 
@@ -93,6 +98,7 @@ class DiniyyahLedgerGenerator
             $issues = [];
             if ($includeTahfidz) {
                 $withoutSet = $classroomTerm->diniyyahClassSubjects()->where('is_active', true)
+                    ->when($applyAssessmentPolicy, fn ($query) => $query->assessed())
                     ->where('appears_on_ledger', true)->whereDoesntHave('assessmentSets')->with('subject')->get();
                 foreach ($withoutSet as $subject) {
                     $issues[] = ['level' => 'blocking', 'code' => 'assessment_set_missing',
@@ -154,6 +160,10 @@ class DiniyyahLedgerGenerator
 
                     $score = $result?->final_score !== null ? (float) $result->final_score : null;
                     $isCellComplete = $result?->is_complete === true && $score !== null;
+                    if ($applyAssessmentPolicy && $assessmentSet->usesTafsirUas()) {
+                        $score = $assessmentSet->savedTafsirUas($result);
+                        $isCellComplete = $score !== null;
+                    }
 
                     if ($isCellComplete) {
                         $numericScores[] = $score;
@@ -231,7 +241,7 @@ class DiniyyahLedgerGenerator
                         'blocking_issues' => collect($issues)->where('level', 'blocking')->count(),
                     ],
                     'issues' => $issues,
-                ] + ($sealedScores ? ['diniyyah_sealed_scores' => $sealedScores] : []),
+                ] + $assessmentPolicy + ($sealedScores ? ['diniyyah_sealed_scores' => $sealedScores] : []),
             ]);
 
             if ($includeTahfidz) {

@@ -5,6 +5,7 @@ namespace App\Services;
 use App\Models\ClassroomTerm;
 use App\Models\DiniyyahAssessmentSet;
 use App\Models\DiniyyahLedgerSnapshot;
+use App\Models\DiniyyahSubject;
 use App\Models\User;
 use DomainException;
 use Illuminate\Database\Eloquent\Collection;
@@ -189,6 +190,16 @@ class DiniyyahLedgerWorkflow
 
     private function ensureSourcesCurrent(DiniyyahLedgerSnapshot $snapshot): void
     {
+        $assessmentPolicy = $snapshot->snapshot_data['assessment_policy'] ?? null;
+        if (! $assessmentPolicy && ! $snapshot->diniyyahIsLocked()) {
+            $setIds = collect($snapshot->snapshot_data['columns'] ?? [])->pluck('assessment_set_id')->filter();
+            if ($snapshot->classroomTerm->classroom?->mustawaLevel() && DiniyyahAssessmentSet::whereIn('id', $setIds)
+                ->with('classSubject.subject')->get()->contains(fn ($set) => DiniyyahSubject::isTafsir(
+                    $set->classSubject?->subject?->code, $set->classSubject?->subject?->name,
+                ))) {
+                throw new DomainException('Aturan penilaian Tafsir berubah. Segarkan draf leger sebelum dikunci.');
+            }
+        }
         if (isset($snapshot->snapshot_data['attendance_fingerprint'])
             && $snapshot->snapshot_data['attendance_fingerprint'] !== app(AttendanceRecapService::class)->ledgerFingerprint($snapshot)) {
             throw new DomainException('Presensi peserta didik berubah. Segarkan leger agar ketidakhadiran rapor sesuai presensi asli.');
@@ -199,7 +210,8 @@ class DiniyyahLedgerWorkflow
             if ($current !== $saved) {
                 throw new DomainException('Daftar santri aktif berubah. Segarkan leger sebelum dikunci.');
             }
-            if ($snapshot->classroomTerm->diniyyahClassSubjects()->where('is_active', true)->where('appears_on_ledger', true)->whereDoesntHave('assessmentSets')->exists()) {
+            if ($snapshot->classroomTerm->diniyyahClassSubjects()->where('is_active', true)->where('appears_on_ledger', true)
+                ->assessed()->whereDoesntHave('assessmentSets')->exists()) {
                 throw new DomainException('Masih ada mapel kelas yang belum memiliki set penilaian. Minta guru pengampu membuka Input Nilai.');
             }
         }
@@ -222,7 +234,9 @@ class DiniyyahLedgerWorkflow
             throw new DomainException('KKM berubah. Generate ulang leger.');
         }
         $sets = DiniyyahAssessmentSet::where('appears_on_ledger', true)
-            ->whereHas('classSubject', fn ($q) => $q->where('classroom_term_id', $snapshot->classroom_term_id)->where('is_active', true)->where('appears_on_ledger', true))->get();
+            ->whereHas('classSubject', fn ($q) => $q->where('classroom_term_id', $snapshot->classroom_term_id)
+                ->where('is_active', true)->where('appears_on_ledger', true)
+                ->when(($snapshot->snapshot_data['assessment_policy'] ?? null) === 'tafsir-uas-v1', fn ($q) => $q->assessed()))->get();
         $columns = collect($snapshot->snapshot_data['columns'] ?? [])->where('source_type', 'diniyyah_assessment_set');
         if ($sets->isEmpty() || $sets->count() !== $columns->count()) {
             throw new DomainException('Struktur leger berubah atau belum lengkap. Generate ulang leger.');
