@@ -201,13 +201,22 @@
                                     </ul>
                                 </div>
                             </div>
-                            <p class="text-theme-sm text-muted">Gunakan nilai 0–100. Simpan dulu, lalu periksa draf yang sudah lengkap di bagian bawah daftar sebelum dikirim ke wali kelas.</p>
+                            <p class="text-theme-sm text-muted">Gunakan nilai 0–100. Isi tanda <strong>-</strong> pada Sabaq, Sabqi, atau Manzil jika ujiannya tidak diadakan. Simpan dulu, lalu periksa draf yang sudah lengkap di bagian bawah daftar sebelum dikirim ke wali kelas.</p>
                             <div class="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
                                 @foreach (\Illuminate\Support\Arr::except($fields, ['juz_tested']) as $field => $label)
+                                    @php
+                                        $score = old($field, $values[$field]);
+                                        $allowsDash = in_array($field, TahfidzReportWorkflow::OPTIONAL_EXAMS, true);
+                                    @endphp
                                     <label class="ui-field">
                                         <span>{{ $label }}</span>
-                                        <input class="form-input" name="{{ $field }}" value="{{ old($field, $values[$field]) }}"
-                                            type="number" min="0" max="100" step="0.01" inputmode="decimal">
+                                        <input class="form-input" name="{{ $field }}" value="{{ is_scalar($score) ? $score : '' }}"
+                                            @if($allowsDash)
+                                                type="text" pattern="{{ TahfidzReportWorkflow::OPTIONAL_SCORE_PATTERN }}" autocomplete="off"
+                                                title="{{ TahfidzReportWorkflow::OPTIONAL_SCORE_ERROR }}"
+                                            @else
+                                                type="number" min="0" max="100" step="0.01" inputmode="decimal"
+                                            @endif>
                                     </label>
                                 @endforeach
                             </div>
@@ -307,7 +316,7 @@
                                     @foreach ($fields as $field => $label)
                                         <div class="min-w-0">
                                             <dt class="text-theme-xs text-muted">{{ $label }}</dt>
-                                            <dd class="break-words text-theme-sm font-medium text-heading">{{ $entry->$field }}</dd>
+                                            <dd class="break-words text-theme-sm font-medium text-heading">{{ $entry->reportValue($field) }}</dd>
                                         </div>
                                     @endforeach
                                 </dl>

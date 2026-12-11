@@ -29,11 +29,18 @@ class TahfidzReportSources
         $entries = TahfidzReportEntry::where('academic_term_id', $termId)->whereIn('student_id', $studentIds)
             ->orderByDesc('version')->get()->unique('student_id')->sortBy('student_id')->values();
         $payload = [$uas->toArray(), $recaps->toArray()];
-        // Preserve the fingerprint format of historical ledgers without manual entries.
+        // Preserve historical fingerprints when newer fields are empty.
         if ($entries->isNotEmpty()) {
-            $payload[] = $entries->map(fn ($entry) => $entry->input_role === null
-                ? collect($entry->toArray())->except('input_role')->all()
-                : $entry->toArray())->all();
+            $payload[] = $entries->map(function (TahfidzReportEntry $entry): array {
+                $values = $entry->toArray();
+                foreach (['input_role', 'not_assessed_components'] as $field) {
+                    if ($entry->$field === null) {
+                        unset($values[$field]);
+                    }
+                }
+
+                return $values;
+            })->all();
         }
 
         return ['uas' => $uas->groupBy('student_id'), 'recaps' => $recaps->groupBy('student_id'), 'entries' => $entries->keyBy('student_id'),
@@ -49,7 +56,8 @@ class TahfidzReportSources
         $recap = $recaps->count() === 1 ? $recaps->first() : null;
         $values = $entry ? [
             'tahfidz_juz' => $entry->juz_tested, 'tahfidz_uas' => $entry->uas_score,
-            'tahfidz_sabaq' => $entry->sabaq_score, 'tahfidz_sabqi' => $entry->sabqi_score, 'tahfidz_manzil' => $entry->manzil_score,
+            'tahfidz_sabaq' => $entry->reportValue('sabaq_score'), 'tahfidz_sabqi' => $entry->reportValue('sabqi_score'),
+            'tahfidz_manzil' => $entry->reportValue('manzil_score'),
         ] : [
             'tahfidz_juz' => $result?->juz_tested, 'tahfidz_uas' => $result?->final_score,
             'tahfidz_sabaq' => $recap?->sabaq_semester_score, 'tahfidz_sabqi' => $recap?->sabqi_score, 'tahfidz_manzil' => $recap?->manzil_average_score,

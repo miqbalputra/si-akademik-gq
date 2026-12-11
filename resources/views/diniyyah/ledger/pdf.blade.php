@@ -47,7 +47,7 @@
                 @empty<tr><td colspan="{{ $panelColumns->count()+3 }}">Belum ada data santri.</td></tr>@endforelse
             </tbody>
         </table>
-        <p class="note">— = nilai belum ada. Latar jingga = nilai di bawah KKM. Identitas santri diulang di setiap bagian agar mudah dicocokkan. Juz dan presensi tidak masuk total nilai.</p>
+        <p class="note">— = nilai belum ada. @if($ledger['combined'])- = ujian Tahfidz tidak diadakan. @endif Latar jingga = nilai di bawah KKM. Identitas santri diulang di setiap bagian agar mudah dicocokkan. Juz dan presensi tidak masuk total nilai.</p>
     </section>
 @endforeach
 </body></html>

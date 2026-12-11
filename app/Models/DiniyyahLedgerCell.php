@@ -17,6 +17,15 @@ class DiniyyahLedgerCell extends Model
         return ['value_numeric' => 'decimal:2'];
     }
 
+    public function scoreValue(): ?string
+    {
+        if ($this->source_type === 'tahfidz_snapshot' && $this->value_text === TahfidzReportEntry::NOT_ASSESSED) {
+            return TahfidzReportEntry::NOT_ASSESSED;
+        }
+
+        return $this->value_numeric;
+    }
+
     public function row(): BelongsTo
     {
         return $this->belongsTo(DiniyyahLedgerRow::class, 'diniyyah_ledger_row_id');

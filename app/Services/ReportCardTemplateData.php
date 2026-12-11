@@ -16,7 +16,7 @@ class ReportCardTemplateData
         $cells = $row->cells->keyBy('column_key');
         $tahfidz = [];
         foreach (['tahfidz_juz', 'tahfidz_uas', 'tahfidz_sabaq', 'tahfidz_sabqi', 'tahfidz_manzil'] as $key) {
-            $tahfidz[$key] = $key === 'tahfidz_juz' ? $cells->get($key)?->value_text : $cells->get($key)?->value_numeric;
+            $tahfidz[$key] = $key === 'tahfidz_juz' ? $cells->get($key)?->value_text : $cells->get($key)?->scoreValue();
         }
         $snapshot->loadMissing('academicTerm.academicYear', 'classroomTerm.homeroomAssignments.teacher');
         $teachers = $snapshot->classroomTerm->homeroomAssignments

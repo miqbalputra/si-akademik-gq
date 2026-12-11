@@ -10,11 +10,19 @@ class TahfidzReportEntry extends Model
 {
     public const STATUS_CLEARED = 'cleared';
 
+    public const NOT_ASSESSED = '-';
+
     protected $guarded = ['id'];
 
     protected function casts(): array
     {
-        return ['uas_score' => 'decimal:2', 'sabaq_score' => 'decimal:2', 'sabqi_score' => 'decimal:2', 'manzil_score' => 'decimal:2', 'reviewed_at' => 'datetime'];
+        return ['uas_score' => 'decimal:2', 'sabaq_score' => 'decimal:2', 'sabqi_score' => 'decimal:2', 'manzil_score' => 'decimal:2',
+            'not_assessed_components' => 'array', 'reviewed_at' => 'datetime'];
+    }
+
+    public function reportValue(string $field): ?string
+    {
+        return in_array($field, $this->not_assessed_components ?? [], true) ? self::NOT_ASSESSED : $this->$field;
     }
 
     protected static function booted(): void

@@ -33,6 +33,12 @@ class TahfidzReportWorkflow
         'manzil_score' => 'Manzil',
     ];
 
+    public const OPTIONAL_EXAMS = ['sabaq_score', 'sabqi_score', 'manzil_score'];
+
+    public const OPTIONAL_SCORE_PATTERN = '-|0*(?:100(?:[.,]0{0,2})?|[0-9]{1,2}(?:[.,][0-9]{0,2})?)|[.,][0-9]{1,2}';
+
+    public const OPTIONAL_SCORE_ERROR = 'Masukkan nilai 0–100, maksimal 2 angka desimal, atau tanda - jika ujian tidak diadakan.';
+
     private const JUZ_NUMBER = '(?:[1-9]|[12][0-9]|30)';
 
     private const SPACE = '\p{Zs}';
@@ -134,13 +140,16 @@ class TahfidzReportWorkflow
 
     public static function valueRules(): array
     {
-        return ['juz_tested' => ['bail', 'nullable', 'string', 'max:255', 'regex:'.self::JUZ_REGEX]]
-            + array_fill_keys(['uas_score', 'sabaq_score', 'sabqi_score', 'manzil_score'], ['nullable', 'numeric', 'between:0,100']);
+        return [
+            'juz_tested' => ['bail', 'nullable', 'string', 'max:255', 'regex:'.self::JUZ_REGEX],
+            'uas_score' => ['nullable', 'numeric', 'between:0,100'],
+        ] + array_fill_keys(self::OPTIONAL_EXAMS, ['nullable', 'regex:/\A(?:'.self::OPTIONAL_SCORE_PATTERN.')\z/']);
     }
 
     public static function valueMessages(): array
     {
-        return ['juz_tested.regex' => self::JUZ_FORMAT_ERROR];
+        return ['juz_tested.regex' => self::JUZ_FORMAT_ERROR]
+            + array_fill_keys(array_map(fn ($field) => $field.'.regex', self::OPTIONAL_EXAMS), self::OPTIONAL_SCORE_ERROR);
     }
 
     public static function hasInvalidJuzFormat(?string $value): bool
@@ -162,7 +171,7 @@ class TahfidzReportWorkflow
             $previous = $this->latest($enrollment->academic_term_id, $enrollment->student_id);
             $this->ensureVersion($previous, $expectedVersion);
             if ($final && ! $this->complete($values)) {
-                throw ValidationException::withMessages(['tahfidz' => 'Lengkapi juz dan seluruh nilai sebelum menyimpan final. Nilai nol tetap diterima.']);
+                throw ValidationException::withMessages(['tahfidz' => 'Lengkapi juz dan seluruh nilai sebelum menyimpan final. Isi tanda - untuk Sabaq, Sabqi, atau Manzil jika ujiannya tidak diadakan.']);
             }
 
             return $this->record($user, $enrollment, $previous, $values, $final ? 'final' : 'draft', $this->inputRole($term));
@@ -172,7 +181,7 @@ class TahfidzReportWorkflow
     public function canSendDraft(?TahfidzReportEntry $entry, User $user, AcademicTerm $term): bool
     {
         return $entry?->status === 'draft' && $entry->input_by === $user->id
-            && $entry->input_role === $this->inputRole($term) && $this->complete($entry->only(array_keys(self::FIELDS)))
+            && $entry->input_role === $this->inputRole($term) && $this->complete($this->entryValues($entry))
             && ! self::hasInvalidJuzFormat($entry->juz_tested);
     }
 
@@ -210,7 +219,7 @@ class TahfidzReportWorkflow
             }
 
             foreach ($ready as [$enrollment, $entry]) {
-                $this->record($user, $enrollment, $entry, $entry->only(array_keys(self::FIELDS)), 'final', $entry->input_role);
+                $this->record($user, $enrollment, $entry, $this->entryValues($entry), 'final', $entry->input_role);
             }
         }, 3);
     }
@@ -230,7 +239,7 @@ class TahfidzReportWorkflow
             if ($previous?->status !== 'final') {
                 throw ValidationException::withMessages(['tahfidz' => 'Hanya nilai final yang dapat diperiksa wali kelas.']);
             }
-            $entry = TahfidzReportEntry::create(array_merge($previous->only(array_keys(self::FIELDS)), [
+            $entry = TahfidzReportEntry::create(array_merge($previous->only([...array_keys(self::FIELDS), 'not_assessed_components']), [
                 'academic_term_id' => $enrollment->academic_term_id, 'student_id' => $enrollment->student_id,
                 'version' => $previous->version + 1, 'status' => 'reviewed', 'input_by' => $previous->input_by,
                 'input_role' => $previous->input_role,
@@ -304,9 +313,26 @@ class TahfidzReportWorkflow
         return collect(array_keys(self::FIELDS))->every(fn ($field) => filled($values[$field] ?? null));
     }
 
+    private function entryValues(TahfidzReportEntry $entry): array
+    {
+        return array_replace($entry->only(array_keys(self::FIELDS)),
+            array_fill_keys($entry->not_assessed_components ?? [], TahfidzReportEntry::NOT_ASSESSED));
+    }
+
     private function record(User $user, ClassEnrollment $enrollment, ?TahfidzReportEntry $previous, array $values, string $status, string $inputRole): TahfidzReportEntry
     {
-        $entry = TahfidzReportEntry::create(array_merge(array_fill_keys(array_keys(self::FIELDS), null), $values, [
+        $values = array_replace(array_fill_keys(array_keys(self::FIELDS), null), $values);
+        $notAssessed = [];
+        foreach (self::OPTIONAL_EXAMS as $field) {
+            if ($values[$field] === TahfidzReportEntry::NOT_ASSESSED) {
+                $notAssessed[] = $field;
+                $values[$field] = null;
+            } elseif (is_string($values[$field])) {
+                $values[$field] = str_replace(',', '.', $values[$field]);
+            }
+        }
+        $entry = TahfidzReportEntry::create(array_merge($values, [
+            'not_assessed_components' => $notAssessed ?: null,
             'academic_term_id' => $enrollment->academic_term_id, 'student_id' => $enrollment->student_id,
             'version' => ($previous?->version ?? 0) + 1, 'status' => $status,
             'input_by' => $user->id, 'input_role' => $inputRole, 'recorded_by' => $user->id,

@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use App\Models\TahfidzReportEntry;
 use Carbon\CarbonImmutable;
 use DomainException;
 
@@ -219,6 +220,10 @@ class ReportCardTemplateRenderer
 
     private function number(mixed $value, int $precision = 1): string
     {
+        if ($value === TahfidzReportEntry::NOT_ASSESSED) {
+            return $value;
+        }
+
         return $value === null ? '—' : rtrim(rtrim(number_format((float) $value, $precision, ',', ''), '0'), ',');
     }
 
@@ -229,7 +234,8 @@ class ReportCardTemplateRenderer
         }
 
         // Add the same one-decimal scores used by the template, as integer tenths.
-        $tenths = array_sum(array_map(fn (string $score): int => (int) round((float) str_replace(',', '.', $score) * 10), $scores));
+        $tenths = array_sum(array_map(fn (string $score): int => (int) round((float) str_replace(',', '.', $score) * 10),
+            array_diff($scores, [TahfidzReportEntry::NOT_ASSESSED])));
 
         return $this->number($tenths / 10);
     }

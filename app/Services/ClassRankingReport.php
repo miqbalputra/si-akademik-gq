@@ -24,12 +24,12 @@ class ClassRankingReport
                     $average = $combined ? $cells->get('combined_average')?->value_numeric : $row->average_diniyyah_score;
                     $rank = $combined ? $cells->get('combined_rank')?->value_numeric : $row->rank_in_class;
                     $rank = $rank !== null && (int) $rank > 0 ? (int) $rank : null;
-                    $tahfidz = collect(['tahfidz_uas', 'tahfidz_sabaq', 'tahfidz_sabqi', 'tahfidz_manzil'])->map(fn ($key) => $cells->get($key)?->value_numeric);
+                    $tahfidz = collect(['tahfidz_uas', 'tahfidz_sabaq', 'tahfidz_sabqi', 'tahfidz_manzil'])->map(fn ($key) => $cells->get($key)?->scoreValue());
 
                     return ['name' => $row->student_name, 'nis' => $row->student_nis, 'number' => $row->row_number,
                         'rank' => $rank, 'total' => $total, 'average' => $average,
                         'diniyyah_total' => $row->total_diniyyah_score,
-                        'tahfidz_total' => $combined && $tahfidz->every(fn ($v) => $v !== null) ? round($tahfidz->sum(), 2) : null,
+                        'tahfidz_total' => $combined && ! $tahfidz->containsStrict(null) ? round($tahfidz->filter(fn ($value) => is_numeric($value))->sum(), 2) : null,
                         'complete' => $total !== null && $average !== null && $rank !== null,
                         'archived' => $row->classEnrollment?->student?->status !== 'active'];
                 })->sortBy(fn ($row) => [$row['rank'] ?? PHP_INT_MAX, $row['number'], $row['name']])->values();

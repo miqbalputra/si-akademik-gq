@@ -49,7 +49,7 @@ class DiniyyahCombinedLedger
                 $values[$key] = $value;
                 $row->cells()->create([
                     'column_key' => $key, 'label' => $label, 'source_type' => 'tahfidz_snapshot', 'source_id' => $sourceId,
-                    'value_numeric' => $numeric && $value !== null ? $value : null, 'value_text' => $value === null ? null : (string) $value,
+                    'value_numeric' => $numeric && is_numeric($value) ? $value : null, 'value_text' => $value === null ? null : (string) $value,
                     'sort_order' => 500 + array_search($key, array_keys(self::FIELDS)),
                 ]);
             }
@@ -61,8 +61,9 @@ class DiniyyahCombinedLedger
             } else {
                 $completeRows++;
             }
-            $total = $complete ? round((float) $row->total_diniyyah_score + array_sum(array_map(fn ($k) => (float) $values[$k], ['tahfidz_uas', 'tahfidz_sabaq', 'tahfidz_sabqi', 'tahfidz_manzil'])), 2) : null;
-            $average = $complete ? round($total / ($data['summary']['score_columns'] + 4), 2) : null;
+            $scores = collect($values)->except('tahfidz_juz')->filter(fn ($value) => is_numeric($value));
+            $total = $complete ? round((float) $row->total_diniyyah_score + $scores->sum(), 2) : null;
+            $average = $complete ? round($total / ($data['summary']['score_columns'] + $scores->count()), 2) : null;
             foreach (['combined_total' => $total, 'combined_average' => $average] as $key => $value) {
                 $row->cells()->create(['column_key' => $key, 'label' => $key, 'source_type' => 'combined_summary', 'value_numeric' => $value]);
             }
@@ -144,11 +145,12 @@ class DiniyyahCombinedLedger
                 if (! $cells->has(['combined_total', 'combined_average'])) {
                     throw new DomainException('Ringkasan gabungan pada leger tidak lengkap. Perubahan dibatalkan.');
                 }
-                $tahfidz = $numericTahfidz->map(fn ($key) => $cells->get($key)?->value_numeric);
+                $tahfidz = $numericTahfidz->map(fn ($key) => $cells->get($key)?->scoreValue());
+                $tahfidzScores = $tahfidz->filter(fn ($value) => is_numeric($value));
                 if (filled($cells->get('tahfidz_juz')?->value_text) && ! $tahfidz->containsStrict(null)) {
-                    $combinedTotal = round($total + $tahfidz->sum(), 2);
+                    $combinedTotal = round($total + $tahfidzScores->sum(), 2);
                 }
-                $average = $combinedTotal === null ? null : round($combinedTotal / ($scores->count() + $numericTahfidz->count()), 2);
+                $average = $combinedTotal === null ? null : round($combinedTotal / ($scores->count() + $tahfidzScores->count()), 2);
                 $cells->get('combined_total')->update(['value_numeric' => $combinedTotal]);
                 $cells->get('combined_average')->update(['value_numeric' => $average]);
             }

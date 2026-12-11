@@ -4,6 +4,7 @@ namespace App\Services;
 
 use App\Models\AcademicTerm;
 use App\Models\ClassroomTerm;
+use App\Models\TahfidzReportEntry;
 use Illuminate\Support\Collection;
 use PhpOffice\PhpSpreadsheet\Cell\DataType;
 use PhpOffice\PhpSpreadsheet\Spreadsheet;
@@ -27,7 +28,7 @@ class TahfidzReportWorkbook
                 $classroom?->name ?? ($term->usesTeacherTahfidzSelection() ? 'Semua Santri Pilihan' : 'Semua Anggota Halaqoh')])),
             DataType::TYPE_STRING
         );
-        $sheet->setCellValue('A2', $enrollments->count().' santri · Kolom kosong berarti isian belum tersedia.');
+        $sheet->setCellValue('A2', $enrollments->count().' santri · Kolom kosong berarti isian belum tersedia. Tanda - berarti ujian tidak diadakan.');
         $sheet->fromArray(['NIS', 'Nama Santri', 'Kelas', ...array_values(TahfidzReportWorkflow::FIELDS), 'Status Nilai'], null, 'A'.self::HEADER_ROW);
 
         $row = self::HEADER_ROW;
@@ -42,7 +43,9 @@ class TahfidzReportWorkbook
                 $sheet->setCellValueExplicit('D'.$row, $values['tahfidz_juz'], DataType::TYPE_STRING);
             }
             foreach (['E' => 'tahfidz_uas', 'F' => 'tahfidz_sabaq', 'G' => 'tahfidz_sabqi', 'H' => 'tahfidz_manzil'] as $column => $field) {
-                if (filled($values[$field])) {
+                if ($values[$field] === TahfidzReportEntry::NOT_ASSESSED) {
+                    $sheet->setCellValueExplicit($column.$row, $values[$field], DataType::TYPE_STRING);
+                } elseif (filled($values[$field])) {
                     $sheet->setCellValueExplicit($column.$row, (float) $values[$field], DataType::TYPE_NUMERIC);
                 }
             }

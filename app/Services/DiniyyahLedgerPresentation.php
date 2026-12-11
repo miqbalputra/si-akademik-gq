@@ -3,6 +3,7 @@
 namespace App\Services;
 
 use App\Models\DiniyyahLedgerSnapshot;
+use App\Models\TahfidzReportEntry;
 
 /** Read only: every displayed value comes from the saved ledger, including KKM. */
 class DiniyyahLedgerPresentation
@@ -43,7 +44,7 @@ class DiniyyahLedgerPresentation
                     'legacy_total' => $row->total_diniyyah_score,
                     'legacy_average' => $row->average_diniyyah_score,
                     'legacy_rank' => $row->rank_in_class,
-                    default => $column['numeric'] ? $cell?->value_numeric : $cell?->value_text,
+                    default => $column['numeric'] ? $cell?->scoreValue() : $cell?->value_text,
                 };
                 $missing = $raw === null || $raw === '';
 
@@ -84,7 +85,7 @@ class DiniyyahLedgerPresentation
         if ($value === null || $value === '') {
             return '—';
         }
-        if (! $numeric) {
+        if (! $numeric || $value === TahfidzReportEntry::NOT_ASSESSED) {
             return (string) $value;
         }
 

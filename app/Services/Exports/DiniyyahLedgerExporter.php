@@ -33,7 +33,8 @@ class DiniyyahLedgerExporter
         $sheet->getStyle("A1:{$lastColumn}1")->getFill()->getStartColor()->setARGB('FF14532D');
         $sheet->getStyle("A1:{$lastColumn}1")->getFont()->getColor()->setARGB('FFFFFFFF');
         $sheet->mergeCells("A4:{$lastColumn}4");
-        $this->text($sheet, 'A4', '— = nilai belum ada. Jingga = di bawah KKM. Juz dan presensi tidak masuk total nilai.');
+        $this->text($sheet, 'A4', '— = nilai belum ada. '.($ledger['combined'] ? '- = ujian Tahfidz tidak diadakan. ' : '')
+            .'Jingga = di bawah KKM. Juz dan presensi tidak masuk total nilai.');
         $sheet->getStyle("A4:{$lastColumn}4")->getFont()->setSize(9)->getColor()->setARGB('FF64748B');
         $sheet->getRowDimension(4)->setRowHeight(20);
         $sheet->setCellValue('A5', 'Status');
@@ -89,7 +90,7 @@ class DiniyyahLedgerExporter
             foreach ($columns as $index => $column) {
                 $address = Coordinate::stringFromColumnIndex($index + 4).$lastRow;
                 $value = $row['values'][$column['key']];
-                $raw = $value['missing'] ? '—' : ($column['numeric'] ? (float) $value['raw'] : (string) $value['raw']);
+                $raw = $value['missing'] ? '—' : ($column['numeric'] && is_numeric($value['raw']) ? (float) $value['raw'] : (string) $value['raw']);
                 $sheet->setCellValueExplicit($address, $raw, is_float($raw) ? DataType::TYPE_NUMERIC : DataType::TYPE_STRING);
                 $sheet->getStyle($address)->getNumberFormat()->setFormatCode(($column['kind'] ?? '') === 'rank' || $column['group'] === 'attendance' ? '0' : '0.00');
                 if ($column['group'] === 'summary') {

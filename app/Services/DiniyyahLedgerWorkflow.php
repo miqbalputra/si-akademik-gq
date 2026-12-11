@@ -168,7 +168,7 @@ class DiniyyahLedgerWorkflow
             $cells = $row->cells->keyBy('column_key');
 
             return $row->total_diniyyah_score !== null && $row->average_diniyyah_score !== null && $row->rank_in_class !== null
-                && $numericKeys->every(fn ($key) => $cells->get($key)?->value_numeric !== null)
+                && $numericKeys->every(fn ($key) => $cells->get($key)?->scoreValue() !== null)
                 && (! $combined || filled($cells->get('tahfidz_juz')?->value_text));
         })->count() : 0;
 

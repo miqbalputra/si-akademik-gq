@@ -138,6 +138,8 @@ class TahfidzReportInputTest extends TestCase
         [$user, $enrollment, $term] = $this->context();
         $save = route('guru.tahfidz-report.save', $enrollment);
         $this->actingAs($user)->post($save, array_replace($this->values(), ['uas_score' => 101, 'version' => 0]))->assertSessionHasErrors('uas_score');
+        $this->post($save, array_replace($this->values(), ['version' => 0, 'uas_score' => '-']))
+            ->assertSessionHasErrors('uas_score');
         $this->assertDatabaseCount('tahfidz_report_entries', 0);
 
         $this->post($save, ['juz_tested' => 'Juz 30', 'version' => 0])->assertSessionHasNoErrors();
@@ -614,9 +616,25 @@ class TahfidzReportInputTest extends TestCase
         }
     }
 
-    #[DataProvider('reportModes')]
-    public function test_downloads_class_and_full_excel_and_reviewed_form_reaches_rapor(string $mode, string $inputRole): void
+    public static function reportModesAndScores(): array
     {
+        return self::reportModes() + [
+            'tiga ujian tidak diadakan' => [AcademicTerm::TAHFIDZ_HALAQAH, 'guru_halaqah',
+                ['sabaq_score' => '-', 'sabqi_score' => '-', 'manzil_score' => '-'], ['-', '-', '-'], '42.50', '85'],
+            'ujian campuran' => [AcademicTerm::TAHFIDZ_TEACHER_SELECTION, 'guru_pilih_santri',
+                ['sabaq_score' => 0, 'sabqi_score' => '-', 'manzil_score' => '82,5'], [0.0, '-', 82.5], '41.88', '167,5'],
+        ];
+    }
+
+    #[DataProvider('reportModesAndScores')]
+    public function test_downloads_class_and_full_excel_and_reviewed_form_reaches_rapor(
+        string $mode,
+        string $inputRole,
+        array $scores = [],
+        array $expectedScores = [80.0, 81.5, 82.0],
+        string $expectedAverage = '65.70',
+        string $expectedPrintedTotal = '328,5',
+    ): void {
         [$wali, $enrollment, $term, $class] = $this->context();
         $term->update(['tahfidz_report_mode' => $mode]);
         $instructor = $this->instructor('Guru Lintas Kelas');
@@ -646,7 +664,7 @@ class TahfidzReportInputTest extends TestCase
         $this->get(route('guru.tahfidz-report.template', $term))->assertRedirect()
             ->assertSessionHasErrors('report');
 
-        $this->post(route('guru.tahfidz-report.save', $enrollment), $this->values() + ['version' => 0, 'action' => 'final'])
+        $this->post(route('guru.tahfidz-report.save', $enrollment), $scores + $this->values() + ['version' => 0, 'action' => 'final'])
             ->assertSessionHasNoErrors();
         $this->post(route('guru.tahfidz-report.save', $other), ['sabaq_score' => 70, 'version' => 0, 'action' => 'draft'])
             ->assertSessionHasNoErrors();
@@ -656,6 +674,10 @@ class TahfidzReportInputTest extends TestCase
             ->assertSessionHasNoErrors();
         $draft = TahfidzReportEntry::where('student_id', $enrollment->student_id)->sole();
         $this->assertSame('draft', $draft->status);
+        if (in_array('-', $expectedScores, true)) {
+            $form = route('guru.tahfidz-report.index', ['academic_term_id' => $term->id, 'enrollment_id' => $enrollment->id]);
+            $this->get($form)->assertOk()->assertSee('value="-"', false);
+        }
         $this->get(route('guru.tahfidz-report.index', ['academic_term_id' => $term->id]))->assertOk()
             ->assertViewHas('readyToSend', fn ($ready) => $ready->modelKeys() === [$enrollment->id])
             ->assertSee('Periksa nilai sebelum dikirim')->assertSee('Sudah benar')->assertSee('Kirim ke Wali Kelas')
@@ -665,7 +687,7 @@ class TahfidzReportInputTest extends TestCase
         $classSheet = $classWorkbook->getActiveSheet();
         $this->assertSame(['NIS', 'Nama Santri', 'Kelas', 'Juz yang diujikan', 'Nilai Ujian Tahfidz', 'Sabaq', 'Sabqi', 'Manzil', 'Status Nilai'],
             $classSheet->rangeToArray('A4:I4')[0]);
-        $this->assertSame(['001', 'Santri Ikhwan', 'Kelas Ikhwan', 'Juz 30 & 29', 0.0, 80.0, 81.5, 82.0, 'Disimpan sementara'],
+        $this->assertSame(['001', 'Santri Ikhwan', 'Kelas Ikhwan', 'Juz 30 & 29', 0.0, ...$expectedScores, 'Disimpan sementara'],
             $classSheet->rangeToArray('A5:I5', null, false, false)[0]);
         $this->assertSame(5, $classSheet->getHighestDataRow());
         $classWorkbook->disconnectWorksheets();
@@ -692,19 +714,32 @@ class TahfidzReportInputTest extends TestCase
         $classSubject = DiniyyahClassSubject::create(['classroom_term_id' => $class->id, 'subject_id' => $subject->id,
             'assessment_method' => 'direct_final', 'is_active' => true, 'appears_on_ledger' => true]);
         $set = DiniyyahAssessmentSet::create(['diniyyah_class_subject_id' => $classSubject->id, 'title' => 'Fiqih',
-            'assessment_method' => 'direct_final', 'status' => 'validated', 'appears_on_ledger' => true]);
+            'assessment_method' => 'direct_final', 'status' => 'validated', 'appears_on_ledger' => true, 'kkm' => 70]);
         app(DiniyyahAssessmentComponentBuilder::class)->createDefaults($set);
         DiniyyahAssessmentResult::create(['diniyyah_assessment_set_id' => $set->id, 'class_enrollment_id' => $enrollment->id,
             'final_score' => 85, 'is_complete' => true]);
 
         $this->post(route('diniyyah.ledger.generate', $class))->assertSessionHasNoErrors();
         $snapshot = DiniyyahLedgerSnapshot::sole();
+        $cells = $snapshot->rows()->sole()->cells()->get()->keyBy('column_key');
+        $this->assertSame($expectedAverage, $cells['combined_average']->value_numeric);
         $this->post(route('diniyyah.ledger.lock', $snapshot))->assertSessionHasNoErrors();
         $card = ReportCard::where('class_enrollment_id', $enrollment->id)->firstOrFail();
-        $this->assertSame([
-            'tahfidz_juz' => 'Juz 30 & 29', 'tahfidz_uas' => '0.00', 'tahfidz_sabaq' => '80.00',
-            'tahfidz_sabqi' => '81.50', 'tahfidz_manzil' => '82.00',
-        ], $card->snapshots()->latest('id')->first()->snapshot_data['print']['tahfidz']);
+        $tahfidzKeys = ['tahfidz_sabaq', 'tahfidz_sabqi', 'tahfidz_manzil'];
+        $this->assertSame(['tahfidz_juz' => 'Juz 30 & 29', 'tahfidz_uas' => '0.00'] + array_combine($tahfidzKeys,
+            array_map(fn ($score) => is_numeric($score) ? number_format($score, 2, '.', '') : $score, $expectedScores)),
+            $card->snapshots()->latest('id')->first()->snapshot_data['print']['tahfidz']);
+        $page = app(ReportCardPrintService::class)->page($card);
+        $this->assertSame([], $page['missing']);
+        $printed = collect($page['cells'])->keyBy('address');
+        $this->assertSame('0', $printed['J26']['text']);
+        $this->assertSame($expectedPrintedTotal, $printed['J35']['text']);
+        foreach (['J28', 'J29', 'J30'] as $index => $address) {
+            if ($expectedScores[$index] === '-') {
+                $this->assertNull($cells[$tahfidzKeys[$index]]->value_numeric);
+                $this->assertSame('-', $printed[$address]['text']);
+            }
+        }
     }
 
     public function test_send_requires_every_complete_draft_and_preserves_incomplete_drafts_and_prior_versions(): void
