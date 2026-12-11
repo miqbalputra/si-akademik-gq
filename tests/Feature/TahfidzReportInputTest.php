@@ -165,12 +165,39 @@ class TahfidzReportInputTest extends TestCase
         }
         $this->assertDatabaseCount('tahfidz_report_entries', 0);
 
-        $valid = ['Juz 30', 'Juz 30 & 29', 'Juz 30, 29 & 28', "Juz 30, 29, 28 & 27 (Al Hadid - Al Waqi'ah)", 'Juz 1 (Al-Baqarah)'];
+        $valid = [
+            'Juz 30', 'Juz 30 & 29', 'Juz 30, 29 & 28', "Juz 30, 29, 28 & 27 (Al Hadid - Al Waqi'ah)", 'Juz 1 (Al-Baqarah)',
+            'Juz 30, 29 & 28 (Al Mumtahanah - At Tahrim)',
+            "Juz 30,\u{00A0}29 & 28 (Al Mumtahanah - At Tahrim)",
+            "Juz 30, 29 & 28 (Al Mumtahanah \u{2013} At Tahrim)",
+            "Juz  30, 29\u{202F}&\u{202F}28 (Al Mumtahanah  \u{2014}  At Tahrim)",
+        ];
         foreach ($valid as $version => $juz) {
             $this->post($save, ['juz_tested' => $juz, 'version' => $version])->assertSessionHasNoErrors();
             $this->assertDatabaseHas('tahfidz_report_entries', ['student_id' => $enrollment->student_id,
                 'juz_tested' => $juz, 'version' => $version + 1]);
         }
+    }
+
+    public function test_existing_draft_with_mobile_spacing_and_dash_can_be_sent_without_changing_its_values(): void
+    {
+        [$user, $enrollment, $term] = $this->context();
+        $values = array_replace($this->values(), ['juz_tested' => "Juz 30,\u{00A0}29 & 28 (Al Mumtahanah \u{2013} At Tahrim)"]);
+        $draft = TahfidzReportEntry::create($values + [
+            'academic_term_id' => $term->id, 'student_id' => $enrollment->student_id, 'version' => 1,
+            'status' => 'draft', 'input_role' => TahfidzReportWorkflow::INPUT_ROLE,
+            'input_by' => $user->id, 'recorded_by' => $user->id,
+        ]);
+        $before = $draft->fresh()->toArray();
+        $form = route('guru.tahfidz-report.index', ['academic_term_id' => $term->id, 'enrollment_id' => $enrollment->id]);
+
+        $this->actingAs($user)->get($form)->assertOk()->assertDontSee('Perbaiki format juz sebelum dikirim.');
+        $this->post(route('guru.tahfidz-report.send', $term), ['drafts' => [$draft->id]])->assertSessionHasNoErrors();
+
+        $this->assertSame($before, $draft->fresh()->toArray());
+        $this->assertDatabaseHas('tahfidz_report_entries', $values + [
+            'student_id' => $enrollment->student_id, 'version' => 2, 'status' => 'final',
+        ]);
     }
 
     public function test_existing_draft_with_invalid_juz_format_must_be_corrected_before_sending(): void

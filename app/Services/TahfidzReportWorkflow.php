@@ -35,12 +35,17 @@ class TahfidzReportWorkflow
 
     private const JUZ_NUMBER = '(?:[1-9]|[12][0-9]|30)';
 
+    private const SPACE = '\p{Zs}';
+
     private const SURAH_WORD = '[\'‘’]?\p{L}[\p{L}\p{M}\'‘’]*';
 
-    private const SURAH_NAME = self::SURAH_WORD.'(?:[ \-]'.self::SURAH_WORD.')*';
+    private const SURAH_NAME = self::SURAH_WORD.'(?:(?:'.self::SPACE.'+|\p{Pd})'.self::SURAH_WORD.')*';
 
-    public const JUZ_PATTERN = 'Juz '.self::JUZ_NUMBER.'(?:(?:, '.self::JUZ_NUMBER.')* & '.self::JUZ_NUMBER.')?'
-        .'(?: \('.self::SURAH_NAME.'(?: - '.self::SURAH_NAME.')?\))?';
+    // Shared by PHP validation and the form's HTML pattern attribute.
+    public const JUZ_PATTERN = self::SPACE.'*Juz'.self::SPACE.'+'.self::JUZ_NUMBER
+        .'(?:(?:,'.self::SPACE.'+'.self::JUZ_NUMBER.')*'.self::SPACE.'+&'.self::SPACE.'+'.self::JUZ_NUMBER.')?'
+        .'(?:'.self::SPACE.'+\('.self::SURAH_NAME.'(?:'.self::SPACE.'+\p{Pd}'.self::SPACE.'+'.self::SURAH_NAME.')?\))?'
+        .self::SPACE.'*';
 
     public const JUZ_FORMAT_ERROR = 'Format juz belum sesuai. Ikuti contoh pada panduan pengisian.';
 
