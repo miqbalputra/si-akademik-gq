@@ -95,6 +95,16 @@ class DiniyyahCombinedLedger
         }
     }
 
+    public function diniyyahHasChanged(DiniyyahLedgerSnapshot $snapshot): bool
+    {
+        $savedFingerprint = $snapshot->snapshot_data['diniyyah_fingerprint'] ?? null;
+        if (! is_string($savedFingerprint) || $savedFingerprint === '') {
+            return false;
+        }
+
+        return ! hash_equals($savedFingerprint, $this->diniyyahFingerprint($snapshot));
+    }
+
     /** Replace only the approved Diniyyah columns; retain the sealed class, Tahfidz and attendance. */
     public function applyDiniyyahRevisions(DiniyyahLedgerSnapshot $snapshot, Collection $setIds): bool
     {

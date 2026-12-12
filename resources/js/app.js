@@ -409,6 +409,8 @@ function initNotifications() {
         const readUrlTemplate = root.dataset.readUrlTemplate;
         const markAllUrl = root.dataset.markAllUrl;
         const csrf = getCsrfToken();
+        const seenVersions = new Map();
+        let notificationFeedInitialized = false;
 
         if (!toggle || !panel || !list || !feedUrl || !readUrlTemplate || !markAllUrl) return;
 
@@ -417,6 +419,62 @@ function initNotifications() {
                 badge.textContent = count > 99 ? '99+' : String(count);
                 badge.classList.toggle('hidden', count < 1);
             });
+        };
+
+        const showGradeToast = (notification) => {
+            let host = document.querySelector('[data-notification-toast-host]');
+            if (!host) {
+                host = document.createElement('div');
+                host.dataset.notificationToastHost = '';
+                host.setAttribute('role', 'status');
+                host.setAttribute('aria-live', 'polite');
+                host.style.cssText = 'position:fixed;top:5.25rem;right:1rem;z-index:1000;display:flex;flex-direction:column;gap:.75rem;width:min(24rem,calc(100vw - 2rem));';
+                document.body.append(host);
+            }
+
+            const toast = document.createElement('section');
+            toast.className = 'notification-dropdown p-4';
+            toast.setAttribute('aria-label', notification.title || 'Pembaruan nilai');
+            toast.style.position = 'relative';
+            toast.style.width = '100%';
+
+            const header = document.createElement('div');
+            header.className = 'flex items-start justify-between gap-3';
+            const title = document.createElement('p');
+            title.className = 'text-theme-sm font-semibold text-heading';
+            title.textContent = `${notification.title || 'Nilai diperbarui'}${notification.batch_count > 1 ? ` ×${notification.batch_count}` : ''}`;
+            const dismiss = document.createElement('button');
+            dismiss.type = 'button';
+            dismiss.className = 'text-theme-xs text-muted underline';
+            dismiss.textContent = 'Tutup';
+            dismiss.setAttribute('aria-label', 'Tutup pemberitahuan nilai');
+            dismiss.addEventListener('click', () => toast.remove());
+            header.append(title, dismiss);
+
+            const body = document.createElement('p');
+            body.className = 'mt-2 text-theme-sm text-muted';
+            body.textContent = notification.body || 'Nilai terbaru sudah tersedia di legger.';
+            toast.append(header, body);
+
+            if (notification.link_url) {
+                const link = document.createElement('a');
+                link.href = notification.link_url;
+                link.className = 'mt-3 inline-flex text-theme-sm font-medium text-brand-ink underline dark:text-brand-300';
+                link.textContent = 'Buka legger terbaru';
+                link.addEventListener('click', () => {
+                    if (notification.id) {
+                        fetch(readUrlTemplate.replace('__ID__', notification.id), {
+                            method: 'POST',
+                            headers: { 'X-CSRF-TOKEN': csrf, Accept: 'application/json' },
+                        }).catch(() => {});
+                    }
+                });
+                toast.append(link);
+            }
+
+            host.prepend(toast);
+            while (host.children.length > 3) host.lastElementChild?.remove();
+            window.setTimeout(() => toast.remove(), 10000);
         };
 
         const render = (notifications) => {
@@ -437,7 +495,19 @@ function initNotifications() {
                 if (!response.ok) return;
                 const payload = await response.json();
                 updateBadges(payload.unread_count ?? 0);
-                render(payload.notifications ?? []);
+                const notifications = payload.notifications ?? [];
+                if (notificationFeedInitialized) {
+                    const gradeUpdates = notifications.filter((notification) => {
+                        if (!['diniyyah_score_updated', 'diniyyah_ledger_revision'].includes(notification.type)
+                            || notification.status !== 'unread') return false;
+                        const previousVersion = seenVersions.get(notification.id);
+                        return previousVersion === undefined || (notification.batch_count ?? 1) > previousVersion;
+                    });
+                    if (gradeUpdates.length) showGradeToast(gradeUpdates[0]);
+                }
+                notifications.forEach((notification) => seenVersions.set(notification.id, notification.batch_count ?? 1));
+                notificationFeedInitialized = true;
+                render(notifications);
             } catch (_) {
                 // The notification control remains usable if a transient request fails.
             }

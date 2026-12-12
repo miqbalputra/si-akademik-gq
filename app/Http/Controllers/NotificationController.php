@@ -55,7 +55,7 @@ class NotificationController extends Controller
         $user = $request->user();
         $relevant = PanelNotification::relevantFor($user);
         $unreadCount = (clone $relevant)->unread()->count();
-        $recent = (clone $relevant)->latest()->take(5)->get();
+        $recent = (clone $relevant)->latest('updated_at')->take(5)->get();
 
         return response()->json([
             'unread_count' => $unreadCount,
@@ -68,8 +68,9 @@ class NotificationController extends Controller
                 'link_url' => $this->contextLink($request, $n),
                 'status' => $n->status,
                 'batch_count' => $n->batch_count,
-                'created_at' => $n->created_at?->diffForHumans(),
+                'created_at' => $n->updated_at?->diffForHumans() ?? $n->created_at?->diffForHumans(),
                 'created_at_iso' => $n->created_at?->toIso8601String(),
+                'updated_at_iso' => $n->updated_at?->toIso8601String(),
             ]),
         ]);
     }

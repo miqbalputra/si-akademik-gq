@@ -60,6 +60,10 @@ class DiniyyahGradeLock
         $ledger = $this->lockedLedger($set->classSubject->classroom_term_id);
         $revision = $ledger?->revisions()->where('assessment_set_id', $set->id)->whereNull('closed_at')->first();
         if (! $revision) {
+            if (! $ledger) {
+                app(DiniyyahLedgerSyncService::class)->afterScoreChange($set, $teacher);
+            }
+
             return;
         }
         $newEditor = $revision->edited_at === null || $revision->edited_by !== $teacher->id;

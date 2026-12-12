@@ -77,6 +77,8 @@ class DiniyyahLedgerGenerator
                     'status' => 'draft',
                     'generated_at' => now(),
                     'generated_by' => $generatedBy,
+                    'validated_at' => null,
+                    'validated_by' => null,
                     'snapshot_data' => [
                         'columns' => $columns->all(),
                     ] + $assessmentPolicy + ($sealedScores ? ['diniyyah_sealed_scores' => $sealedScores] : []),
@@ -250,6 +252,7 @@ class DiniyyahLedgerGenerator
 
             $savedData = $snapshot->snapshot_data;
             $savedData['attendance_fingerprint'] = $this->attendanceRecapService->ledgerFingerprint($snapshot);
+            $savedData['diniyyah_fingerprint'] = app(DiniyyahCombinedLedger::class)->diniyyahFingerprint($snapshot);
             $snapshot->update(['snapshot_data' => $savedData]);
 
             if ($notify) {

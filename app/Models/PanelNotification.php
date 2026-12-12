@@ -111,6 +111,7 @@ class PanelNotification extends Model
             'tasmi_correction_requested' => 'Tasmi\' perlu perbaikan',
             'tasmi_deleted' => 'Tasmi\' dihapus',
             'diniyyah_score_input' => 'Nilai diniyyah diinput',
+            'diniyyah_score_updated' => 'Nilai diniyyah diperbarui',
             'assessment_submitted' => 'Nilai disubmit',
             'assessment_sent_to_homeroom' => 'Nilai dikirim ke wali kelas',
             'diniyyah_ledger_revision' => 'Revisi nilai Diniyyah',
