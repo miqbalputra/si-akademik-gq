@@ -51,6 +51,7 @@ class AdminNavigationTest extends TestCase
         $this->assertNotContains('DataReadinessAudit', $keys);
         $this->assertNotContains('DemoFlow', $keys);
         $this->assertSame($role === 'admin', in_array('class-rankings', $keys));
+        $this->assertSame($role === 'admin', in_array('live-users', $keys));
         $this->assertSame($role === 'admin', in_array('report-card-subjects', $keys));
         $this->assertSame(in_array($role, ['admin', 'kabag_tahfidz']), in_array('tasmi-report', $keys));
 

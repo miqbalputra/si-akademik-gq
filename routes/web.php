@@ -32,6 +32,7 @@ use App\Http\Controllers\GuruTasmiController;
 use App\Http\Controllers\JournalReminderReportController;
 use App\Http\Controllers\KabagDiniyyahDashboardController;
 use App\Http\Controllers\KabagTahfidzDashboardController;
+use App\Http\Controllers\LiveUserController;
 use App\Http\Controllers\ManagementTasmiReportController;
 use App\Http\Controllers\NotificationController;
 use App\Http\Controllers\PkbmGradePortalController;
@@ -95,6 +96,14 @@ Route::get('/auth/google/callback', [GoogleController::class, 'handleGoogleCallb
 Route::post('/logout', [AuthenticatedSessionController::class, 'destroy'])
     ->middleware('auth:web')
     ->name('logout');
+
+Route::post('/presence/heartbeat', [LiveUserController::class, 'heartbeat'])
+    ->middleware(['auth:web', 'throttle:60,1,portal-presence'])->name('presence.heartbeat');
+Route::middleware(['auth:admin', 'role:admin'])->prefix('admin/live-users')->name('admin.live-users.')->group(function (): void {
+    Route::get('/', [LiveUserController::class, 'index'])->name('index');
+    Route::put('/', [LiveUserController::class, 'update'])->name('update');
+    Route::get('/feed', [LiveUserController::class, 'feed'])->middleware('throttle:60,1,live-users')->name('feed');
+});
 
 Route::post('/workspace/open-panel', [WorkspaceTransitionController::class, 'openPanel'])
     ->middleware('auth:web')->name('workspace.open-panel');

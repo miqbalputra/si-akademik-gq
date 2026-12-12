@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Models\PanelNotification;
+use App\Services\UserPresence;
 use Illuminate\Contracts\View\View;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
@@ -50,9 +51,11 @@ class NotificationController extends Controller
      * JSON feed untuk polling 30 detik dari bell icon (portal guru/wali).
      * Return: unread_count + 5 notif terbaru.
      */
-    public function feed(Request $request): JsonResponse
+    public function feed(Request $request, UserPresence $presence): JsonResponse
     {
         $user = $request->user();
+        // Reuse the existing notification poll to record portal presence.
+        $presence->markSeen($user, $request->session()->getId());
         $relevant = PanelNotification::relevantFor($user);
         $unreadCount = (clone $relevant)->unread()->count();
         $recent = (clone $relevant)->latest('updated_at')->take(5)->get();
@@ -72,7 +75,7 @@ class NotificationController extends Controller
                 'created_at_iso' => $n->created_at?->toIso8601String(),
                 'updated_at_iso' => $n->updated_at?->toIso8601String(),
             ]),
-        ]);
+        ], headers: ['Cache-Control' => 'private, no-store']);
     }
 
     /**

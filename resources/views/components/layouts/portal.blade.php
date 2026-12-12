@@ -75,6 +75,7 @@
             : ['label' => 'Rapor Diniyyah', 'href' => route('filament.admin.resources.report-cards.index'), 'match' => ['filament.admin.resources.report-cards.*']],
     ];
     if ($isManagementPortal && $portalUser?->hasRole('admin')) {
+        $managementTodayItems[] = ['label' => 'Live User', 'href' => route('admin.live-users.index'), 'match' => ['admin.live-users.*']];
         array_unshift($managementArchiveItems, ['label' => 'Peringkat Semua Kelas', 'href' => route('admin.class-rankings.index'), 'match' => ['admin.class-rankings.*']]);
         $managementArchiveItems[] = ['label' => 'Pengaturan Mapel Rapor', 'href' => route('admin.report-card-subjects.index'), 'match' => ['admin.report-card-subjects.*']];
     }

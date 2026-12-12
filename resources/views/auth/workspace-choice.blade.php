@@ -7,6 +7,7 @@
     <title>Pilih Ruang Kerja - Ruang GQ</title>
     @include('partials.theme-init')
     @vite(['resources/css/app.css', 'resources/js/app.js'])
+    @include('partials.user-presence', ['heartbeatUrl' => route('presence.heartbeat')])
     @include('partials.theme-palette')
 </head>
 <body class="school-home text-ink">

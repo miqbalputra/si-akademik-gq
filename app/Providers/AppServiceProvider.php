@@ -38,11 +38,14 @@ use App\Services\GuruPerformaService;
 use App\Services\TafsirJournalMenuService;
 use App\Services\TasmiWaliReminderPreferenceService;
 use App\Services\ThemePaletteService;
+use App\Services\UserPresence;
 use Filament\Auth\Http\Responses\Contracts\LogoutResponse as LogoutResponseContract;
 use Filament\Forms\Components\Field;
 use Filament\Tables\Columns\Column;
+use Illuminate\Auth\Events\Logout;
 use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\Facades\View;
@@ -65,6 +68,12 @@ class AppServiceProvider extends ServiceProvider
      */
     public function boot(): void
     {
+        Event::listen(Logout::class, function (Logout $event): void {
+            if ($event->user instanceof User && request()->hasSession()) {
+                app(UserPresence::class)->forget($event->user, request()->session()->getId());
+            }
+        });
+
         RateLimiter::for('pkbm-pin', function (Request $request): array {
             $token = (string) $request->route()->originalParameter('link');
 

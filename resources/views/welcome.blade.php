@@ -32,6 +32,9 @@
     <meta name="twitter:image" content="{{ url('/images/og-ruang-gq.png') }}">
     @include('partials.theme-init')
     @vite(['resources/css/app.css', 'resources/js/app.js'])
+    @auth
+        @include('partials.user-presence', ['heartbeatUrl' => route('presence.heartbeat')])
+    @endauth
     @include('partials.theme-palette')
     @include('partials.pwa-head')
 </head>

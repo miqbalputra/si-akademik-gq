@@ -88,6 +88,7 @@ class AdminNavigation
         }
 
         return $definitions + [
+            'live-users' => ['group' => 'Khusus Admin', 'label' => 'Live User', 'route' => 'admin.live-users.index', 'roles' => ['admin'], 'icon' => 'heroicon-o-signal'],
             'grade-input-access' => ['group' => 'Rapor', 'label' => 'Akses Input Nilai', 'route' => 'admin.grade-input-access.index', 'roles' => ['admin'], 'icon' => 'heroicon-o-lock-closed'],
             'report-card-subjects' => ['group' => 'Rapor', 'label' => 'Pengaturan Mapel Rapor', 'route' => 'admin.report-card-subjects.index', 'roles' => ['admin'], 'icon' => 'heroicon-o-adjustments-horizontal'],
             'class-rankings' => ['group' => 'Rapor', 'label' => 'Peringkat Semua Kelas', 'route' => 'admin.class-rankings.index', 'roles' => ['admin'], 'icon' => 'heroicon-o-chart-bar'],
