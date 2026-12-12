@@ -21,6 +21,7 @@ use App\Models\Teacher;
 use App\Models\User;
 use App\Services\DiniyyahAssessmentComponentBuilder;
 use App\Services\DiniyyahTeacherScoreEditor;
+use App\Services\GradeInputAccess;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
 use Spatie\Permission\Models\Role;
@@ -96,6 +97,34 @@ class GuruDiniyyahScoreInputTest extends TestCase
         $this->assertSame($before, $set->fresh(['results', 'scores'])->toArray());
         $this->assertSame('submitted', $set->fresh()->status);
         $this->assertSame('0.00', $set->scores()->where('diniyyah_score_component_id', $daily->id)->sole()->score);
+    }
+
+    public function test_closed_input_blocks_diniyyah_writes_and_reopening_preserves_saved_grades(): void
+    {
+        [$set, $teacher, $enrollment, $daily, $exam] = $this->makeInputContext();
+        Role::findOrCreate('admin', 'web');
+        $admin = User::factory()->create()->assignRole('admin');
+        $edit = route('guru.diniyyah-scores.edit', $set);
+        $autosave = route('guru.diniyyah-scores.autosave', $set);
+
+        $this->actingAs($teacher->user)->put(route('guru.diniyyah-scores.update', $set), [
+            'scores' => [$enrollment->id => [$daily->id => 80, $exam->id => 90]],
+        ])->assertSessionHasNoErrors();
+        $before = $set->fresh(['components', 'scores', 'results'])->toArray();
+        $changes = ['changes' => [[
+            'enrollment_id' => $enrollment->id, 'component_id' => $daily->id, 'original' => 80, 'score' => 81,
+        ]]];
+
+        app(GradeInputAccess::class)->change(false, $admin);
+        $this->get($edit)->assertOk()->assertSee('data-can-edit="0"', false)->assertSee('sedang ditutup oleh Admin');
+        $this->putJson($autosave, $changes)->assertUnprocessable()->assertJsonValidationErrors('grade_input');
+        $this->postJson(route('guru.diniyyah-scores.components.store', $set))->assertUnprocessable()->assertJsonValidationErrors('grade_input');
+        $this->putJson(route('guru.diniyyah-scores.exam-name.update', $set))->assertUnprocessable()->assertJsonValidationErrors('grade_input');
+        $this->assertSame($before, $set->fresh(['components', 'scores', 'results'])->toArray());
+
+        app(GradeInputAccess::class)->change(true, $admin);
+        $this->putJson($autosave, $changes)->assertOk();
+        $this->assertSame('81.00', $set->scores()->where('diniyyah_score_component_id', $daily->id)->sole()->score);
     }
 
     public function test_complete_practice_scores_still_require_an_exam_name_for_completion(): void

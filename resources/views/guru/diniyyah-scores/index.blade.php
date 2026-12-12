@@ -2,12 +2,18 @@
     <header class="portal-page-header animate-fade-in-up">
         <div>
             <h1 class="mt-2 text-heading ui-page-title">Input Nilai Diniyyah</h1>
-            <p class="mt-2 text-theme-sm text-body">Nilai tersimpan otomatis dan langsung terlihat oleh wali kelas.</p>
+            @if ($gradeInputOpen)
+                <p class="mt-2 text-theme-sm text-body">Nilai tersimpan otomatis dan langsung terlihat oleh wali kelas.</p>
+            @endif
         </div>
         <a class="btn btn-outline" href="{{ route('guru.report-workflow', ['classroom_term_id' => $classroomId]) }}">Alur Nilai &amp; Rapor</a>
     </header>
 
-    @include('partials.diniyyah-grade-flow', ['steps' => ['Isi atau perbaiki nilai', 'Nilai otomatis tersimpan', 'Wali kelas kunci leger']])
+    @if ($gradeInputOpen)
+        @include('partials.diniyyah-grade-flow', ['steps' => ['Isi atau perbaiki nilai', 'Nilai otomatis tersimpan', 'Wali kelas kunci leger']])
+    @endif
+
+    @include('guru.partials.grade-input-closed')
 
     @if (session('status'))
         <div class="inline-feedback inline-feedback-success mb-4" role="status">{{ session('status') }}</div>

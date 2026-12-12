@@ -88,6 +88,7 @@ class AdminNavigation
         }
 
         return $definitions + [
+            'grade-input-access' => ['group' => 'Rapor', 'label' => 'Akses Input Nilai', 'route' => 'admin.grade-input-access.index', 'roles' => ['admin'], 'icon' => 'heroicon-o-lock-closed'],
             'report-card-subjects' => ['group' => 'Rapor', 'label' => 'Pengaturan Mapel Rapor', 'route' => 'admin.report-card-subjects.index', 'roles' => ['admin'], 'icon' => 'heroicon-o-adjustments-horizontal'],
             'class-rankings' => ['group' => 'Rapor', 'label' => 'Peringkat Semua Kelas', 'route' => 'admin.class-rankings.index', 'roles' => ['admin'], 'icon' => 'heroicon-o-chart-bar'],
             'journal-reminders' => ['group' => 'Diniyyah', 'label' => 'Pengingat Jurnal KBM', 'route' => 'admin.journal-reminders.index', 'roles' => ['admin', 'kabag_diniyyah'], 'icon' => 'heroicon-o-bell-alert'],

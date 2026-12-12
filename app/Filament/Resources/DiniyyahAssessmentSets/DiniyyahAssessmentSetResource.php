@@ -33,6 +33,8 @@ class DiniyyahAssessmentSetResource extends Resource
 
     protected const MANAGE_ROLES = ['admin', 'kabag_diniyyah'];
 
+    protected const REQUIRES_OPEN_GRADE_INPUT = true;
+
     protected static ?string $model = DiniyyahAssessmentSet::class;
 
     protected static ?string $modelLabel = 'Set Penilaian';

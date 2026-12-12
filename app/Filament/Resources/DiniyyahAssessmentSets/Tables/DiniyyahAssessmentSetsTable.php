@@ -6,6 +6,7 @@ use App\Services\DiniyyahAssessmentComponentBuilder;
 use App\Services\DiniyyahAssessmentWorkflow;
 use App\Services\DiniyyahGradeLock;
 use App\Services\DiniyyahScoreCalculator;
+use App\Services\GradeInputAccess;
 use Filament\Actions\Action;
 use Filament\Actions\BulkActionGroup;
 use Filament\Actions\DeleteBulkAction;
@@ -40,7 +41,9 @@ class DiniyyahAssessmentSetsTable
             ->recordActions([
                 Action::make('generate_components')
                     ->label('Generate Komponen')
-                    ->authorize(fn (): bool => self::canManageDiniyyah())
+                    ->authorize(fn (GradeInputAccess $access): bool => self::canManageDiniyyah() && $access->isOpen())
+                    ->databaseTransaction()
+                    ->before(fn (GradeInputAccess $access) => $access->ensureOpenForWrite())
                     ->requiresConfirmation()
                     ->action(function ($record): void {
                         app(DiniyyahAssessmentComponentBuilder::class)->createDefaults($record);
@@ -52,7 +55,9 @@ class DiniyyahAssessmentSetsTable
                     }),
                 Action::make('recalculate_scores')
                     ->label('Hitung Ulang')
-                    ->authorize(fn (): bool => self::canManageDiniyyah())
+                    ->authorize(fn (GradeInputAccess $access): bool => self::canManageDiniyyah() && $access->isOpen())
+                    ->databaseTransaction()
+                    ->before(fn (GradeInputAccess $access) => $access->ensureOpenForWrite())
                     ->requiresConfirmation()
                     ->visible(fn ($record): bool => ! app(DiniyyahGradeLock::class)->isLocked($record->classSubject->classroom_term_id))
                     ->action(function ($record): void {
@@ -108,8 +113,10 @@ class DiniyyahAssessmentSetsTable
             ])
             ->toolbarActions([
                 BulkActionGroup::make([
-                    DeleteBulkAction::make()->authorizeIndividualRecords('delete'),
-                    RestoreBulkAction::make()->authorizeIndividualRecords('restore'),
+                    DeleteBulkAction::make()->authorizeIndividualRecords('delete')
+                        ->databaseTransaction()->before(fn (GradeInputAccess $access) => $access->ensureOpenForWrite()),
+                    RestoreBulkAction::make()->authorizeIndividualRecords('restore')
+                        ->databaseTransaction()->before(fn (GradeInputAccess $access) => $access->ensureOpenForWrite()),
                 ]),
             ]);
     }

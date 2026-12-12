@@ -26,6 +26,8 @@
         <p style="font-size:14px;color:var(--ui-muted);margin:0;line-height:20px;font-weight:400;">{{ $halaqah->name }} &middot; {{ $halaqah->academicTerm?->name }}</p>
     </header>
 
+        @include('guru.partials.grade-input-closed')
+
         @if (session('status'))
             <div style="margin-bottom:20px;background:var(--ui-success-soft);border:1px solid var(--ui-success-line);border-radius:12px;padding:14px 18px;font-size:14px;font-weight:500;color:var(--ui-success-ink);display:flex;align-items:center;gap:8px;line-height:20px;" class="fade-up">
                 <svg style="width:16px;height:16px;flex-shrink:0;" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" d="M9 12.75 11.25 15 15 9.75M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0Z" /></svg>
@@ -107,6 +109,7 @@
                                                         name="scores[{{ $member->student_id }}][{{ $day->id }}][{{ $cat->id }}]"
                                                         value="{{ $val }}"
                                                         placeholder="—"
+                                                        @readonly(!$gradeInputOpen)
                                                         step="0.01" min="0" max="{{ $cat->max_score }}"
                                                         class="score-input text-theme-sm font-normal"
                                                         title="{{ $cat->name }} (max {{ $cat->max_score }})">
@@ -123,12 +126,14 @@
                     </div>
                 </div>
 
-                <div style="display:flex;justify-content:flex-end;">
-                    <button type="submit" class="btn-primary text-theme-sm font-medium">
-                        <svg style="width:15px;height:15px;" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" d="M9 12.75 11.25 15 15 9.75M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0Z" /></svg>
-                        Simpan Nilai UAS
-                    </button>
-                </div>
+                @if ($gradeInputOpen)
+                    <div style="display:flex;justify-content:flex-end;">
+                        <button type="submit" class="btn-primary text-theme-sm font-medium">
+                            <svg style="width:15px;height:15px;" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" d="M9 12.75 11.25 15 15 9.75M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0Z" /></svg>
+                            Simpan Nilai UAS
+                        </button>
+                    </div>
+                @endif
             </form>
         @endif
 </x-layouts.portal>

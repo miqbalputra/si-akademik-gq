@@ -20,6 +20,7 @@ use App\Models\TahfidzWeeklyScore;
 use App\Models\Teacher;
 use App\Models\TeacherRole;
 use App\Models\User;
+use App\Services\GradeInputAccess;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Spatie\Permission\Models\Role;
 use Tests\TestCase;
@@ -94,6 +95,41 @@ class TahfidzIntegrationTest extends TestCase
 
         $response->assertOk();
         $response->assertSee('UAS Tahfidz');
+    }
+
+    public function test_closed_input_blocks_weekly_and_uas_saves_but_keeps_grades_visible(): void
+    {
+        [$teacher, $halaqah] = $this->makeGuruWithHalaqah();
+        [$categories, $days] = $this->makeUasSetup($halaqah);
+        $member = $halaqah->activeMembers()->firstOrFail();
+        $week = TahfidzWeek::where('academic_term_id', $halaqah->academic_term_id)->firstOrFail();
+        $admin = User::factory()->create()->assignRole('admin');
+        $weekly = route('guru.tahfidz.update-single', $halaqah);
+        $uas = route('guru.tahfidz.uas.update', $halaqah);
+        $values = [
+            'week_id' => $week->id, 'member_id' => $member->id, 'surah_ayat' => 'An Naas: 1-5',
+            'sabaq_amount' => '3 Baris', 'score' => 85, 'notes' => 'Catatan hafalan', 'category' => 'sabaq',
+        ];
+        $uasScores = ['scores' => [$member->student_id => [$days->first()->id => [$categories->first()->id => 8]]]];
+
+        $this->actingAs($teacher)->putJson($weekly, $values)->assertOk();
+        $this->put($uas, $uasScores)->assertSessionHasNoErrors();
+        $before = TahfidzWeeklyScore::sole()->getAttributes();
+        $beforeUas = TahfidzUasScore::sole()->getAttributes();
+
+        app(GradeInputAccess::class)->change(false, $admin);
+        $this->get(route('guru.tahfidz.show', $halaqah))->assertOk()->assertSee('sedang ditutup oleh Admin');
+        $this->get(route('guru.tahfidz.uas', $halaqah))->assertOk()->assertSee('sedang ditutup oleh Admin')
+            ->assertDontSee('Simpan Nilai UAS');
+        $this->putJson($weekly, array_replace($values, ['score' => 95]))->assertUnprocessable()->assertJsonValidationErrors('grade_input');
+        $this->putJson(route('guru.tahfidz.update', $halaqah))->assertUnprocessable()->assertJsonValidationErrors('grade_input');
+        $this->putJson($uas, $uasScores)->assertUnprocessable()->assertJsonValidationErrors('grade_input');
+        $this->assertSame($before, TahfidzWeeklyScore::sole()->getAttributes());
+        $this->assertSame($beforeUas, TahfidzUasScore::sole()->getAttributes());
+
+        app(GradeInputAccess::class)->change(true, $admin);
+        $this->putJson($weekly, array_replace($values, ['score' => 95]))->assertOk();
+        $this->assertDatabaseHas('tahfidz_weekly_scores', ['id' => $before['id'], 'score' => 95]);
     }
 
     public function test_guru_can_save_uas_scores(): void

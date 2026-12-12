@@ -30,6 +30,7 @@ use App\Services\AttendanceRecapService;
 use App\Services\DiniyyahAssessmentComponentBuilder;
 use App\Services\DiniyyahCombinedLedger;
 use App\Services\DiniyyahLedgerWorkflow;
+use App\Services\GradeInputAccess;
 use App\Services\PlacementService;
 use App\Services\ReportCardPrintService;
 use App\Services\ReportCardWorkflow;
@@ -77,6 +78,33 @@ class TahfidzReportInputTest extends TestCase
     private function values(): array
     {
         return ['juz_tested' => 'Juz 30 & 29', 'uas_score' => 0, 'sabaq_score' => 80, 'sabqi_score' => 81.5, 'manzil_score' => 82];
+    }
+
+    public function test_closed_input_keeps_tahfidz_versions_and_drafts_until_reopened(): void
+    {
+        [$user, $enrollment, $term, $class] = $this->context();
+        $admin = User::factory()->create()->assignRole('admin');
+        $page = route('guru.tahfidz-report.index', [
+            'academic_term_id' => $term->id, 'classroom_term_id' => $class->id, 'enrollment_id' => $enrollment->id,
+        ]);
+        $save = route('guru.tahfidz-report.save', $enrollment);
+        $this->actingAs($user)->from($page)->post($save, $this->values() + ['version' => 0, 'action' => 'draft'])
+            ->assertSessionHasNoErrors();
+        $draft = TahfidzReportEntry::sole();
+
+        app(GradeInputAccess::class)->change(false, $admin);
+        $this->get($page)->assertOk()->assertSee('Juz 30 &amp; 29', false)->assertSee('sedang ditutup oleh Admin')
+            ->assertDontSee('Simpan sementara');
+        $this->from($page)->post($save, $this->values() + ['version' => 1, 'action' => 'draft'])->assertSessionHasErrors('grade_input');
+        $this->postJson(route('guru.tahfidz-report.send', $term))->assertUnprocessable()->assertJsonValidationErrors('grade_input');
+        $this->postJson(route('guru.tahfidz-report.release', $enrollment))->assertUnprocessable()->assertJsonValidationErrors('grade_input');
+        $this->assertSame($draft->getAttributes(), TahfidzReportEntry::sole()->getAttributes());
+
+        app(GradeInputAccess::class)->change(true, $admin);
+        $values = array_replace($this->values(), ['uas_score' => 89]);
+        $this->from($page)->post($save, $values + ['version' => 1, 'action' => 'draft'])->assertSessionHasNoErrors();
+        $this->assertDatabaseHas('tahfidz_report_entries', ['id' => $draft->id, 'version' => 1, 'uas_score' => 0]);
+        $this->assertDatabaseHas('tahfidz_report_entries', ['student_id' => $enrollment->student_id, 'version' => 2, 'uas_score' => 89]);
     }
 
     public function test_only_the_current_instructor_can_input_or_download_their_members(): void

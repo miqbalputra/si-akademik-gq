@@ -2,6 +2,7 @@
 
 namespace App\Filament\Resources\DiniyyahScoreComponents\Tables;
 
+use App\Services\GradeInputAccess;
 use Filament\Actions\BulkActionGroup;
 use Filament\Actions\DeleteBulkAction;
 use Filament\Actions\EditAction;
@@ -30,7 +31,8 @@ class DiniyyahScoreComponentsTable
             ])
             ->toolbarActions([
                 BulkActionGroup::make([
-                    DeleteBulkAction::make(),
+                    DeleteBulkAction::make()
+                        ->databaseTransaction()->before(fn (GradeInputAccess $access) => $access->ensureOpenForWrite()),
                 ]),
             ]);
     }

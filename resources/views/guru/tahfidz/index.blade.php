@@ -6,8 +6,10 @@
             <span style="font-size:12px;color:var(--ui-brand-ink);text-transform:uppercase;letter-spacing:normal;line-height:18px;font-weight:400;">Modul Tahfidz</span>
         </div>
         <h1 style="color:var(--ui-heading);margin:0 0 6px;letter-spacing:normal;font-size:20px;font-weight:600;line-height:28px;">Halaqah Tahfidz</h1>
-        <p style="font-size:14px;color:var(--ui-muted);margin:0;line-height:20px;font-weight:400;">Pilih halaqah untuk menginput rekap setoran hafalan pekanan santri.</p>
+        <p style="font-size:14px;color:var(--ui-muted);margin:0;line-height:20px;font-weight:400;">Pilih halaqah untuk {{ $gradeInputOpen ? 'menginput' : 'melihat' }} rekap setoran hafalan pekanan santri.</p>
     </header>
+
+    @include('guru.partials.grade-input-closed')
 
     @if (session('status'))
         <div style="margin-bottom:20px;background:var(--ui-success-soft);border:1px solid var(--ui-success-line);border-radius:12px;padding:14px 18px;font-size:14px;font-weight:500;color:var(--ui-success-ink);display:flex;align-items:center;gap:8px;line-height:20px;" class="fade-up">

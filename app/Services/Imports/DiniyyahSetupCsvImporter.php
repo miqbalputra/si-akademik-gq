@@ -10,6 +10,7 @@ use App\Models\DiniyyahScoreComponent;
 use App\Models\DiniyyahSubject;
 use App\Models\User;
 use App\Services\DiniyyahAssessmentComponentBuilder;
+use App\Services\GradeInputAccess;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 
@@ -27,6 +28,7 @@ class DiniyyahSetupCsvImporter
 
     public function __construct(
         private readonly DiniyyahAssessmentComponentBuilder $componentBuilder,
+        private readonly GradeInputAccess $gradeInputAccess,
     ) {}
 
     public function import(string $path, ?User $user = null): DiniyyahSetupImportResult
@@ -66,6 +68,11 @@ class DiniyyahSetupCsvImporter
         }
 
         DB::transaction(function () use ($handle, $headers, $result, $user): void {
+            if (! $this->gradeInputAccess->lockIsOpen()) {
+                $result->errors[] = GradeInputAccess::CLOSED_MESSAGE;
+
+                return;
+            }
             $lineNumber = 1;
 
             while (($row = fgetcsv($handle)) !== false) {

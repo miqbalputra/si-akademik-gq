@@ -24,6 +24,8 @@
             @endif
         </header>
 
+        @include('guru.partials.grade-input-closed')
+
         @if (session('status'))
             <div class="inline-feedback inline-feedback-success" role="status">{{ session('status') }}</div>
         @endif
@@ -68,7 +70,7 @@
             @php
                 $classLocked = $lockedClasses[$classroom->id];
                 $ownedEnrollments = $enrollments->keyBy('id');
-                $canChoose = !$classLocked && ($enrollments->isNotEmpty()
+                $canChoose = $gradeInputOpen && !$classLocked && ($enrollments->isNotEmpty()
                     || ($selfSelection && $candidates->contains(fn ($candidate) => !$candidateTeachers->get($candidate->student_id))));
                 $otherTeachers = $candidates->filter(fn ($candidate) => !$ownedEnrollments->has($candidate->id)
                     && $candidateTeachers->get($candidate->student_id));
@@ -77,9 +79,10 @@
                 <h2 id="pilih-santri-heading" class="ui-card-title text-heading">Pilih santri dari {{ $classroom->name }}</h2>
                 @if ($classLocked)
                     <p class="text-theme-sm text-muted">Rekap nilai atau rapor kelas ini sudah dikunci. Nilai yang tersimpan dapat dilihat dari daftar Anda.</p>
-                @else
+                @elseif ($gradeInputOpen)
                     <p class="text-theme-sm text-muted">Pilihan bertanda “Terkunci” menampilkan nama guru pengampu. Hubungi guru tersebut jika ada santri yang keliru dipilih.</p>
                 @endif
+                @if ($gradeInputOpen)
                 <form method="{{ $selfSelection ? 'POST' : 'GET' }}" action="{{ $selfSelection ? route('guru.tahfidz-report.claim', $classroom) : route('guru.tahfidz-report.index').'#isi-nilai' }}" class="flex flex-wrap items-end gap-3">
                     @if ($selfSelection)
                         @csrf
@@ -111,6 +114,7 @@
                     </label>
                     <button class="btn btn-primary" type="submit" @disabled(!$canChoose)>{{ $selfSelection ? 'Pilih santri dan isi nilai' : 'Buka form nilai' }}</button>
                 </form>
+                @endif
                 @if ($otherTeachers->isNotEmpty())
                     <details class="text-theme-sm text-muted">
                         <summary class="w-fit cursor-pointer rounded-sm font-medium text-brand-ink focus-visible:outline-2">Lihat guru pengampu · {{ $otherTeachers->count() }} santri</summary>
@@ -155,8 +159,10 @@
                         </div>
                         <a class="btn btn-outline" href="{{ route('guru.tahfidz-report.index', $classFilters).'#daftar-santri' }}">Kembali ke daftar</a>
                     </div>
-                    @if ($lockedClasses[$selectedEnrollment->classroom_term_id])
-                        <p class="text-theme-sm text-warning-ink">Rekap nilai atau rapor kelas ini sudah dikunci.</p>
+                    @if (!$gradeInputOpen || $lockedClasses[$selectedEnrollment->classroom_term_id])
+                        @if ($lockedClasses[$selectedEnrollment->classroom_term_id])
+                            <p class="text-theme-sm text-warning-ink">Rekap nilai atau rapor kelas ini sudah dikunci.</p>
+                        @endif
                         <dl class="grid grid-cols-2 gap-3 md:grid-cols-5">
                             @foreach ($fields as $field => $label)
                                 <div class="rounded-lg bg-surface-subtle p-3">
@@ -238,7 +244,7 @@
                         @php
                             $state = $states[$enrollment->id];
                             $filled = collect($state['values'])->filter(fn ($value) => filled($value))->count();
-                            $locked = $lockedClasses[$enrollment->classroom_term_id];
+                            $locked = !$gradeInputOpen || $lockedClasses[$enrollment->classroom_term_id];
                             $status = $readyEnrollmentIds->has($enrollment->id) ? 'Siap dikirim' : ($statusLabels[$state['status']] ?? ($filled ? 'Belum lengkap' : 'Belum diisi'));
                             $rowUrl = route('guru.tahfidz-report.index', $classFilters + ['enrollment_id' => $enrollment->id]).'#isi-nilai';
                         @endphp

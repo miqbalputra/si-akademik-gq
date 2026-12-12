@@ -10,6 +10,7 @@ use App\Models\TahfidzReportClaim;
 use App\Models\TahfidzReportEntry;
 use App\Models\User;
 use App\Services\DiniyyahLedgerAccess;
+use App\Services\GradeInputAccess;
 use App\Services\TahfidzReportSources;
 use App\Services\TahfidzReportWorkbook;
 use App\Services\TahfidzReportWorkflow;
@@ -28,8 +29,9 @@ class TahfidzReportController extends Controller
         private readonly TahfidzReportSources $sources,
     ) {}
 
-    public function index(Request $request): View
+    public function index(Request $request, GradeInputAccess $access): View
     {
+        $gradeInputOpen = $access->isOpen();
         $filters = $request->validate([
             'academic_term_id' => ['nullable', 'integer', 'min:1'],
             'classroom_term_id' => ['nullable', 'integer', 'min:1'],
@@ -77,7 +79,7 @@ class TahfidzReportController extends Controller
                 $values = $this->sources->entryValues($sources, $selectedEnrollment->student_id);
             }
         }
-        $readyToSend = $semesterEnrollments->filter(fn (ClassEnrollment $enrollment) => ! $lockedClasses[$enrollment->classroom_term_id]
+        $readyToSend = $semesterEnrollments->filter(fn (ClassEnrollment $enrollment) => $gradeInputOpen && ! $lockedClasses[$enrollment->classroom_term_id]
             && $this->workflow->canSendDraft($states[$enrollment->id]['entry'], $request->user(), $term))->values();
         $reportEnrollments = $semesterEnrollments->filter(fn (ClassEnrollment $enrollment) => $this->sources->hasSavedScores($states[$enrollment->id]));
         $canDownloadReport = $reportEnrollments->isNotEmpty();
@@ -85,7 +87,7 @@ class TahfidzReportController extends Controller
 
         return view('guru.tahfidz-report.index', compact(
             'terms', 'term', 'classrooms', 'classroom', 'enrollments', 'selectedEnrollment', 'states', 'values',
-            'lockedClasses', 'selfSelection', 'candidates', 'candidateTeachers', 'readyToSend', 'canDownloadReport', 'canDownloadClassReport'
+            'lockedClasses', 'selfSelection', 'candidates', 'candidateTeachers', 'readyToSend', 'canDownloadReport', 'canDownloadClassReport', 'gradeInputOpen'
         ));
     }
 

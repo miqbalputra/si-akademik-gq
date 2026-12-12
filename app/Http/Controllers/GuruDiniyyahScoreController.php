@@ -16,6 +16,7 @@ use App\Services\DiniyyahKkmResolver;
 use App\Services\DiniyyahPracticeScoreSetup;
 use App\Services\DiniyyahScoreCalculator;
 use App\Services\DiniyyahTeacherScoreEditor;
+use App\Services\GradeInputAccess;
 use Carbon\CarbonInterface;
 use Illuminate\Contracts\View\View;
 use Illuminate\Http\JsonResponse;
@@ -29,9 +30,10 @@ use Illuminate\Validation\ValidationException;
 
 class GuruDiniyyahScoreController extends Controller
 {
-    public function index(Request $request, DiniyyahInputProgressService $progressService, DiniyyahTeacherScoreEditor $editor): View
+    public function index(Request $request, DiniyyahInputProgressService $progressService, DiniyyahTeacherScoreEditor $editor, GradeInputAccess $access): View
     {
         $teacher = $request->user()->teacher;
+        $gradeInputOpen = $access->isOpen();
 
         // Auto-create assessment sets for assignments that don't have one yet
         $ownedSubjects = app(DiniyyahAssessmentAccess::class)->classSubjects($request->user());
@@ -49,8 +51,11 @@ class GuruDiniyyahScoreController extends Controller
             foreach ($subjects as $classSubject) {
                 $classroomTermId = $classSubject->classroom_term_id;
                 $frozenClassrooms[$classroomTermId] = $this->frozen($classroomTermId);
-                if (! $frozenClassrooms[$classroomTermId]) {
-                    DB::transaction(function () use ($classSubject, $request, $builder): void {
+                if ($gradeInputOpen && ! $frozenClassrooms[$classroomTermId]) {
+                    DB::transaction(function () use ($classSubject, $request, $builder, $access): void {
+                        if (! $access->lockIsOpen()) {
+                            return;
+                        }
                         $classSubject->classroomTerm->academicTerm()->lockForUpdate()->firstOrFail();
                         if ($this->frozen($classSubject->classroom_term_id)) {
                             return;
@@ -138,24 +143,28 @@ class GuruDiniyyahScoreController extends Controller
             $set->forceFill(app(DiniyyahKkmResolver::class)->resolve($set->classSubject, $set->kkm === null ? null : (float) $set->kkm));
         }
 
-        $editableSets = $assessmentSets->filter(fn ($set) => $editor->editable($set))->modelKeys();
+        $editableSets = $gradeInputOpen ? $assessmentSets->filter(fn ($set) => $editor->editable($set))->modelKeys() : [];
 
-        return view('guru.diniyyah-scores.index', compact('assessmentSets', 'summaries', 'schoolEvents', 'upcomingAlerts', 'classroomId', 'frozenClassrooms', 'editableSets'));
+        return view('guru.diniyyah-scores.index', compact('assessmentSets', 'summaries', 'schoolEvents', 'upcomingAlerts', 'classroomId', 'frozenClassrooms', 'editableSets', 'gradeInputOpen'));
     }
 
-    public function edit(Request $request, DiniyyahAssessmentSet $assessmentSet, DiniyyahTeacherScoreEditor $editor): View
+    public function edit(Request $request, DiniyyahAssessmentSet $assessmentSet, DiniyyahTeacherScoreEditor $editor, GradeInputAccess $access): View
     {
         Gate::authorize('inputScores', $assessmentSet);
-        $legacyMethodPreserved = ! app(DiniyyahPracticeScoreSetup::class)->synchronize($assessmentSet);
+        [$gradeInputOpen, $legacyMethodPreserved] = DB::transaction(function () use ($access, $assessmentSet): array {
+            $open = $access->lockIsOpen();
+
+            return [$open, $open && ! app(DiniyyahPracticeScoreSetup::class)->synchronize($assessmentSet)];
+        });
         $assessmentSet->forceFill(app(DiniyyahKkmResolver::class)->resolve($assessmentSet->classSubject, $assessmentSet->kkm === null ? null : (float) $assessmentSet->kkm));
 
         $assessmentSet->load(['classSubject.classroomTerm', 'classSubject.subject']);
         $assessmentSet->setRelation('components', $assessmentSet->gradingComponents()->get());
         $builder = app(DiniyyahAssessmentComponentBuilder::class);
         $assessmentSet->setRelation('components', $builder->ordered($assessmentSet));
-        $canEdit = $editor->editable($assessmentSet);
+        $canEdit = $gradeInputOpen && $editor->editable($assessmentSet);
         $classLocked = $this->frozen($assessmentSet->classSubject->classroom_term_id);
-        $canEditExamName = $editor->canEditExamName($assessmentSet);
+        $canEditExamName = $gradeInputOpen && $editor->canEditExamName($assessmentSet);
         $examNameMissing = $assessmentSet->missingExamName();
         $nextComponents = ['ulangan' => $builder->nextCode($assessmentSet, 'ulangan'), 'tugas' => $builder->nextCode($assessmentSet, 'tugas')];
 
@@ -196,6 +205,7 @@ class GuruDiniyyahScoreController extends Controller
             'completeStudents',
             'completionPercentage',
             'canEdit',
+            'gradeInputOpen',
             'classLocked',
             'canEditExamName',
             'examNameMissing',

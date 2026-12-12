@@ -29,6 +29,8 @@ class DiniyyahScoreComponentResource extends Resource
 
     protected const MANAGE_ROLES = ['admin', 'kabag_diniyyah'];
 
+    protected const REQUIRES_OPEN_GRADE_INPUT = true;
+
     protected static ?string $model = DiniyyahScoreComponent::class;
 
     protected static ?string $modelLabel = 'Komponen Nilai';

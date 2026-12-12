@@ -2,6 +2,7 @@
 
 namespace App\Filament\Concerns;
 
+use App\Services\GradeInputAccess;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Gate;
@@ -26,7 +27,8 @@ trait HasRoleBasedResourceAccess
 
     public static function canCreate(): bool
     {
-        return static::currentUserHasAnyRole(static::manageRoles());
+        return static::currentUserHasAnyRole(static::manageRoles())
+            && (! static::constantValue('REQUIRES_OPEN_GRADE_INPUT') || app(GradeInputAccess::class)->isOpen());
     }
 
     public static function canEdit(Model $record): bool

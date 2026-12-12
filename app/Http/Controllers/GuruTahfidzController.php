@@ -8,6 +8,7 @@ use App\Models\TahfidzUasDay;
 use App\Models\TahfidzUasScore;
 use App\Models\TahfidzWeek;
 use App\Models\TahfidzWeeklyScore;
+use App\Services\GradeInputAccess;
 use App\Services\TahfidzSabaqParser;
 use App\Services\SurahAyatReference;
 use App\Services\TahfidzScoreCalculator;
@@ -31,7 +32,7 @@ class GuruTahfidzController extends Controller
         }
     }
 
-    public function index(Request $request): View
+    public function index(Request $request, GradeInputAccess $access): View
     {
         $user = $request->user();
         $teacher = $user->teacher;
@@ -48,10 +49,10 @@ class GuruTahfidzController extends Controller
 
         $halaqahs = $query->latest()->get();
 
-        return view('guru.tahfidz.index', compact('halaqahs'));
+        return view('guru.tahfidz.index', ['halaqahs' => $halaqahs, 'gradeInputOpen' => $access->isOpen()]);
     }
 
-    public function show(Request $request, TahfidzHalaqah $halaqah): View
+    public function show(Request $request, TahfidzHalaqah $halaqah, GradeInputAccess $access): View
     {
         $this->authorizeHalaqahAccess($request, $halaqah);
 
@@ -84,7 +85,9 @@ class GuruTahfidzController extends Controller
             'label' => $w->first()->month_label ?? 'Bulan '.$w->first()->month_number,
         ])->sortBy('number')->values();
 
-        return view('guru.tahfidz.show', compact('halaqah', 'weeks', 'monthWeeks', 'members', 'scores', 'availableMonths', 'selectedMonth', 'monthlyRecaps'));
+        $gradeInputOpen = $access->isOpen();
+
+        return view('guru.tahfidz.show', compact('halaqah', 'weeks', 'monthWeeks', 'members', 'scores', 'availableMonths', 'selectedMonth', 'monthlyRecaps', 'gradeInputOpen'));
     }
 
     public function update(Request $request, TahfidzHalaqah $halaqah, TahfidzSabaqParser $parser, TahfidzScoreCalculator $calculator): RedirectResponse
@@ -212,7 +215,7 @@ class GuruTahfidzController extends Controller
         return response()->json(['success' => true]);
     }
 
-    public function uasIndex(Request $request, TahfidzHalaqah $halaqah): View
+    public function uasIndex(Request $request, TahfidzHalaqah $halaqah, GradeInputAccess $access): View
     {
         $this->authorizeHalaqahAccess($request, $halaqah);
 
@@ -235,7 +238,9 @@ class GuruTahfidzController extends Controller
             ->get()
             ->keyBy(fn ($s) => $s->student_id.'-'.$s->tahfidz_uas_day_id.'-'.$s->tahfidz_uas_category_id);
 
-        return view('guru.tahfidz.uas', compact('halaqah', 'categories', 'days', 'members', 'scores'));
+        $gradeInputOpen = $access->isOpen();
+
+        return view('guru.tahfidz.uas', compact('halaqah', 'categories', 'days', 'members', 'scores', 'gradeInputOpen'));
     }
 
     public function uasUpdate(Request $request, TahfidzHalaqah $halaqah, TahfidzUasCalculator $calculator): RedirectResponse

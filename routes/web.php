@@ -12,6 +12,7 @@ use App\Http\Controllers\DiniyyahJournalReportController;
 use App\Http\Controllers\DiniyyahKkmController;
 use App\Http\Controllers\DiniyyahLedgerController;
 use App\Http\Controllers\DiniyyahMonitoringController;
+use App\Http\Controllers\GradeInputAccessController;
 use App\Http\Controllers\GuardianDashboardController;
 use App\Http\Controllers\GuardianSchoolEventResponseController;
 use App\Http\Controllers\GuardianTahfidzController;
@@ -47,6 +48,7 @@ use App\Http\Controllers\WaliKelasTasmiReminderController;
 use App\Http\Controllers\WorkspaceSelectionController;
 use App\Http\Controllers\WorkspaceTransitionController;
 use App\Http\Middleware\PreventStaleKkmPages;
+use App\Http\Middleware\RequireOpenGradeInput;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Route;
 
@@ -154,7 +156,7 @@ Route::middleware('auth:web')->prefix('notifications')->name('notifications.')->
 Route::middleware(['auth:web', 'role:guru'])->prefix('guru')->name('guru.')->group(function () {
     Route::get('/alur-nilai-rapor', GuruReportWorkflowController::class)->name('report-workflow');
     Route::get('/alur-nilai-rapor/{classroom}/diniyyah', [GuruReportWorkflowController::class, 'live'])->name('report-workflow.diniyyah');
-    Route::prefix('tahfidz-rapor')->name('tahfidz-report.')->group(function () {
+    Route::prefix('tahfidz-rapor')->name('tahfidz-report.')->middleware(RequireOpenGradeInput::class)->group(function () {
         Route::get('/', [TahfidzReportController::class, 'index'])->name('index');
         Route::get('/template/{term}', [TahfidzReportController::class, 'download'])->name('template');
         Route::post('/pilih/{classroom}', [TahfidzReportController::class, 'claim'])->name('claim');
@@ -181,10 +183,10 @@ Route::middleware(['auth:web', 'role:guru'])->prefix('guru')->name('guru.')->gro
     Route::get('/calendar', [SchoolCalendarController::class, 'guru'])->name('calendar');
     Route::get('/tahfidz', [GuruTahfidzController::class, 'index'])->name('tahfidz.index');
     Route::get('/tahfidz/{halaqah}', [GuruTahfidzController::class, 'show'])->name('tahfidz.show');
-    Route::put('/tahfidz/{halaqah}', [GuruTahfidzController::class, 'update'])->name('tahfidz.update');
-    Route::put('/tahfidz/{halaqah}/single', [GuruTahfidzController::class, 'updateSingle'])->name('tahfidz.update-single');
+    Route::put('/tahfidz/{halaqah}', [GuruTahfidzController::class, 'update'])->middleware(RequireOpenGradeInput::class)->name('tahfidz.update');
+    Route::put('/tahfidz/{halaqah}/single', [GuruTahfidzController::class, 'updateSingle'])->middleware(RequireOpenGradeInput::class)->name('tahfidz.update-single');
     Route::get('/tahfidz/{halaqah}/uas', [GuruTahfidzController::class, 'uasIndex'])->name('tahfidz.uas');
-    Route::put('/tahfidz/{halaqah}/uas', [GuruTahfidzController::class, 'uasUpdate'])->name('tahfidz.uas.update');
+    Route::put('/tahfidz/{halaqah}/uas', [GuruTahfidzController::class, 'uasUpdate'])->middleware(RequireOpenGradeInput::class)->name('tahfidz.uas.update');
     Route::get('/diniyyah-journals', [GuruDiniyyahJournalController::class, 'index'])->name('diniyyah-journals.index');
     Route::post('/diniyyah-journals', [GuruDiniyyahJournalController::class, 'store'])->name('diniyyah-journals.store');
     Route::get('/diniyyah-journals/riwayat', [GuruDiniyyahJournalController::class, 'riwayat'])->name('diniyyah-journals.riwayat');
@@ -260,7 +262,7 @@ Route::middleware(['auth:web', 'role:guru'])->prefix('guru')->name('guru.')->gro
 
 // Score entry also supports management roles, with per-assessment authorization
 // enforced by DiniyyahAssessmentSetPolicy in the controller.
-Route::middleware(['auth:web', 'role:guru|admin|kabag_diniyyah'])
+Route::middleware(['auth:web', 'role:guru|admin|kabag_diniyyah', RequireOpenGradeInput::class])
     ->prefix('guru/diniyyah-scores')
     ->name('guru.diniyyah-scores.')
     ->group(function () {
@@ -300,6 +302,11 @@ Route::middleware(['auth:admin', 'role:admin'])->prefix('admin/peringkat-kelas')
 Route::middleware(['auth:admin', 'role:admin'])->prefix('admin/mapel-rapor')->name('admin.report-card-subjects.')->group(function () {
     Route::get('/', [ReportCardSubjectSettingsController::class, 'index'])->name('index');
     Route::put('/{classroom}', [ReportCardSubjectSettingsController::class, 'update'])->name('update');
+});
+
+Route::middleware(['auth:admin', 'role:admin'])->prefix('admin/akses-input-nilai')->name('admin.grade-input-access.')->group(function () {
+    Route::get('/', [GradeInputAccessController::class, 'index'])->name('index');
+    Route::put('/', [GradeInputAccessController::class, 'update'])->name('update');
 });
 
 Route::middleware(['auth:web', 'role:guru'])->prefix('attendance-reports')->name('class-attendance-report.')->group(function () {

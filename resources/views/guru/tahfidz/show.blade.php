@@ -24,6 +24,8 @@
         </div>
     </header>
 
+    @include('guru.partials.grade-input-closed')
+
     @if (session('status'))
         <div class="mb-6 bg-success-soft border border-success-line rounded-2xl p-4 text-theme-sm font-medium text-success-ink flex items-center gap-3 shadow-sm animate-fade-in-up">
             <div class="flex-shrink-0 w-8 h-8 flex items-center justify-center bg-success-soft-strong rounded-full text-success-ink">
@@ -58,7 +60,7 @@
                     <div class="flex items-center justify-center w-8 h-8 rounded-full bg-warning-soft-strong text-warning-ink">
                         <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" d="M11.25 11.25l.041-.02a.75.75 0 0 1 1.063.852l-.708 2.836a.75.75 0 0 0 1.063.853l.041-.021M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0Zm-9-3.75h.008v.008H12V8.25Z" /></svg>
                     </div>
-                    <span class="text-theme-xs font-normal text-body">Klik kotak pada tiap pekan untuk mengisi surah, jumlah sabaq, nilai, dan catatan hafalan santri.</span>
+                    <span class="text-theme-xs font-normal text-body">{{ $gradeInputOpen ? 'Klik kotak pada tiap pekan untuk mengisi surah, jumlah sabaq, nilai, dan catatan hafalan santri.' : 'Rekap nilai dan setoran hafalan yang tersimpan' }}</span>
                 </div>
                 
                 <div class="overflow-x-auto w-full pb-2">
@@ -71,7 +73,9 @@
                                     <th class="px-4 py-4 text-center text-muted min-w-[180px] border-r border-line last:border-r-0 text-theme-xs font-medium">
                                         <div class="inline-flex flex-col items-center">
                                             <span class="text-warning-ink">{{ $week->date_label ?? 'Pekan '.$week->week_number }}</span>
-                                            <span class="text-theme-xs text-soft mt-0.5 font-normal">Ketuk untuk isi</span>
+                                            @if ($gradeInputOpen)
+                                                <span class="text-theme-xs text-soft mt-0.5 font-normal">Ketuk untuk isi</span>
+                                            @endif
                                         </div>
                                     </th>
                                 @endforeach
@@ -89,6 +93,19 @@
                                     </td>
                                     @foreach ($monthWeeks as $week)
                                         @php $score = $scores->get($member->id.'-'.$week->id); @endphp
+                                        @unless ($gradeInputOpen)
+                                            <td class="space-y-1 border-r border-line p-2 text-center">
+                                                @if ($score)
+                                                    @if (filled($score->surah_ayat)) <p>{{ $score->surah_ayat }}</p> @endif
+                                                    @if (filled($score->sabaq_amount)) <p>{{ $score->sabaq_amount }}</p> @endif
+                                                    @if ($score->score !== null) <p>Nilai {{ $score->score }}</p> @endif
+                                                    @if (filled($score->notes)) <p class="text-muted">{{ $score->notes }}</p> @endif
+                                                @else
+                                                    —
+                                                @endif
+                                            </td>
+                                            @continue
+                                        @endunless
                                         <td class="p-2 border-r border-line last:border-r-0" x-data="tahfidzCell('{{ addslashes($score?->surah_ayat) }}', '{{ addslashes($score?->sabaq_amount) }}', '{{ $score?->score }}', '{{ addslashes($score?->notes) }}', '{{ $score?->category ?? 'sabaq' }}', '{{ $member->id }}', '{{ $week->id }}', '{{ route('guru.tahfidz.update-single', $halaqah) }}')">
                                             
                                             <!-- Clickable Summary Box -->
@@ -104,6 +121,7 @@
                                                     <input x-model="score" type="number" min="0" max="100" inputmode="numeric" placeholder="Nilai" :disabled="category === 'murojaah'" class="h-8 w-14 rounded-lg border border-line bg-surface px-1 text-center text-body disabled:bg-surface-muted text-theme-sm font-normal" aria-label="Nilai cepat">
                                                     <button type="button" @click="quickSave()" class="flex h-8 w-8 items-center justify-center rounded-lg bg-gray-950 text-white text-theme-sm font-medium" aria-label="Simpan input cepat">✓</button>
                                                 </div>
+                                                <p x-show="!showModal && validationError" x-text="validationError" class="mt-2 text-theme-xs text-danger-ink" role="alert"></p>
                                                 
                                                 <!-- Loading Indicator -->
                                                 <div x-show="isSaving" class="absolute top-2 right-2 text-warning-500 bg-warning-soft-strong p-1 rounded-full shadow-sm">
@@ -451,8 +469,8 @@
                                 this._originalData = this.currentDataString();
                                 setTimeout(() => this.saveSuccess = false, 3000);
                             } else {
-                                console.error(await response.text());
-                                this.validationError = 'Gagal menyimpan. Periksa isian lalu coba lagi.';
+                                const data = await response.json().catch(() => ({}));
+                                this.validationError = data.errors?.grade_input?.[0] || 'Gagal menyimpan. Periksa isian lalu coba lagi.';
                             }
                         } catch (error) {
                             console.error(error);

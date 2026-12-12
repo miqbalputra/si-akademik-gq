@@ -101,6 +101,8 @@
         @endif
     </header>
 
+    @include('guru.partials.grade-input-closed')
+
     @if (session('status'))
         <div class="mb-4 rounded-2xl border border-success-line bg-success-soft p-4 text-theme-sm font-medium text-success-ink shadow-sm animate-fade-in-up">
             {{ session('status') }}
