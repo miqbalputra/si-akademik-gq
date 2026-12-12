@@ -7,6 +7,7 @@ use App\Http\Controllers\Auth\AuthenticatedSessionController;
 use App\Http\Controllers\Auth\GoogleController;
 use App\Http\Controllers\Auth\PasswordResetController;
 use App\Http\Controllers\ClassAttendanceReportController;
+use App\Http\Controllers\ClassGradeReadinessController;
 use App\Http\Controllers\DiniyyahJournalExportController;
 use App\Http\Controllers\DiniyyahJournalReportController;
 use App\Http\Controllers\DiniyyahKkmController;
@@ -306,6 +307,11 @@ Route::middleware(['auth:admin', 'role:admin'])->prefix('admin/class-attendance-
 Route::middleware(['auth:admin', 'role:admin'])->prefix('admin/peringkat-kelas')->name('admin.class-rankings.')->group(function () {
     Route::get('/', [AdminClassRankingController::class, 'index'])->name('index');
     Route::get('/export/{format}', [AdminClassRankingController::class, 'export'])->whereIn('format', ['xlsx', 'pdf'])->name('export');
+});
+
+Route::middleware(['auth:admin', 'role:admin'])->prefix('admin/kelengkapan-nilai')->name('admin.class-grade-readiness.')->group(function (): void {
+    Route::get('/', [ClassGradeReadinessController::class, 'index'])->name('index');
+    Route::get('/{classroom}/unduh/{format}', [ClassGradeReadinessController::class, 'export'])->whereIn('format', ['pdf', 'jpg'])->name('export');
 });
 
 Route::middleware(['auth:admin', 'role:admin'])->prefix('admin/mapel-rapor')->name('admin.report-card-subjects.')->group(function () {

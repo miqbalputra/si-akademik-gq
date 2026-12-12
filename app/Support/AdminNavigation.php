@@ -92,6 +92,7 @@ class AdminNavigation
             'grade-input-access' => ['group' => 'Rapor', 'label' => 'Akses Input Nilai', 'route' => 'admin.grade-input-access.index', 'roles' => ['admin'], 'icon' => 'heroicon-o-lock-closed'],
             'report-card-subjects' => ['group' => 'Rapor', 'label' => 'Pengaturan Mapel Rapor', 'route' => 'admin.report-card-subjects.index', 'roles' => ['admin'], 'icon' => 'heroicon-o-adjustments-horizontal'],
             'class-rankings' => ['group' => 'Rapor', 'label' => 'Peringkat Semua Kelas', 'route' => 'admin.class-rankings.index', 'roles' => ['admin'], 'icon' => 'heroicon-o-chart-bar'],
+            'class-grade-readiness' => ['group' => 'Rapor', 'label' => 'Kelengkapan Nilai Kelas', 'route' => 'admin.class-grade-readiness.index', 'roles' => ['admin'], 'icon' => 'heroicon-o-clipboard-document-check'],
             'journal-reminders' => ['group' => 'Diniyyah', 'label' => 'Pengingat Jurnal KBM', 'route' => 'admin.journal-reminders.index', 'roles' => ['admin', 'kabag_diniyyah'], 'icon' => 'heroicon-o-bell-alert'],
             'monthly-jp' => ['group' => 'Diniyyah', 'label' => 'Rekap JP Bulanan', 'route' => 'admin.monthly-jp-recap.index', 'roles' => ['admin', 'kabag_diniyyah', 'kepala_sekolah'], 'icon' => 'heroicon-o-chart-bar'],
             'tasmi-report' => ['group' => 'Tahfidz', 'label' => 'Rekap & Ekspor Tasmi', 'route' => 'admin.tasmi-report.index', 'roles' => ['admin', 'kabag_tahfidz'], 'icon' => 'heroicon-o-arrow-down-tray'],

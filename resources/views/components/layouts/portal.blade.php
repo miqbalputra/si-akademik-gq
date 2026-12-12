@@ -77,6 +77,7 @@
     if ($isManagementPortal && $portalUser?->hasRole('admin')) {
         $managementTodayItems[] = ['label' => 'Live User', 'href' => route('admin.live-users.index'), 'match' => ['admin.live-users.*']];
         array_unshift($managementArchiveItems, ['label' => 'Peringkat Semua Kelas', 'href' => route('admin.class-rankings.index'), 'match' => ['admin.class-rankings.*']]);
+        $managementArchiveItems[] = ['label' => 'Kelengkapan Nilai Kelas', 'href' => route('admin.class-grade-readiness.index'), 'match' => ['admin.class-grade-readiness.*']];
         $managementArchiveItems[] = ['label' => 'Pengaturan Mapel Rapor', 'href' => route('admin.report-card-subjects.index'), 'match' => ['admin.report-card-subjects.*']];
     }
 

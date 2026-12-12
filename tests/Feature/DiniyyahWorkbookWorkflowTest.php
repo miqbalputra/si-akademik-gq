@@ -28,6 +28,7 @@ use App\Models\TahfidzSemesterRecap;
 use App\Models\TahfidzUasResult;
 use App\Models\Teacher;
 use App\Models\User;
+use App\Services\ClassGradeReadinessReport;
 use App\Services\DiniyyahAssessmentComponentBuilder;
 use App\Services\DiniyyahLedgerGenerator;
 use App\Services\DiniyyahLedgerWorkflow;
@@ -96,6 +97,93 @@ class DiniyyahWorkbookWorkflowTest extends TestCase
         $this->assertSame('88.00', $set->results()->sole()->final_score);
         $this->get(route('guru.diniyyah-scores.index'))->assertOk()->assertSee('Suluk')->assertDontSee('Fiqih');
         $this->actingAs($c['teachers']['mapel']->user)->get(route('guru.diniyyah-scores.index'))->assertOk()->assertSee('Fiqih')->assertDontSee('Suluk diisi');
+    }
+
+    public function test_admin_can_read_and_export_class_readiness_without_editing_the_sources(): void
+    {
+        $c = $this->context('weighted');
+        $admin = User::factory()->create()->assignRole('admin');
+        $c['teachers']['wali']->update(['whatsapp' => '0812-3456-7890']);
+        $practice = $c['sets']['praktik_ibadah'];
+        $practice->update(['tested_material' => '-']);
+        $presensi = $practice->components()->where('code', 'keaktifan_presensi')->sole();
+        DiniyyahScore::create(['diniyyah_assessment_set_id' => $practice->id, 'diniyyah_score_component_id' => $presensi->id,
+            'class_enrollment_id' => $c['enrollment']->id, 'score' => 0, 'status' => 'draft']);
+        TahfidzReportEntry::create(['academic_term_id' => $c['term']->id, 'student_id' => $c['student']->id,
+            'status' => 'draft', 'version' => 1, 'input_by' => $c['teachers']['other']->user_id, 'recorded_by' => $c['teachers']['other']->user_id,
+            'juz_tested' => 'Juz 30', 'uas_score' => 0, 'sabaq_score' => 80, 'not_assessed_components' => ['manzil_score']]);
+        $complete = Student::create(['name' => 'Santri Sudah Lengkap', 'nis' => 'GAB-100', 'gender' => 'female', 'status' => 'active']);
+        $completeEnrollment = ClassEnrollment::create(['academic_term_id' => $c['term']->id, 'classroom_term_id' => $c['ct']->id,
+            'student_id' => $complete->id, 'status' => 'active']);
+        foreach ($c['sets'] as $set) {
+            DiniyyahAssessmentResult::create(['diniyyah_assessment_set_id' => $set->id, 'class_enrollment_id' => $completeEnrollment->id,
+                'final_score' => 0, 'is_complete' => true]);
+        }
+        TahfidzReportEntry::create(['academic_term_id' => $c['term']->id, 'student_id' => $complete->id,
+            'status' => 'reviewed', 'version' => 1, 'input_by' => $c['teachers']['other']->user_id, 'recorded_by' => $c['teachers']['other']->user_id,
+            'juz_tested' => 'Juz 30', 'uas_score' => 0, 'sabaq_score' => 0, 'sabqi_score' => 80, 'not_assessed_components' => ['manzil_score']]);
+
+        $index = route('admin.class-grade-readiness.index', ['classroom_term_id' => $c['ct']->id]);
+        $pdfUrl = route('admin.class-grade-readiness.export', [$c['ct'], 'pdf']);
+        $jpgUrl = route('admin.class-grade-readiness.export', [$c['ct'], 'jpg']);
+        $this->actingAs($c['teachers']['wali']->user, 'admin')->get($index)->assertForbidden();
+        $this->get($pdfUrl)->assertForbidden();
+        $this->actingAs($admin, 'admin')->get($index)->assertOk()
+            ->assertSee('Per nama santri')->assertSee('Per mapel Diniyyah')->assertSee('Per komponen Tahfidz')
+            ->assertSee('Santri Uji')->assertSee('Santri Sudah Lengkap')
+            ->assertSee('✓')->assertSee('×')
+            ->assertViewHas('tables', function (array $tables): bool {
+                $students = collect($tables[0]['rows'])->keyBy(0);
+                $tahfidz = collect($tables[2]['rows'])->keyBy(0);
+
+                return array_slice($students['Santri Sudah Lengkap'], 1, 3) === [true, true, false]
+                    && array_slice($students['Santri Uji'], 1, 3) === [false, false, false]
+                    && $tahfidz['Nilai Manzil'][1] === true
+                    && $tahfidz['Nilai Sabqi'][1] === false;
+            })
+            ->assertSee('Isi Nilai Ujian.')->assertSee('Isi nama ujian Praktik Ibadah.')
+            ->assertSee('Nilai Sabqi')->assertSee('Nilai Manzil')->assertDontSee('Ulangan Harian 2')
+            ->assertDontSee('Periksa jurnal dan presensi untuk nilai Keaktifan/Presensi.')
+            ->assertSee('Tanggal rapor')->assertSee('https://wa.me/6281234567890?text=', false)
+            ->assertHeaderContains('Cache-Control', 'no-store');
+        $pdf = $this->get($pdfUrl)->assertOk()->assertHeader('Content-Type', 'application/pdf');
+        $this->assertStringStartsWith('%PDF', $pdf->getContent());
+        $jpg = $this->get($jpgUrl)->assertOk()->assertHeader('Content-Type', 'image/jpeg');
+        $this->assertSame(IMAGETYPE_JPEG, getimagesizefromstring($jpg->getContent())[2]);
+        $this->get($jpgUrl.'?page=999')->assertNotFound();
+        $this->assertDatabaseCount('diniyyah_ledger_snapshots', 0);
+        $this->assertDatabaseCount('report_cards', 0);
+        $this->assertDatabaseCount('tahfidz_report_entries', 2);
+        $this->assertDatabaseHas('diniyyah_scores', ['diniyyah_assessment_set_id' => $practice->id, 'score' => 0]);
+    }
+
+    public function test_class_readiness_separates_tahfidz_review_from_missing_input(): void
+    {
+        $c = $this->context();
+        TahfidzReportEntry::create(['academic_term_id' => $c['term']->id, 'student_id' => $c['student']->id, 'version' => 1,
+            'status' => 'final', 'input_by' => $c['teachers']['other']->user_id, 'recorded_by' => $c['teachers']['other']->user_id,
+            'juz_tested' => 'Juz 30', 'uas_score' => 0, 'sabaq_score' => 81, 'sabqi_score' => 82, 'manzil_score' => 83]);
+        $report = app(ClassGradeReadinessReport::class)->build($c['ct']);
+        $this->assertSame(['Tahfidz / Pemeriksaan nilai' => 'Periksa nilai Tahfidz yang sudah dikirim.'], $report['byStudent']->sole()['items']->all());
+        $this->assertSame('Wali kelas', $report['byTopic']['Tahfidz']->sole()['owner']);
+        $this->assertDatabaseCount('diniyyah_ledger_snapshots', 0);
+    }
+
+    public function test_class_readiness_shows_print_blockers_after_the_ledger_is_locked(): void
+    {
+        $c = $this->context();
+        $snapshot = app(DiniyyahLedgerGenerator::class)->generate($c['ct'], null, true);
+        app(DiniyyahLedgerWorkflow::class)->lock($snapshot, $c['teachers']['wali']->user);
+        $card = ReportCard::sole();
+
+        $report = app(ClassGradeReadinessReport::class)->build($c['ct']);
+        $this->assertSame('Peringkat pada leger terkunci', $report['ranking']);
+        $this->assertTrue($report['byTopic']->has('Rapor'));
+        $this->assertFalse($report['byTopic']->has('Tahfidz'));
+        $student = $report['byStudent']->sole();
+        $this->assertSame($c['student']->name, $student['name']);
+        $this->assertStringContainsString('Lengkapi Keputusan kenaikan kelas.', $student['items']['Rapor / Kelengkapan cetak F4']);
+        $this->assertSame('draft', $card->refresh()->status);
     }
 
     public function test_report_guide_is_read_only_scoped_by_assignment_and_uses_actual_ledger_readiness(): void

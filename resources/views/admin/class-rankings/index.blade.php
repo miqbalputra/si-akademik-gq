@@ -20,6 +20,7 @@
             @foreach($report['classes'] as $class)
                 <section class="card-lg overflow-hidden" aria-label="Peringkat {{ $class['name'] }}">
                     <header class="p-5 space-y-2"><h2 class="ui-card-title">{{ $class['name'] }}</h2><p class="text-sm text-muted">{{ !$class['snapshot_id'] ? 'Leger belum dibuat' : (in_array($class['status'], ['locked','published'], true) ? 'FINAL' : 'DRAF — belum final') }} · {{ $class['scope_label'] }} · Data per {{ $class['generated_at'] ?? '—' }}</p>
+                        <a class="inline-block text-sm underline" href="{{ route('admin.class-grade-readiness.index', ['academic_term_id' => $term->id, 'classroom_term_id' => $class['id']]) }}">Lihat kelengkapan kelas</a>
                         @if(!$selectedClassId)<div class="flex gap-3 text-sm"><a class="underline" href="{{ route('admin.class-rankings.export', ['format'=>'xlsx'] + array_replace($exportFilters, ['classroom_term_id'=>$class['id']])) }}">Excel kelas ini</a><a class="underline" href="{{ route('admin.class-rankings.export', ['format'=>'pdf'] + array_replace($exportFilters, ['classroom_term_id'=>$class['id']])) }}">PDF kelas ini</a></div>@endif
                     </header>
                     <div class="overflow-x-auto"><table class="w-full text-sm text-left"><thead><tr class="border-y border-line bg-surface-subtle">@foreach(['Peringkat','Nama / NIS','Total Diniyyah','Total Tahfidz','Total akhir','Rata-rata','Kelengkapan'] as $heading)<th scope="col" class="p-3 whitespace-nowrap">{{ $heading }}</th>@endforeach</tr></thead><tbody>

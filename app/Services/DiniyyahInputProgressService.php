@@ -13,7 +13,7 @@ class DiniyyahInputProgressService
     public function forClassroom(ClassroomTerm $classroom): array
     {
         $enrollments = $classroom->enrollments()->where('status', 'active')->forVisibleStudents()
-            ->with('student:id,name')->orderBy('roll_number')->orderBy('id')->get();
+            ->with('student:id,name,nis')->orderBy('roll_number')->orderBy('id')->get();
         $subjects = $classroom->diniyyahClassSubjects()->where('is_active', true)->where('appears_on_ledger', true)->assessed()
             ->with(['subject', 'teacherAssignments.teacher', 'assessmentSets.results' => fn ($query) => $query->whereIn('class_enrollment_id', $enrollments->modelKeys())])
             ->orderBy('sort_order')->orderBy('id')->get();

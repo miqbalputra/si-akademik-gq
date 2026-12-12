@@ -355,11 +355,51 @@ class DiniyyahScoreCalculator
 
     private function requiredComponentsComplete(Collection $components, Collection $scores, bool $allowNoRequired = false): bool
     {
-        $requiredComponents = $components->where('is_required', true)
-            ->reject(fn (DiniyyahScoreComponent $component) => $component->isSecondDailyTest());
+        $requiredComponents = $this->requiredComponents($components);
 
         return ($allowNoRequired || $requiredComponents->isNotEmpty())
             && $requiredComponents->every(fn ($component) => $scores->get($component->id)?->score !== null);
+    }
+
+    public function missingInputs(DiniyyahAssessmentSet $set, Collection $scores): array
+    {
+        $groups = match (true) {
+            $set->usesTafsirUas() => [$set->tafsirScoreGroup()],
+            $set->assessment_method === 'direct_final' => ['final'],
+            default => ['daily', 'exam'],
+        };
+        $actions = [];
+        foreach ($groups as $group) {
+            $components = $set->components->where('component_group', $group);
+            $required = $this->requiredComponents($components);
+            if ($required->isEmpty()) {
+                if ($group === 'daily' && $components->contains(fn ($component) => $component->isSecondDailyTest())) {
+                    if ($this->scoresForComponents($components, $scores)->isEmpty()) {
+                        $actions[] = 'Isi minimal satu nilai harian.';
+                    }
+                } else {
+                    $label = ['daily' => 'harian', 'exam' => 'ujian', 'final' => 'nilai akhir'][$group];
+                    $actions[] = 'Periksa konfigurasi komponen wajib '.$label.'.';
+                }
+
+                continue;
+            }
+            foreach ($required as $component) {
+                if ($scores->get($component->id)?->score === null) {
+                    $actions[] = $component->code === 'keaktifan_presensi'
+                        ? 'Periksa jurnal dan presensi untuk nilai Keaktifan/Presensi.'
+                        : 'Isi '.$component->inputLabel().'.';
+                }
+            }
+        }
+
+        return $actions ?: ['Periksa hasil perhitungan nilai akhir.'];
+    }
+
+    private function requiredComponents(Collection $components): Collection
+    {
+        return $components->where('is_required', true)
+            ->reject(fn (DiniyyahScoreComponent $component) => $component->isSecondDailyTest());
     }
 
     private function frozen(DiniyyahAssessmentSet $set): bool
