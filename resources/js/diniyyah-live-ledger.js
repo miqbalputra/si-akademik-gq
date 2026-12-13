@@ -1,3 +1,5 @@
+import { initJuzEditor } from './ledger-juz-editor';
+
 function watchDraftChanges(status) {
     const normal = status.textContent;
     let busy = false;
@@ -30,6 +32,7 @@ function watchDraftChanges(status) {
 }
 
 export function initDiniyyahLiveLedger() {
+    initJuzEditor();
     const draft = document.querySelector('[data-draft-changes]');
     if (draft) watchDraftChanges(draft);
 
@@ -66,11 +69,11 @@ export function initDiniyyahLiveLedger() {
         loading = true;
         try {
             const response = await fetch(wrapper.dataset.diniyyahLiveUrl, { headers: { Accept: 'text/html' }, cache: 'no-store' });
-            if (!response.ok || wrapper.querySelector('dialog[open]')) return;
+            if (!response.ok || document.querySelector('dialog[open]')) return;
             const partial = document.createElement('template');
             partial.innerHTML = await response.text();
             const next = partial.content.querySelector('[data-diniyyah-live-panel]');
-            if (!next || wrapper.querySelector('dialog[open]')) return;
+            if (!next || document.querySelector('dialog[open]')) return;
             // Keep the main ledger action in sync with the independently refreshed scores.
             if (current.dataset.ledgerState && next.dataset.ledgerState && current.dataset.ledgerState !== next.dataset.ledgerState) {
                 window.location.reload();

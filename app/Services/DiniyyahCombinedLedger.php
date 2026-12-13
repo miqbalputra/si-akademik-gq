@@ -46,6 +46,15 @@ class DiniyyahCombinedLedger
             foreach (self::FIELDS as $key => [$label, $field, $numeric]) {
                 $sourceId = $resolved['entry']?->id ?? (in_array($key, ['tahfidz_juz', 'tahfidz_uas']) ? $resolved['uas_id'] : $resolved['recap_id']);
                 $value = $resolved['ready'] ? $resolved['values'][$key] : null;
+                if ($key === 'tahfidz_juz' && isset($data['juz_corrections'][$row->class_enrollment_id])) {
+                    $correction = $data['juz_corrections'][$row->class_enrollment_id];
+                    if ((int) $studentId !== (int) $correction['student_id']
+                        || (filled($value) && $value !== $correction['original'])) {
+                        unset($data['juz_corrections'][$row->class_enrollment_id]);
+                    } elseif (filled($value)) {
+                        $value = $correction['text'];
+                    }
+                }
                 $values[$key] = $value;
                 $row->cells()->create([
                     'column_key' => $key, 'label' => $label, 'source_type' => 'tahfidz_snapshot', 'source_id' => $sourceId,

@@ -28,6 +28,7 @@ class DiniyyahLedgerGenerator
             if ($existingSnapshot?->revisions()->whereNull('closed_at')->exists()) {
                 throw new DomainException('Leger sedang direvisi. Gunakan Kunci Ulang Leger Diniyyah.');
             }
+            $corrections = $existingSnapshot?->snapshot_data['juz_corrections'] ?? [];
             $sealedScores = $existingSnapshot?->snapshot_data['diniyyah_sealed_scores'] ?? null;
             if ($sealedScores && $sealedScores !== app(DiniyyahCombinedLedger::class)->diniyyahFingerprint($existingSnapshot, gradesOnly: true)) {
                 throw new DomainException('Data Diniyyah berubah setelah dikunci. Hubungi Admin untuk meninjau sumber nilai.');
@@ -243,6 +244,7 @@ class DiniyyahLedgerGenerator
                         'blocking_issues' => collect($issues)->where('level', 'blocking')->count(),
                     ],
                     'issues' => $issues,
+                    'juz_corrections' => $corrections,
                 ] + $assessmentPolicy + ($sealedScores ? ['diniyyah_sealed_scores' => $sealedScores] : []),
             ]);
 

@@ -20,6 +20,12 @@
         .ledger-grid tbody tr:hover { outline:2px solid #16a34a66; outline-offset:-2px; }
         .ledger-grid .ledger-score { text-align:center; font-weight:500; white-space:nowrap; }
         .ledger-grid .ledger-missing { color:#a16207; background:color-mix(in srgb,var(--ui-surface,#fff),#eab308 8%); }
+        .ledger-grid .ledger-juz { white-space:normal; min-width:175px; max-width:330px; overflow-wrap:anywhere; }
+        .ledger-grid .ledger-juz button { margin:.25rem; }
+        @media(max-width:640px) {
+            .ledger-grid .ledger-juz { min-width:125px; max-width:135px; }
+            .ledger-grid .ledger-juz button { display:block; margin:.3rem auto 0; }
+        }
         .ledger-grid .ledger-below { color:#b45309; background:#fff7ed; font-weight:700; }
         .ledger-grid .ledger-result { font-weight:700; background:color-mix(in srgb,var(--ui-surface,#fff),#16a34a 6%); }
         @media(max-width:640px) { .ledger-grid .ledger-student { width:164px; min-width:164px; max-width:164px; }.ledger-scroll { max-height:68vh; } }
@@ -114,6 +120,14 @@
                 </div>
                 <div class="flex flex-wrap items-center gap-x-5 gap-y-2 text-theme-xs text-muted"><span><strong class="text-warning-ink">—</strong> Nilai belum ada</span>@if($combined)<span><strong>-</strong> Ujian Tahfidz tidak diadakan</span>@endif<span><span class="inline-block h-2 w-2 rounded-full bg-amber-500"></span> Nilai di bawah KKM</span><span>Geser tabel untuk melihat semua nilai.</span></div>
             </div>
+            @if ($canCorrectJuz)
+                <div class="flex flex-wrap items-center gap-3 border-b border-line px-5 py-3 text-theme-sm">
+                    <button type="button" class="btn btn-outline" @click="group='tahfidz_exam'; $nextTick(() => $el.closest('section').querySelector('.ledger-scroll').scrollLeft = 0)">Tampilkan Juz UAS Tahfidz</button>
+                    <span class="text-muted">Pilih Edit di samping juz santri sebelum mengunci rekap.</span>
+                    <span role="status" data-juz-status class="text-success-ink"></span>
+                </div>
+                @include('diniyyah.ledger.juz-editor')
+            @endif
             <div class="ledger-scroll" tabindex="0" role="region" aria-label="Tabel leger yang dapat digeser">
                 <table class="ledger-grid text-theme-sm text-body" aria-label="Data leger {{ $snapshot->classroomTerm?->name }}">
                     <thead>
@@ -131,7 +145,13 @@
                                     @php
                                         $value = $row['values'][$column['key']];
                                     @endphp
-                                    <td x-show="showGroup('{{ $column['group'] }}')" class="ledger-score {{ $column['group'] === 'summary' ? 'ledger-result' : '' }} {{ $value['missing'] ? 'ledger-missing' : ($value['below'] ? 'ledger-below' : '') }}" @if($value['below'])title="Di bawah KKM {{ (float)$column['kkm'] }}"@elseif($value['missing'])title="Nilai belum ada"@endif>{{ $value['display'] }}</td>
+                                    <td x-show="showGroup('{{ $column['group'] }}')" class="ledger-score {{ $column['key'] === 'tahfidz_juz' ? 'ledger-juz' : '' }} {{ $column['group'] === 'summary' ? 'ledger-result' : '' }} {{ $value['missing'] ? 'ledger-missing' : ($value['below'] ? 'ledger-below' : '') }}" @if($value['below'])title="Di bawah KKM {{ (float)$column['kkm'] }}"@elseif($value['missing'])title="Nilai belum ada"@endif>@if ($canCorrectJuz && $column['key'] === 'tahfidz_juz' && !$value['missing'])
+                                            <span data-juz-text>{{ $value['display'] }}</span>
+                                            <button type="button" class="rounded-lg border border-line px-3 py-2 text-theme-sm text-brand-ink"
+                                                aria-label="Edit Juz UAS Tahfidz {{ $row['name'] }}" aria-haspopup="dialog"
+                                                data-juz-edit="{{ $row['enrollment_id'] }}" data-student="{{ $row['name'] }} · {{ $row['nis'] }}"
+                                                data-original="{{ $snapshot->snapshot_data['juz_corrections'][$row['enrollment_id']]['original'] ?? $value['raw'] }}">{{ isset($snapshot->snapshot_data['juz_corrections'][$row['enrollment_id']]) ? 'Edit ✓' : 'Edit' }}</button>
+                                        @else{{ $value['display'] }}@endif</td>
                                 @endforeach
                             </tr>
                         @endforeach

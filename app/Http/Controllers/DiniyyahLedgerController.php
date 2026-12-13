@@ -7,6 +7,9 @@ use App\Models\ClassroomTerm;
 use App\Models\DiniyyahLedgerSnapshot;
 use App\Models\ReportExportRequest;
 use App\Services\DiniyyahLedgerAccess;
+use App\Services\DiniyyahKkmResolver;
+use App\Services\GradeInputAccess;
+use App\Services\TahfidzReportWorkflow;
 use App\Services\DiniyyahLedgerSyncService;
 use App\Services\DiniyyahInputProgressService;
 use App\Services\DiniyyahLedgerGenerator;
@@ -103,7 +106,10 @@ class DiniyyahLedgerController extends Controller
         $live = ! $snapshot->diniyyahIsLocked() || $revisions->isNotEmpty()
             ? app(DiniyyahInputProgressService::class)->forClassroom($snapshot->classroomTerm) : null;
 
-        return view('diniyyah.ledger.show', compact('snapshot', 'columns', 'summary', 'issues', 'exports', 'ledger', 'frozen', 'blockingReason', 'readiness', 'revisions', 'live', 'syncError'));
+        $canCorrectJuz = $snapshot->status === 'draft' && ($snapshot->snapshot_data['layout_version'] ?? '') === 'combined-v1'
+            && $revisions->isEmpty() && !$syncError && app(GradeInputAccess::class)->isOpen();
+
+        return view('diniyyah.ledger.show', compact('canCorrectJuz', 'snapshot', 'columns', 'summary', 'issues', 'exports', 'ledger', 'frozen', 'blockingReason', 'readiness', 'revisions', 'live', 'syncError'));
     }
 
     /**
@@ -149,6 +155,60 @@ class DiniyyahLedgerController extends Controller
             'Content-Disposition' => 'attachment; filename="'.$filename.'"',
             'Cache-Control' => 'private, no-store',
         ]);
+    }
+
+    public function correctJuz(Request $request, DiniyyahLedgerSnapshot $snapshot, DiniyyahKkmResolver $locks): JsonResponse
+    {
+        $user = $request->user();
+        abort_unless($this->access->allows($user, $snapshot->classroom_term_id), 403);
+        $input = $request->validate([
+            'enrollment_id' => ['required', 'integer', 'min:1'],
+            'review_version' => ['required', 'string', 'size:64'],
+            'restore' => ['sometimes', 'boolean'],
+            'text' => ['exclude_if:restore,1', 'required', 'string', 'max:255', 'regex:/\A'.TahfidzReportWorkflow::JUZ_PATTERN.'\z/u'],
+        ], [
+            'text.required' => 'Isi juz yang diujikan.',
+            'text.regex' => 'Ikuti contoh penulisan di bawah. Gunakan nomor juz 1 sampai 30.',
+            'text.max' => 'Teks maksimal 255 karakter.',
+        ]);
+
+        return $locks->withClassLocks($snapshot->classroomTerm, function () use ($snapshot, $user, $input) {
+            app(GradeInputAccess::class)->ensureOpenForWrite();
+            $ledger = DiniyyahLedgerSnapshot::whereKey($snapshot->id)->lockForUpdate()->firstOrFail();
+            abort_unless($this->access->allows($user, $ledger->classroom_term_id), 403);
+            $data = $ledger->snapshot_data;
+            if ($ledger->status !== 'draft' || ($data['layout_version'] ?? '') !== 'combined-v1'
+                || $ledger->revisions()->whereNull('closed_at')->exists()) {
+                abort(409, 'Koreksi hanya tersedia pada draf leger tanpa revisi terbuka.');
+            }
+            if (! hash_equals($ledger->reviewVersion(), $input['review_version'])
+                || app(DiniyyahLedgerSyncService::class)->needsRefresh($ledger)) {
+                abort(409, 'Data berubah. Tutup jendela ini dan muat ulang leger sebelum mengedit.');
+            }
+
+            $id = (int) $input['enrollment_id'];
+            $row = $ledger->rows()->where('class_enrollment_id', $id)->firstOrFail();
+            $enrollment = $ledger->classroomTerm->enrollments()->where('status', 'active')->forVisibleStudents()->findOrFail($id);
+            $cell = $row->cells()->where('column_key', 'tahfidz_juz')->where('source_type', 'tahfidz_snapshot')->firstOrFail();
+            abort_if(blank($cell->value_text), 409, 'Tunggu sampai data juz dari guru Tahfidz tersedia.');
+            $before = $cell->value_text;
+            $original = $data['juz_corrections'][$id]['original'] ?? $before;
+            $text = ($input['restore'] ?? false) ? $original : $input['text'];
+            if ($before !== $text) {
+                if ($text === $original) {
+                    unset($data['juz_corrections'][$id]);
+                } else {
+                    $data['juz_corrections'][$id] = ['student_id' => $enrollment->student_id, 'original' => $original, 'text' => $text];
+                }
+                $cell->update(['value_text' => $text]);
+                $ledger->update(['snapshot_data' => $data]);
+                activity('academic-data')->performedOn($ledger)->causedBy($user)
+                    ->withProperties(['enrollment_id' => $id, 'before' => $before, 'after' => $text])
+                    ->log('ledger_juz_corrected');
+            }
+
+            return response()->json(['text' => $text, 'version' => $ledger->refresh()->reviewVersion()]);
+        });
     }
 
     public function finalize(Request $request, DiniyyahLedgerSnapshot $snapshot, DiniyyahLedgerWorkflow $workflow): RedirectResponse

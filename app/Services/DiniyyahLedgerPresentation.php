@@ -53,7 +53,7 @@ class DiniyyahLedgerPresentation
             });
             $total = $values->get($combined ? 'combined_total' : 'legacy_total');
 
-            return ['number' => $row->row_number, 'name' => $row->student_name, 'nis' => $row->student_nis,
+            return ['enrollment_id' => $row->class_enrollment_id, 'number' => $row->row_number, 'name' => $row->student_name, 'nis' => $row->student_nis,
                 'search' => mb_strtolower($row->student_name.' '.$row->student_nis), 'complete' => ! $total['missing'],
                 'below' => $values->contains(fn ($v) => $v['below']),
                 'below_groups' => $columns->filter(fn ($column) => $values[$column['key']]['below'])->pluck('group')->unique()->values()->all(),

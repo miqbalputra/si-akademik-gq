@@ -253,6 +253,43 @@ class DiniyyahWorkbookWorkflowTest extends TestCase
         $this->assertSame('80.00', $c['sets']['suluk']->results()->sole()->final_score);
     }
 
+    public function test_homeroom_can_correct_juz_without_changing_sources_or_scores_and_print_it(): void
+    {
+        $c = $this->context();
+        $wali = $c['teachers']['wali']->user;
+        $ledger = app(DiniyyahLedgerGenerator::class)->generate($c['ct'], $wali->id, true);
+        $show = route('diniyyah.ledger.show', $ledger);
+        $edit = route('diniyyah.ledger.juz', $ledger);
+        $text = 'Juz 30, 29 & 28 (Al Hadid - An Najm)';
+        $input = ['text' => $text, 'review_version' => $ledger->reviewVersion(), 'enrollment_id' => $c['enrollment']->id];
+        $cells = fn () => $ledger->rows()->sole()->cells()->orderBy('column_key')->pluck('value_numeric', 'column_key')->all();
+        $scores = $cells();
+        $this->actingAs($c['teachers']['mapel']->user)->putJson($edit, $input)->assertForbidden();
+        $this->actingAs($wali)->get($show)->assertOk()->assertSee('Edit Juz UAS Tahfidz');
+        $this->putJson($edit, ['enrollment_id' => 99999] + $input)->assertNotFound();
+        $this->putJson($edit, ['text' => 'Juz 31'] + $input)->assertJsonValidationErrors('text');
+        $this->putJson($edit, $input)->assertOk()->assertJsonPath('text', $text);
+        $this->putJson($edit, $input)->assertStatus(409);
+        $this->assertSame($scores, $cells());
+        $this->assertSame('Juz 28–30', $c['uas']->fresh()->juz_tested);
+        $this->assertNotSame($input['review_version'], $ledger->refresh()->reviewVersion());
+        $c['sets']['fiqih']->update(['kkm' => 73]);
+        $this->get($show)->assertOk()->assertSee($text);
+        $this->assertSame($scores, $cells());
+        $this->putJson($edit, ['restore' => '1', 'review_version' => $ledger->refresh()->reviewVersion()] + $input)
+            ->assertOk()->assertJsonPath('text', 'Juz 28–30');
+        $this->putJson($edit, ['review_version' => $ledger->refresh()->reviewVersion()] + $input)->assertOk();
+        $c['uas']->update(['juz_tested' => 'Juz 30 & 29']);
+        $this->get($show)->assertOk()->assertSee('Juz 30 & 29')->assertDontSee($text);
+        $this->putJson($edit, ['review_version' => $ledger->refresh()->reviewVersion()] + $input)->assertOk();
+        $this->from($show)->post(route('diniyyah.ledger.lock', $ledger), ['review_version' => $ledger->refresh()->reviewVersion()])->assertSessionHasNoErrors();
+        $card = ReportCard::sole();
+        $this->assertSame($text, app(ReportCardPrintService::class)->data($card)['tahfidz']['tahfidz_juz']);
+        $this->get(route('report-cards.print', $card))->assertOk()->assertSee($text);
+        $this->get($show)->assertOk()->assertDontSee('data-juz-edit');
+        $this->putJson($edit, ['review_version' => $ledger->refresh()->reviewVersion()] + $input)->assertStatus(409);
+    }
+
     public function test_draft_auto_sync_archives_only_changed_versions_and_blocks_stale_confirmation(): void
     {
         $c = $this->context();
