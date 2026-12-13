@@ -20,6 +20,17 @@
         .cell.issue-date { padding-right: 0; }
         .cell > span { max-width: 100%; overflow-wrap: anywhere; }
         .picture { position: absolute; }
+        @php
+            $pictures = [];
+            foreach ($pages as $reportPage) {
+                foreach ($reportPage['images'] as $image) {
+                    $pictures[$image['signature'] ? 'signature' : 'logo'] = $image['src'];
+                }
+            }
+        @endphp
+        @foreach($pictures as $type => $source)
+            .picture-{{ $type }} { content: url("{{ $source }}"); }
+        @endforeach
         @media print { body { background: white; print-color-adjust: exact; -webkit-print-color-adjust: exact; } .toolbar { display: none; } .page { margin: 0; } }
     </style>
 </head>
@@ -47,7 +58,7 @@
                 <div @class(['cell', 'advice' => $cell['is_advice'] ?? false, 'issue-date' => $cell['is_issue_date'] ?? false]) style="left:{{ $cell['x'] }}px;top:{{ $cell['y'] }}px;width:{{ $cell['width'] }}px;height:{{ $cell['height'] }}px;font-family:'{{ $cell['font'] }}',Carlito,Arial,'Noto Sans Arabic',sans-serif;font-size:{{ $cell['size'] }}pt;font-weight:{{ $cell['bold'] ? 700 : 400 }};font-style:{{ $cell['italic'] ? 'italic' : 'normal' }};color:#{{ $cell['color'] }};justify-content:{{ $justify }};align-items:{{ $align }};text-align:{{ $cell['align'] === 'general' ? 'left' : $cell['align'] }};white-space:{{ $cell['wrap'] ? 'pre-line' : 'nowrap' }};{{ $cell['fill'] ? 'background:#'.$cell['fill'].';' : '' }}@foreach($cell['borders'] as $side => $thickness){{ $thickness ? 'border-'.$side.':'.$thickness.'px '.($thickness === 3 ? 'double' : 'solid').' #000;' : '' }}@endforeach"><span>{{ $cell['text'] }}</span></div>
             @endforeach
             @foreach($page['images'] as $img)
-                <img class="picture" alt="" src="{{ $img['src'] }}" style="left:{{ $img['x'] }}px;top:{{ $img['y'] }}px;width:{{ $img['width'] }}px;height:{{ $img['height'] }}px;object-fit:contain">
+                <img class="picture picture-{{ $img['signature'] ? 'signature' : 'logo' }}" alt="" style="left:{{ $img['x'] }}px;top:{{ $img['y'] }}px;width:{{ $img['width'] }}px;height:{{ $img['height'] }}px;object-fit:contain">
             @endforeach
         </div>
         </div>

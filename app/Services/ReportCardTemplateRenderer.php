@@ -209,7 +209,9 @@ class ReportCardTemplateRenderer
                 $img['y'] += $shift($img['row']);
                 $img['y'] += $offset($img['y']);
             }
-            $img['src'] = 'data:image/png;base64,'.base64_encode(file_get_contents(resource_path('report-cards/'.$file)));
+            // Share immutable template assets across all pages of a class.
+            static $sources = [];
+            $img['src'] = $sources[$file] ??= 'data:image/png;base64,'.base64_encode(file_get_contents(resource_path('report-cards/'.$file)));
             $images[] = $img;
         }
 

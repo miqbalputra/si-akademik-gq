@@ -552,14 +552,25 @@ class ReportCardF4Test extends TestCase
         $this->assertSame(2, $card->fresh()->rank_in_class);
     }
 
+    #[\PHPUnit\Framework\Attributes\RunInSeparateProcess]
     public function test_pdf_contains_one_f4_page_per_student_without_blank_pages(): void
     {
         [$snapshot, $user] = $this->context();
         app(ReportCardAutomation::class)->createMissing($snapshot, $user->id);
         $card = ReportCard::firstOrFail();
-        $pdf = app(ReportCardPrintService::class)->pdf([$card, $card]);
+        $service = app(ReportCardPrintService::class);
+        $limit = ini_set('memory_limit', '128M');
+        try {
+            $pdf = $service->pdf(array_fill(0, 21, $card));
+        } finally {
+            ini_set('memory_limit', $limit);
+        }
         $this->assertStringStartsWith('%PDF', $pdf);
-        $this->assertMatchesRegularExpression('/\/Count 2\b/', $pdf);
+        $this->assertMatchesRegularExpression('/\/Count 21\b/', $pdf);
+        foreach (['logo_file', 'principal_signature_file'] as $asset) {
+            [$width] = getimagesize(resource_path('report-cards/'.config('report-cards.'.$asset)));
+            $this->assertMatchesRegularExpression('/\/Width\s+'.$width.'\b/', $pdf);
+        }
         $this->assertMatchesRegularExpression('/\/MediaBox\s*\[0 0 612(?:\.0+)? 936(?:\.0+)?\]/', $pdf);
     }
 
