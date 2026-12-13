@@ -12,6 +12,10 @@ class ReportCardTemplateRenderer
     public function page(array $data): array
     {
         $semester = $data['semester'] === 'genap' ? 2 : 1;
+        $year = trim((string) $data['academic_year']);
+        if (preg_match('~\b(\d{4})\s*[/–—-]\s*(\d{4})\b~u', $year, $years)) {
+            $year = $years[1].'/'.$years[2];
+        }
         $layout = json_decode(file_get_contents(resource_path('report-cards/layout-v1.json')), true, flags: JSON_THROW_ON_ERROR)[$semester];
         $adviceOpeningAddress = $semester === 1 ? 'A43' : 'A45';
         $adviceBodyAddress = $semester === 1 ? 'A44' : 'A46';
@@ -74,7 +78,7 @@ class ReportCardTemplateRenderer
         $values = [
             $dateAddress => $options['issue_place'].', '.$date,
             'D8' => $data['student_name'], 'D9' => $data['student_nis'], 'D10' => $data['classroom_name'],
-            'Q8' => $semester === 1 ? '1 (Satu)' : '2 (Dua)', 'Q9' => $data['academic_year'],
+            'Q8' => $semester === 1 ? '1 (Satu)' : '2 (Dua)', 'Q9' => $year,
             'I22' => $this->number($data['subject_average'], 2),
             'A26' => $data['tahfidz']['tahfidz_juz'] ?? '—',
             ...$tahfidzScores,
@@ -113,9 +117,8 @@ class ReportCardTemplateRenderer
                 $i = $cell['practice_index'] ?? 0;
                 $line = $data['practice'][$i] ?? null;
                 $practiceArabic = $line['show_practice_arabic'] ?? false;
-                if ($cell['col'] === 1 && $practiceArabic) {
+                if ($cell['col'] === 1) {
                     $cell['wrap'] = true;
-                    $cell['practice_arabic'] = true;
                 }
                 $cell['text'] = match ($cell['col']) {
                     1 => $line ? ($line['material'] ?: $line['name']).($practiceArabic ? "\n".$line['arabic_name'] : '') : '—', 10 => $practiceScores[$i] ?? '—', default => ''
@@ -143,7 +146,7 @@ class ReportCardTemplateRenderer
             }
             $capacity = max(1, (int) floor(($cell['width'] - 4) / ($cell['size'] * 4 / 3 * .48)));
             $lineCount = 0;
-            $lines = empty($cell['practice_arabic']) ? [(string) $cell['text']] : explode("\n", (string) $cell['text']);
+            $lines = $cell['wrap'] ? explode("\n", (string) $cell['text']) : [(string) $cell['text']];
             foreach ($lines as $line) {
                 $lineCount++;
                 $length = 0;

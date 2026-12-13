@@ -86,6 +86,25 @@ class ReportCardF4Test extends TestCase
         }
     }
 
+    public function test_print_shows_only_years_and_wraps_long_practice_material_without_arabic(): void
+    {
+        [$ledger, $wali] = $this->context();
+        app(ReportCardAutomation::class)->createMissing($ledger, $wali->id);
+        $data = app(ReportCardPrintService::class)->data(ReportCard::sole());
+        $material = 'Tata cara tayamum, mengusap khuf, shalat dengan duduk dan berbaring';
+        $data['practice'][0]['material'] = $material;
+        unset($data['practice'][0]['show_practice_arabic']);
+        foreach (['ganjil' => 'Tahun Ajaran 2026/2027', 'genap' => '2026 - 2027'] as $semester => $year) {
+            $data['semester'] = $semester;
+            $data['academic_year'] = $year;
+            $cells = collect(app(ReportCardTemplateRenderer::class)->page($data)['cells'])->keyBy('address');
+            $this->assertSame('2026/2027', $cells['Q9']['text']);
+            $this->assertSame($material, $cells['A33']['text']);
+            $this->assertTrue($cells['A33']['wrap']);
+            $this->assertSame($cells['A33']['height'], $cells['J33']['height']);
+        }
+    }
+
     public function test_homeroom_title_is_rendered_from_teacher_gender_without_rewriting_the_report(): void
     {
         [$ledger, $wali] = $this->context();
