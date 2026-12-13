@@ -253,6 +253,28 @@ class DiniyyahWorkbookWorkflowTest extends TestCase
         $this->assertSame('80.00', $c['sets']['suluk']->results()->sole()->final_score);
     }
 
+    public function test_homeroom_lock_sends_integer_rank_to_the_report_card_database(): void
+    {
+        $c = $this->context();
+        $wali = $c['teachers']['wali']->user;
+        $ledger = app(DiniyyahLedgerGenerator::class)->generate($c['ct'], $wali->id, true);
+        $rank = $ledger->rows()->sole()->cells()->where('column_key', 'combined_rank')->sole();
+        $this->assertSame('1.00', $rank->value_numeric);
+
+        // SQLite silently converts decimal strings on insert, unlike PostgreSQL.
+        $ranks = [];
+        ReportCard::creating(function (ReportCard $card) use (&$ranks) {
+            $ranks[] = $card->getAttributes()['rank_in_class'];
+        });
+        $this->actingAs($wali)->from(route('diniyyah.ledger.show', $ledger))
+            ->post(route('diniyyah.ledger.lock', $ledger), ['review_version' => $ledger->reviewVersion()])
+            ->assertSessionHasNoErrors();
+
+        $this->assertSame([1], $ranks);
+        $this->assertSame('locked', $ledger->refresh()->status);
+        $this->assertSame('1.00', $rank->refresh()->value_numeric);
+    }
+
     public function test_homeroom_can_correct_juz_without_changing_sources_or_scores_and_print_it(): void
     {
         $c = $this->context();
