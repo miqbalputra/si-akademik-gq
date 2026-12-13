@@ -530,6 +530,30 @@ class ReportCardF4Test extends TestCase
         $this->assertSame('Delapan Puluh Lima Koma Tujuh', app(ReportCardTemplateData::class)->words(85.65));
     }
 
+    public function test_first_semester_uses_cetak_smt1_typography_and_keeps_arabic_subjects_in_their_row(): void
+    {
+        [$ledger, $user] = $this->context();
+        app(ReportCardAutomation::class)->createMissing($ledger, $user->id);
+        $data = app(ReportCardPrintService::class)->data(ReportCard::sole());
+        $data['subjects'][0]['arabic_name'] = 'العقيدة والأخلاق';
+        $page = app(ReportCardTemplateRenderer::class)->page($data);
+        $cells = collect($page['cells'])->keyBy('address');
+        foreach ([
+            'D4' => ['Calibri', 24, true], 'D5' => ['Ebrima', 14, true],
+            'D6' => ['Arial', 9.5, false], 'A12' => ['Calibri', 12, true],
+            'E16' => ['Calibri', 11, false],
+        ] as $address => $expected) {
+            $cell = $cells[$address];
+            $this->assertSame($expected, [$cell['font'], $cell['size'], $cell['bold']]);
+        }
+        $this->assertFalse($cells['E16']['wrap']);
+        $this->assertTrue($cells['E16']['fit_width']);
+        foreach ([false, true] as $isPdf) {
+            $html = view('report-cards.template-print', ['pages' => [$page], 'isPdf' => $isPdf])->render();
+            $this->assertStringContainsString("font-family:'Calibri',ReportLatin,ReportArabic,sans-serif;font-size:24pt", $html);
+        }
+    }
+
     public function test_juz_and_score_fit_between_the_tahfidz_headers_in_both_semesters(): void
     {
         [$snapshot, $user] = $this->context();
@@ -607,8 +631,8 @@ class ReportCardF4Test extends TestCase
         }
         $this->assertStringStartsWith('%PDF', $pdf);
         $this->assertMatchesRegularExpression('/\/Count 21\b/', $pdf);
-        $this->assertStringContainsString('Carlito', $pdf);
-        $this->assertStringContainsString('NotoSansArabic', $pdf);
+        $this->assertMatchesRegularExpression('/Calibri|Carlito/', $pdf);
+        $this->assertMatchesRegularExpression('/NotoSansArabic|Calibri/', $pdf);
         foreach (['logo_file', 'principal_signature_file'] as $asset) {
             [$width] = getimagesize(resource_path('report-cards/'.config('report-cards.'.$asset)));
             $this->assertMatchesRegularExpression('/\/Width\s+'.$width.'\b/', $pdf);

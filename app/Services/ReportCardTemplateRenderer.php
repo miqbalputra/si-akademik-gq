@@ -99,9 +99,9 @@ class ReportCardTemplateRenderer
         $words = app(ReportCardTemplateData::class);
         foreach ($cells as &$cell) {
             $cell['text'] = $values[$cell['address']] ?? $cell['text'];
-            if ($cell['address'] === 'D4') {
-                // Fit the wider Noto Sans Arabic heading between the logo and right margin.
-                $cell['size'] = 19;
+            if ($cell['address'] === 'D4' || ($cell['col'] === 5 && $cell['row'] >= 16 && $cell['row'] <= 21)) {
+                $cell['fit_width'] = true;
+                $cell['wrap'] = false;
             }
             if ($cell['address'] === 'A26') {
                 $cell['wrap'] = true;
