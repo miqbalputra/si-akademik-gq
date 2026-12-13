@@ -16,7 +16,7 @@
     }
 </style>
 <ol class="report-path" aria-label="Empat langkah cetak rapor">
-    @foreach (['Cek nilai & presensi', 'Kunci rekap', 'Tinjau rapor', 'Cetak atau unduh PDF'] as $label)
+    @foreach (['Cek nilai & presensi', 'Kunci rekap', 'Tinjau rapor', 'Cetak atau simpan PDF'] as $label)
         <li @class(['passed' => $loop->iteration < $step]) @if($loop->iteration === $step) aria-current="step" @endif>
             <b aria-hidden="true">{{ $loop->iteration < $step ? '✓' : $loop->iteration }}</b>
             <div><strong>{{ $label }}</strong><small>{{ $loop->iteration < $step ? 'Selesai' : ($loop->iteration === $step ? 'Anda di sini' : 'Berikutnya') }}</small></div>

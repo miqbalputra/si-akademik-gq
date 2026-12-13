@@ -12,8 +12,8 @@
         <a class="btn btn-primary w-full sm:w-auto" href="{{ route('report-cards.classroom', $snapshot) }}">Buka rapor kelas</a>
     @elseif ($canDownloadClass)
         <h2 id="next-report-action" class="ui-card-title text-heading">Rapor kelas siap cetak</h2>
-        <p class="text-theme-sm text-muted">{{ $readyCount }} rapor bisa dicetak pada kertas F4.</p>
-        <a class="btn btn-primary w-full sm:w-auto" href="{{ route('report-cards.classroom.pdf', $snapshot) }}">Unduh PDF seluruh kelas</a>
+        <p class="text-theme-sm text-muted">{{ $readyCount }} rapor siap dicetak pada kertas F4. Untuk menyimpan satu file, klik <strong>Cetak / Simpan PDF</strong> di pratinjau, lalu pilih <strong>Simpan sebagai PDF</strong>.</p>
+        <a class="btn btn-primary w-full sm:w-auto" href="{{ route('report-cards.classroom.print', $snapshot) }}" target="_blank" rel="noopener">Cetak seluruh kelas</a>
     @elseif ($actionableReport)
         <h2 id="next-report-action" class="ui-card-title text-heading">Lengkapi rapor</h2>
         <p class="text-theme-sm text-muted">{{ $reportIssues->count() }} rapor F4 masih perlu dilengkapi. Lihat nama santri dan alasan di bawah.</p>

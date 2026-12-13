@@ -17,7 +17,7 @@
                 <h2 class="ui-card-title">Cara cetak rapor F4</h2>
                 @include('partials.report-print-steps', ['step' => $ledgerRevisionPending ? 1 : (!$ledgerReady ? 2 : ($canPrintClass ? 4 : 3))])
                 <p class="text-theme-sm text-muted">Untuk satu santri, pilih <strong>Tinjau rapor</strong> lalu <strong>Cetak F4</strong>. Untuk satu kelas, pilih <strong>Cetak seluruh kelas</strong> setelah semua rapor F4 siap.</p>
-                <p class="text-theme-sm text-muted">Di pratinjau pilih <strong>Cetak / Simpan PDF</strong> · F4 (216 × 330 mm) · skala 100% · matikan header dan footer.</p>
+                <p class="text-theme-sm text-muted">Di pratinjau, klik <strong>Cetak / Simpan PDF</strong>. Pilih tujuan <strong>Simpan sebagai PDF</strong> atau pilih printer. Gunakan F4 (216 × 330 mm), skala 100%, tanpa header dan footer.</p>
             </section>
         @endif
         <section class="card-lg space-y-3 p-5" aria-labelledby="class-print">
@@ -47,7 +47,6 @@
                     @endif
                     @if($canPrintClass)
                         <a class="btn btn-primary" href="{{ route('report-cards.classroom.print', $snapshot) }}" target="_blank" rel="noopener">Cetak seluruh kelas</a>
-                        <a class="btn btn-outline" href="{{ route('report-cards.classroom.pdf', $snapshot) }}">Unduh PDF seluruh kelas</a>
                     @endif
                 @else<p class="text-warning-ink">Kunci leger final untuk membuat rapor otomatis.</p>@endif
             </div>

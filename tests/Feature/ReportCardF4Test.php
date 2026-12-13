@@ -79,7 +79,11 @@ class ReportCardF4Test extends TestCase
             }
             $before = $card->fresh(['lines', 'attendance', 'snapshots'])->toArray();
             $this->actingAs($user)->get(route('guru.report-workflow', ['classroom_term_id' => $snapshot->classroom_term_id]))
-                ->assertOk()->assertSee('Rapor kelas siap cetak')->assertSee('Unduh PDF seluruh kelas');
+                ->assertOk()->assertSee('Rapor kelas siap cetak')->assertSee('Cetak seluruh kelas')
+                ->assertSee(route('report-cards.classroom.print', $snapshot))->assertDontSee('Unduh PDF seluruh kelas');
+            $this->get(route('report-cards.classroom', $snapshot))->assertOk()
+                ->assertSee('Simpan sebagai PDF')->assertSee(route('report-cards.classroom.print', $snapshot))
+                ->assertDontSee(route('report-cards.classroom.pdf', $snapshot))->assertDontSee('Unduh PDF seluruh kelas');
             $this->assertSame($before, $card->fresh(['lines', 'attendance', 'snapshots'])->toArray());
             $this->assertSame(0, $automation->createMissing($snapshot->fresh(), $user->id));
             $this->assertSame($before, $card->fresh(['lines', 'attendance', 'snapshots'])->toArray());
