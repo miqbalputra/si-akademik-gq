@@ -86,6 +86,77 @@ class ReportCardF4Test extends TestCase
         }
     }
 
+    public function test_term_order_skips_absent_subjects_and_preserves_class_visibility_and_frozen_reports(): void
+    {
+        [$ledger, $wali] = $this->context();
+        $class = $ledger->classroomTerm;
+        $other = ClassroomTerm::create(['academic_term_id' => $class->academic_term_id,
+            'classroom_id' => Classroom::create(['name' => 'Kelas B'])->id, 'name' => 'Kelas B']);
+        $data = $ledger->snapshot_data;
+        $ids = [];
+        foreach (['Fiqih', 'Suluk', 'Hadis'] as $i => $name) {
+            $id = DiniyyahSubject::create(['name' => $name, 'code' => 'test-order-'.$i])->id;
+            $ids[] = $id;
+            $other->diniyyahClassSubjects()->create(['subject_id' => $id, 'assessment_method' => 'weighted']);
+            if ($i < 2) {
+                $class->diniyyahClassSubjects()->create(['subject_id' => $id, 'assessment_method' => 'weighted']);
+                $data['columns'][$i]['subject_id'] = $id;
+            }
+        }
+        $ledger->update(['snapshot_data' => $data]);
+        app(ReportCardAutomation::class)->createMissing($ledger, $wali->id);
+        $card = ReportCard::sole();
+        $before = $card->snapshots()->sole()->snapshot_data;
+        $url = route('admin.report-card-subjects.order', $class->academic_term_id);
+        $positions = [$ids[1] => 1, $ids[2] => 2, $ids[0] => 3];
+        $this->actingAs($wali, 'admin')->put($url, ['positions' => $positions])->assertForbidden();
+        Role::findOrCreate('admin', 'web');
+        $admin = User::factory()->create()->assignRole('admin');
+        $this->actingAs($admin, 'admin')->get(route('admin.report-card-subjects.index', ['academic_term_id' => $class->academic_term_id]))
+            ->assertOk()->assertSee('Urutan semua kelas')->assertSee('Hadis');
+        $this->put($url, ['positions' => array_fill_keys($ids, 1)])->assertSessionHasErrors();
+        $layout = app(\App\Services\ReportCardSubjectLayout::class);
+        $names = [$ids[0] => 'الفقه', $ids[1] => 'السلوك', $ids[2] => 'الحديث'];
+        $payload = ['positions' => $positions, 'arabic_names' => $names,
+            'names_version' => $layout->namesVersion($layout->termOptions($class->academic_term_id, []))];
+        $this->actingAs($wali, 'admin')->put($url, $payload)->assertForbidden();
+        $this->actingAs($admin, 'admin')->put($url, $payload)->assertSessionHasNoErrors();
+        $this->put($url, $payload)->assertSessionHasErrors('arabic_names');
+        $this->assertSame(['السلوك', 'الحديث', 'الفقه'], array_column($layout->options($other), 'arabic_name'));
+        $this->assertSame(['السلوك', 'الفقه'], array_column($layout->options($class), 'arabic_name'));
+        $next = AcademicTerm::create(['academic_year_id' => $ledger->academicTerm->academic_year_id, 'name' => 'Genap', 'semester' => 'genap']);
+        $nextClass = ClassroomTerm::create(['academic_term_id' => $next->id, 'classroom_id' => $class->classroom_id, 'name' => 'Kelas semester baru']);
+        $nextClass->diniyyahClassSubjects()->create(['subject_id' => $ids[0], 'assessment_method' => 'weighted']);
+        $this->assertSame([], $layout->termOrder($next->id));
+        $this->assertSame(['الفقه'], array_column($layout->options($nextClass), 'arabic_name'));
+        $this->assertSame(['السلوك', 'الفقه'], array_column(app(ReportCardPrintService::class)->data($card)['subjects'], 'arabic_name'));
+        $this->assertSame(['Suluk', 'Hadis', 'Fiqih'], array_column($layout->options($other), 'name'));
+        $this->assertSame(['Suluk', 'Fiqih'], array_column($layout->options($class), 'name'));
+        $this->get(route('admin.report-card-subjects.index', ['academic_term_id' => $class->academic_term_id, 'classroom_term_id' => $class->id]))
+            ->assertOk()->assertSee('Urutan mengikuti pengaturan semua kelas');
+        $this->actingAs($wali)->get(route('report-cards.print', $card))->assertOk()
+            ->assertSeeInOrder(['Suluk', 'السلوك', 'Fiqih', 'الفقه'])->assertDontSee('Hadis')->assertDontSee('الحديث');
+        $this->assertSame($before, $card->snapshots()->sole()->snapshot_data);
+        $classUrl = route('admin.report-card-subjects.update', $class);
+        $fields = [
+            $ids[0] => ['visible' => 0],
+            $ids[1] => ['visible' => 1],
+        ];
+        $this->actingAs($admin, 'admin')->put($classUrl, ['subjects' => $fields])->assertSessionHasNoErrors();
+        $visible = app(ReportCardPrintService::class)->data($card)['subjects'];
+        $this->assertSame(['Suluk'], array_column($visible, 'name'));
+        $this->assertSame('السلوك', $visible[0]['arabic_name']);
+        $fields[$ids[0]]['visible'] = 1;
+        $this->put($classUrl, ['subjects' => $fields])->assertSessionHasNoErrors();
+        $this->actingAs($wali);
+        app(ReportCardWorkflow::class)->lock($card, $wali);
+        $names[$ids[1]] = 'السلوك الجديد';
+        $this->actingAs($admin, 'admin')->put($url, ['positions' => array_combine($ids, [1, 2, 3]), 'arabic_names' => $names,
+            'names_version' => $layout->namesVersion($layout->termOptions($class->academic_term_id, $positions))])->assertSessionHasNoErrors();
+        $this->assertSame('السلوك', app(ReportCardPrintService::class)->data($card->fresh())['subjects'][0]['arabic_name']);
+        $this->assertSame(['Suluk', 'Fiqih'], array_column(app(ReportCardPrintService::class)->data($card->fresh())['subjects'], 'name'));
+    }
+
     public function test_admin_subject_settings_apply_to_existing_drafts_and_freeze_at_lock(): void
     {
         [$snapshot, $homeroom] = $this->context();
@@ -124,6 +195,9 @@ class ReportCardF4Test extends TestCase
         $admin = User::factory()->create()->assignRole('admin');
         $this->actingAs($admin, 'admin')->get($indexUrl)->assertOk()->assertSee('Pengaturan Mapel Rapor')->assertSee('Fiqih');
 
+        // Legacy class labels stay available until an admin sets shared labels.
+        app(\App\Services\ReportCardSubjectLayout::class)->save($classroom, $fields);
+        $fields = array_map(fn ($field) => array_diff_key($field, ['arabic_name' => true]), $fields);
         $this->from($indexUrl)->put($updateUrl, ['subjects' => $fields])->assertRedirect($indexUrl)->assertSessionHasNoErrors();
         $data = app(ReportCardPrintService::class)->data($card);
         $this->assertSame(['Suluk'], array_column($data['subjects'], 'name'));

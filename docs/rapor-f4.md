@@ -154,3 +154,13 @@ php vendor/bin/pint --dirty --test
 ```
 
 Rujukan pustaka yang diperiksa: [transaksi dan penguncian Laravel 13](https://github.com/laravel/docs/blob/13.x/queries.md), [pembacaan template PhpSpreadsheet](https://github.com/PHPOffice/PhpSpreadsheet/blob/master/docs/topics/reading-and-writing-to-file.md), [font Carlito Alpine](https://pkgs.alpinelinux.org/package/v3.23/community/armhf/font-carlito).
+
+## Urutan mata pelajaran per semester
+
+Di **Rapor → Pengaturan Mapel Rapor**, pilih periode dan **Semua kelas**. Isi nomor unik dari kecil ke besar, lalu pilih **Simpan urutan dan nama Arab**. Sebelum penyimpanan pertama, urutan per kelas tetap berlaku. Daftar awal mengikuti urutan tampil master mapel.
+
+Draf F4 memakai urutan bersama di tiap bagian. Mapel yang tidak ada atau disembunyikan dilewati dan nomor cetak berurutan. Mapel baru yang belum diatur muncul di akhir bagiannya. Pilihan tampil tetap diatur per kelas. Admin mengisi nama Arab satu kali di **Semua kelas → Simpan urutan dan nama Arab**. Nama mengikuti ID mapel di semua draf F4 lintas semester. Jika dikosongkan, draf memakai nama lama kelas atau nama bawaan mapel. Rapor terkunci atau terbit tetap memakai susunan yang tersimpan.
+
+Migrasi tambahan `2026_12_14_120000_create_report_card_subject_orders_table.php` membuat tabel baru tanpa menulis ulang data rapor.
+
+Migrasi `2026_12_14_121000_create_report_card_subject_names_table.php` menambahkan tabel nama cetak tanpa mengubah master mapel atau rapor lama.

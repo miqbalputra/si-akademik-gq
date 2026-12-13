@@ -316,6 +316,7 @@ Route::middleware(['auth:admin', 'role:admin'])->prefix('admin/kelengkapan-nilai
 
 Route::middleware(['auth:admin', 'role:admin'])->prefix('admin/mapel-rapor')->name('admin.report-card-subjects.')->group(function () {
     Route::get('/', [ReportCardSubjectSettingsController::class, 'index'])->name('index');
+    Route::put('/periode/{term}/urutan', [ReportCardSubjectSettingsController::class, 'updateOrder'])->name('order');
     Route::put('/{classroom}', [ReportCardSubjectSettingsController::class, 'update'])->name('update');
 });
 
