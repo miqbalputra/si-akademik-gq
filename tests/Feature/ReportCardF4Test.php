@@ -86,6 +86,32 @@ class ReportCardF4Test extends TestCase
         }
     }
 
+    public function test_archived_semester_variants_drive_readiness_and_print_without_rewriting_the_snapshot(): void
+    {
+        [$ledger, $wali] = $this->context('Ganjil');
+        app(ReportCardAutomation::class)->createMissing($ledger, $wali->id);
+        $card = ReportCard::sole();
+        $print = app(ReportCardPrintService::class);
+        $this->assertSame([], $print->readiness($card));
+        app(ReportCardWorkflow::class)->lock($card, $wali);
+        app(ReportCardWorkflow::class)->publish($card, $wali);
+        $snapshot = $card->snapshots()->latest('id')->firstOrFail();
+        $saved = $snapshot->snapshot_data;
+        foreach ([' Ganjil ', '1', 1, 'Semester I', null, 'Genap', '2', 2, 'Semester II'] as $value) {
+            $saved['print']['semester'] = $value;
+            $snapshot->update(['snapshot_data' => $saved]);
+            $second = in_array($value, ['Genap', '2', 2, 'Semester II'], true);
+            $page = $print->page($card);
+            $this->assertSame($second ? '2 (Dua)' : '1 (Satu)', collect($page['cells'])->firstWhere('address', 'Q8')['text']);
+            $this->assertSame($second ? ['Keputusan kenaikan kelas'] : [], $page['missing']);
+            $this->assertSame($saved, $snapshot->fresh()->snapshot_data);
+        }
+        $ledger->academicTerm->update(['semester' => '3']);
+        $saved['print']['semester'] = '3';
+        $snapshot->update(['snapshot_data' => $saved]);
+        $this->assertStringContainsString('admin', implode(' ', $print->readiness($card->fresh())));
+    }
+
     public function test_print_shows_only_years_and_wraps_long_practice_material_without_arabic(): void
     {
         [$ledger, $wali] = $this->context();

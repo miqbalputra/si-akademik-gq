@@ -45,6 +45,10 @@ class ReportCardPrintService
         }
 
         if ($data) {
+            // Preserve the archived period. Never substitute the currently active term.
+            $data['semester'] = ReportCardTemplateData::semester($data['semester'] ?? null)
+                ?? ReportCardTemplateData::semester($card->academicTerm?->semester)
+                ?? '';
             $teacher = \App\Support\ReportHomeroomName::teacher(
                 $card, $data['options']['homeroom_name'] ?? null, $data['homeroom_teacher_id'] ?? null
             );

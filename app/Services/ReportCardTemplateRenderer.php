@@ -11,7 +11,8 @@ class ReportCardTemplateRenderer
 {
     public function page(array $data): array
     {
-        $semester = $data['semester'] === 'genap' ? 2 : 1;
+        $period = ReportCardTemplateData::semester($data['semester'] ?? null);
+        $semester = $period === 'genap' ? 2 : 1;
         $year = trim((string) $data['academic_year']);
         if (preg_match('~\b(\d{4})\s*[/–—-]\s*(\d{4})\b~u', $year, $years)) {
             $year = $years[1].'/'.$years[2];
@@ -78,7 +79,7 @@ class ReportCardTemplateRenderer
         $values = [
             $dateAddress => $options['issue_place'].', '.$date,
             'D8' => $data['student_name'], 'D9' => $data['student_nis'], 'D10' => $data['classroom_name'],
-            'Q8' => $semester === 1 ? '1 (Satu)' : '2 (Dua)', 'Q9' => $year,
+            'Q8' => $period === null ? '—' : ($semester === 1 ? '1 (Satu)' : '2 (Dua)'), 'Q9' => $year,
             'I22' => $this->number($data['subject_average'], 2),
             'A26' => $data['tahfidz']['tahfidz_juz'] ?? '—',
             ...$tahfidzScores,

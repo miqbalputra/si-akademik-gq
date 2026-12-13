@@ -11,6 +11,19 @@ use App\Models\ReportCard;
 /** Freeze printable values from the ledger. Rendering never reads live scores. */
 class ReportCardTemplateData
 {
+    public static function semester(mixed $value): ?string
+    {
+        if (! is_string($value) && ! is_int($value)) {
+            return null;
+        }
+
+        return match (preg_replace('/^semester\s*/', '', strtolower(trim((string) $value)))) {
+            'ganjil', 'gasal', '1', 'i', '1 (satu)', '1 (ganjil)' => 'ganjil',
+            'genap', '2', 'ii', '2 (dua)', '2 (genap)' => 'genap',
+            default => null,
+        };
+    }
+
     public function capture(DiniyyahLedgerSnapshot $snapshot, DiniyyahLedgerRow $row, ReportCard $card): array
     {
         $cells = $row->cells->keyBy('column_key');
@@ -114,8 +127,9 @@ class ReportCardTemplateData
     public function missing(array $data): array
     {
         $missing = [];
-        if (! in_array($data['semester'], ['ganjil', 'genap'], true)) {
-            $missing[] = 'Semester yang valid';
+        $semester = self::semester($data['semester'] ?? null);
+        if ($semester === null) {
+            $missing[] = 'semester rapor (minta admin memilih Ganjil atau Genap di periode akademik)';
         }
         if (empty($data['academic_year'])) {
             $missing[] = 'Tahun ajaran';
@@ -138,7 +152,7 @@ class ReportCardTemplateData
                 $missing[] = 'Nilai / KKM '.$line['name'];
             }
         }
-        if ($data['semester'] === 'genap') {
+        if ($semester === 'genap') {
             if (empty($data['options']['promotion_status'])) {
                 $missing[] = 'Keputusan kenaikan kelas';
             }
