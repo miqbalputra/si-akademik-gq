@@ -128,6 +128,23 @@ class ReportCardF4Test extends TestCase
             $this->assertSame($material, $cells['A33']['text']);
             $this->assertTrue($cells['A33']['wrap']);
             $this->assertSame($cells['A33']['height'], $cells['J33']['height']);
+            $this->assertEqualsWithDelta($cells['A32']['y'] + $cells['A32']['height'], $cells['A33']['y'], 0.001);
+
+            $multiple = $data;
+            $multiple['practice'][] = array_replace($data['practice'][0], ['material' => 'Doa harian']);
+            $rows = collect(app(ReportCardTemplateRenderer::class)->page($multiple)['cells']);
+            $header = $rows->firstWhere('address', 'A32');
+            $bottom = $header['y'] + $header['height'];
+            $practice = $rows->where('row', 33)->chunk(2);
+            $this->assertCount(2, $practice);
+            foreach ($practice as $pair) {
+                foreach ($pair as $cell) {
+                    $this->assertEqualsWithDelta($bottom, $cell['y'], 0.001);
+                    $this->assertSame($pair->first()['height'], $cell['height']);
+                }
+                $bottom += $pair->first()['height'];
+            }
+            $this->assertEqualsWithDelta($bottom, $rows->firstWhere('address', 'A34')['y'], 0.001);
         }
     }
 
@@ -513,6 +530,29 @@ class ReportCardF4Test extends TestCase
         $this->assertSame('Delapan Puluh Lima Koma Tujuh', app(ReportCardTemplateData::class)->words(85.65));
     }
 
+    public function test_juz_and_score_fit_between_the_tahfidz_headers_in_both_semesters(): void
+    {
+        [$snapshot, $user] = $this->context();
+        app(ReportCardAutomation::class)->createMissing($snapshot, $user->id);
+        $data = app(ReportCardPrintService::class)->data(ReportCard::sole());
+        foreach (['ganjil', 'genap'] as $semester) {
+            $data['semester'] = $semester;
+            foreach (['Juz 28, 27, 26, 25 & 24', 'Juz 30, 29, 28, 27 & 26 (Adz Dzariyat - Al Fath)'] as $index => $juz) {
+                $data['tahfidz']['tahfidz_juz'] = $juz;
+                $cells = collect(app(ReportCardTemplateRenderer::class)->page($data)['cells'])->keyBy('address');
+                foreach (['A', 'J'] as $column) {
+                    $header = $cells[$column.'25'];
+                    $row = $cells[$column.'26'];
+                    $this->assertEqualsWithDelta($header['y'] + $header['height'], $row['y'], 0.001);
+                    $this->assertEqualsWithDelta($cells['A27']['y'], $row['y'] + $row['height'], 0.001);
+                }
+                $this->assertSame($juz, $cells['A26']['text']);
+                $this->assertTrue($cells['A26']['wrap']);
+                $this->assertSame($index === 1, $cells['A26']['height'] > 20);
+            }
+        }
+    }
+
     public function test_f4_total_adds_the_printed_scores_in_both_semesters(): void
     {
         [$snapshot, $user] = $this->context();
@@ -567,6 +607,8 @@ class ReportCardF4Test extends TestCase
         }
         $this->assertStringStartsWith('%PDF', $pdf);
         $this->assertMatchesRegularExpression('/\/Count 21\b/', $pdf);
+        $this->assertStringContainsString('Carlito', $pdf);
+        $this->assertStringContainsString('NotoSansArabic', $pdf);
         foreach (['logo_file', 'principal_signature_file'] as $asset) {
             [$width] = getimagesize(resource_path('report-cards/'.config('report-cards.'.$asset)));
             $this->assertMatchesRegularExpression('/\/Width\s+'.$width.'\b/', $pdf);

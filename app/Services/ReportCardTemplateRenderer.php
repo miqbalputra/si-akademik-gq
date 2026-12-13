@@ -99,6 +99,13 @@ class ReportCardTemplateRenderer
         $words = app(ReportCardTemplateData::class);
         foreach ($cells as &$cell) {
             $cell['text'] = $values[$cell['address']] ?? $cell['text'];
+            if ($cell['address'] === 'D4') {
+                // Fit the wider Noto Sans Arabic heading between the logo and right margin.
+                $cell['size'] = 19;
+            }
+            if ($cell['address'] === 'A26') {
+                $cell['wrap'] = true;
+            }
             if ($cell['address'] === $dateAddress) {
                 $cell['x'] = $adviceBody['x'];
                 $cell['width'] = $adviceBody['width'];
@@ -139,6 +146,8 @@ class ReportCardTemplateRenderer
         // Long assigned subject names, tested materials and teacher notes need
         // taller rows. Keep every following block and signature aligned.
         $growth = [];
+        // Use the same precision for lookup and comparison so a row never shifts itself.
+        $rowKey = static fn (float $y): int => (int) round($y * 1000);
         foreach ($cells as $cell) {
             $dynamicText = ($cell['row'] >= 16 && $cell['row'] <= 21 && $cell['col'] === 2)
                 || in_array($cell['address'], ['A26', 'A33', 'A36'], true);
@@ -162,14 +171,14 @@ class ReportCardTemplateRenderer
                 }
             }
             $required = $lineCount * $cell['size'] * 4 / 3 * 1.12 + 2;
-            $key = (string) $cell['y'];
+            $key = $rowKey($cell['y']);
             $growth[$key] = max($growth[$key] ?? 0, max(0, $required - $cell['height']));
         }
-        $offset = fn ($y) => array_sum(array_filter($growth, fn ($key) => (float) $key < $y, ARRAY_FILTER_USE_KEY));
+        $offset = fn ($y) => array_sum(array_filter($growth, fn ($key) => $key < $rowKey($y), ARRAY_FILTER_USE_KEY));
         foreach ($cells as &$cell) {
             $y = $cell['y'];
             $cell['y'] += $offset($y);
-            $cell['height'] += $growth[(string) $y] ?? 0;
+            $cell['height'] += $growth[$rowKey($y)] ?? 0;
         }
         unset($cell);
         $height = $layout['height'] + $extraSubjects * $subjectHeight + $extraPractice * $practiceHeight + array_sum($growth);

@@ -4,6 +4,16 @@
     <meta charset="utf-8">
     <title>Rapor {{ $pages[0]['student_name'] }}</title>
     <style>
+        {{-- Fontsource 5.3.1, OFL. Embed once so browser and offline Chromium use the same metrics. --}}
+        @foreach(['ReportLatin' => 'carlito/files/carlito-latin', 'ReportArabic' => 'noto-sans-arabic/files/noto-sans-arabic-arabic'] as $family => $font)
+            @foreach([400, 700] as $weight)
+                @font-face {
+                    font-family: '{{ $family }}';
+                    font-weight: {{ $weight }};
+                    src: url("data:font/woff2;base64,{{ base64_encode(file_get_contents(resource_path("fonts/{$font}-{$weight}-normal.woff2"))) }}") format('woff2');
+                }
+            @endforeach
+        @endforeach
         @page { size: {{ $pages[0]['paper']['width_mm'] }}mm {{ $pages[0]['paper']['height_mm'] }}mm; margin: 0; }
         * { box-sizing: border-box; }
         body { margin: 0; background: #e5e7eb; font-family: Arial, sans-serif; }
@@ -55,7 +65,7 @@
                     $justify = match($cell['align']) { 'center' => 'center', 'right' => 'flex-end', default => 'flex-start' };
                     $align = match($cell['vertical']) { 'center' => 'center', 'top' => 'flex-start', default => 'flex-end' };
                 @endphp
-                <div @class(['cell', 'advice' => $cell['is_advice'] ?? false, 'issue-date' => $cell['is_issue_date'] ?? false]) style="left:{{ $cell['x'] }}px;top:{{ $cell['y'] }}px;width:{{ $cell['width'] }}px;height:{{ $cell['height'] }}px;font-family:'{{ $cell['font'] }}',Carlito,Arial,'Noto Sans Arabic',sans-serif;font-size:{{ $cell['size'] }}pt;font-weight:{{ $cell['bold'] ? 700 : 400 }};font-style:{{ $cell['italic'] ? 'italic' : 'normal' }};color:#{{ $cell['color'] }};justify-content:{{ $justify }};align-items:{{ $align }};text-align:{{ $cell['align'] === 'general' ? 'left' : $cell['align'] }};white-space:{{ $cell['wrap'] ? 'pre-line' : 'nowrap' }};{{ $cell['fill'] ? 'background:#'.$cell['fill'].';' : '' }}@foreach($cell['borders'] as $side => $thickness){{ $thickness ? 'border-'.$side.':'.$thickness.'px '.($thickness === 3 ? 'double' : 'solid').' #000;' : '' }}@endforeach"><span>{{ $cell['text'] }}</span></div>
+                <div @class(['cell', 'advice' => $cell['is_advice'] ?? false, 'issue-date' => $cell['is_issue_date'] ?? false]) style="left:{{ $cell['x'] }}px;top:{{ $cell['y'] }}px;width:{{ $cell['width'] }}px;height:{{ $cell['height'] }}px;font-family:ReportLatin,ReportArabic,sans-serif;font-size:{{ $cell['size'] }}pt;font-weight:{{ $cell['bold'] ? 700 : 400 }};font-style:{{ $cell['italic'] ? 'italic' : 'normal' }};color:#{{ $cell['color'] }};justify-content:{{ $justify }};align-items:{{ $align }};text-align:{{ $cell['align'] === 'general' ? 'left' : $cell['align'] }};white-space:{{ $cell['wrap'] ? 'pre-line' : 'nowrap' }};{{ $cell['fill'] ? 'background:#'.$cell['fill'].';' : '' }}@foreach($cell['borders'] as $side => $thickness){{ $thickness ? 'border-'.$side.':'.$thickness.'px '.($thickness === 3 ? 'double' : 'solid').' #000;' : '' }}@endforeach"><span>{{ $cell['text'] }}</span></div>
             @endforeach
             @foreach($page['images'] as $img)
                 <img class="picture picture-{{ $img['signature'] ? 'signature' : 'logo' }}" alt="" style="left:{{ $img['x'] }}px;top:{{ $img['y'] }}px;width:{{ $img['width'] }}px;height:{{ $img['height'] }}px;object-fit:contain">
