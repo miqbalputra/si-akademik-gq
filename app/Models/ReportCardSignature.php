@@ -17,6 +17,15 @@ class ReportCardSignature extends Model
         return $this->belongsTo(ReportCard::class);
     }
 
+    public function displayName(ReportCard $card): string
+    {
+        $name = $this->person_name ?? $this->teacher?->name ?? '-';
+
+        return mb_strtolower(trim($this->role_label)) === 'wali kelas'
+            ? \App\Support\ReportHomeroomName::format($card, $name, $this->teacher_id)
+            : $name;
+    }
+
     public function teacher(): BelongsTo
     {
         return $this->belongsTo(Teacher::class);

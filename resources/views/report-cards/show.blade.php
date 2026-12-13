@@ -128,7 +128,7 @@
                     <div>
                         <p class="text-soft text-theme-xs font-normal uppercase">{{ $signature->role_label }}</p>
                         <div class="h-20"></div>
-                        <p class="font-semibold text-heading border-t border-line w-fit mx-auto pt-1 px-4">{{ $signature->person_name ?? $signature->teacher?->name ?? '-' }}</p>
+                        <p class="font-semibold text-heading border-t border-line w-fit mx-auto pt-1 px-4">{{ $signature->displayName($reportCard) }}</p>
                     </div>
                 @empty
                     <div>

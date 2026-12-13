@@ -6,6 +6,9 @@
 <x-layouts.portal title="Rapor {{ $printData['student_name'] }}" :portalLabel="$portalLabel" breadcrumb="Rapor / Tinjau">
     <div class="space-y-5">
         <header><h1 class="ui-page-title text-heading">{{ $printData['student_name'] }}</h1><p class="mt-2 text-muted">{{ $printData['student_nis'] }} · {{ $printData['classroom_name'] }} · {{ $printData['academic_year'] }} · {{ $printData['semester'] }}</p></header>
+        @if(filled($printData['options']['homeroom_name'] ?? null))
+            <p class="text-theme-sm text-muted">Wali kelas pada cetakan · <strong>{{ \App\Support\ReportHomeroomName::format($reportCard, $printData['options']['homeroom_name'], $printData['homeroom_teacher_id'] ?? null) }}</strong></p>
+        @endif
         @if(in_array($reportCard->status, ['locked', 'published'], true) && !empty($printData['options']['issue_date']))
             <p class="text-theme-sm text-muted">Tanggal rapor pada cetakan {{ \Carbon\Carbon::parse($printData['options']['issue_date'])->locale('id')->translatedFormat('d F Y') }}</p>
         @endif
@@ -38,7 +41,7 @@
             <div class="grid gap-4 md:grid-cols-2">
                 <div class="ui-field"><span>Tanggal rapor (ditentukan admin)</span><p>{{ $printData['options']['issue_date'] ?? 'Admin belum menetapkan tanggal rapor periode ini.' }}</p></div>
                 <div class="ui-field"><span>Nama kepala sekolah (tetap)</span><p>{{ $printData['options']['principal_name'] }}</p><p class="text-theme-xs text-muted">Tanda tangan tercantum otomatis pada cetakan rapor.</p></div>
-                @foreach(['issue_place'=>'Tempat penerbitan','homeroom_name'=>'Nama wali kelas','principal_title'=>'Jabatan kepala'] as $key=>$label)
+                @foreach(['issue_place'=>'Tempat penerbitan','homeroom_name'=>'Nama wali kelas (sapaan otomatis saat dicetak)','principal_title'=>'Jabatan kepala'] as $key=>$label)
                 <label class="ui-field"><span>{{ $label }} · Wajib</span><input type="text" name="{{ $key }}" value="{{ old($key, $printData['options'][$key]) }}" class="form-input" maxlength="{{ $key === 'issue_place' ? 80 : 100 }}"></label>
                 @endforeach
                 @if($printData['semester'] === 'genap')

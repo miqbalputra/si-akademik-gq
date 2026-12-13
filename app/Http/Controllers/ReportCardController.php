@@ -133,7 +133,9 @@ class ReportCardController extends Controller
             ->first();
 
         // Archived PDFs can predate a correction made by the admin.
-        if ($existingPdf?->pdf_path && ! $reportCard->finalPeriodDate() && Storage::disk('local')->exists($existingPdf->pdf_path)) {
+        $titleChanged = $reportCard->signatures->contains(fn ($signature) =>
+            $signature->displayName($reportCard) !== ($signature->person_name ?? $signature->teacher?->name ?? '-'));
+        if ($existingPdf?->pdf_path && ! $titleChanged && ! $reportCard->finalPeriodDate() && Storage::disk('local')->exists($existingPdf->pdf_path)) {
             return Storage::disk('local')->download(
                 $existingPdf->pdf_path,
                 "Rapor-{$reportCard->student?->nis}-{$reportCard->student?->name}.pdf"

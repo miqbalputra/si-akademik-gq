@@ -54,6 +54,10 @@ class ReportCardPrintService
             throw new DomainException('Rapor lama tetap tersedia melalui cetakan arsip.');
         }
 
+        $data['options']['homeroom_name'] = \App\Support\ReportHomeroomName::format(
+            $card, $data['options']['homeroom_name'] ?? null, $data['homeroom_teacher_id'] ?? null
+        );
+
         return app(ReportCardTemplateRenderer::class)->page($data);
     }
 

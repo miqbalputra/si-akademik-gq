@@ -86,6 +86,43 @@ class ReportCardF4Test extends TestCase
         }
     }
 
+    public function test_homeroom_title_is_rendered_from_teacher_gender_without_rewriting_the_report(): void
+    {
+        [$ledger, $wali] = $this->context();
+        $teacher = $wali->teacher;
+        $teacher->update(['name' => 'Dani Prayitno', 'gender' => 'male']);
+        app(ReportCardAutomation::class)->createMissing($ledger, $wali->id);
+        $card = ReportCard::sole();
+        $print = route('report-cards.print', $card);
+        $this->actingAs($wali)->get($print)->assertOk()->assertSee('Ustadz Dani Prayitno');
+        $this->get(route('report-cards.show', $card))->assertOk()->assertSee('Ustadz Dani Prayitno');
+        $this->get(route('report-cards.classroom.print', $ledger))->assertOk()->assertSee('Ustadz Dani Prayitno');
+        $this->assertSame('Dani Prayitno', $teacher->fresh()->name);
+        $this->assertSame('Dani Prayitno', app(ReportCardPrintService::class)->data($card)['options']['homeroom_name']);
+        app(ReportCardWorkflow::class)->lock($card, $wali);
+        app(ReportCardWorkflow::class)->publish($card, $wali);
+        $snapshot = $card->snapshots()->latest('id')->firstOrFail();
+        $old = $snapshot->snapshot_data;
+        unset($old['print']['homeroom_teacher_id']);
+        $snapshot->update(['snapshot_data' => $old]);
+        $this->get($print)->assertOk()->assertSee('Ustadz Dani Prayitno');
+        $this->assertSame($old, $snapshot->fresh()->snapshot_data);
+        $teacher->update(['name' => 'Guru Lain', 'gender' => 'female']);
+        $this->get($print)->assertOk()->assertDontSee('Ustadzah Dani Prayitno')->assertSee('Dani Prayitno');
+    }
+
+    public function test_female_homeroom_title_is_not_duplicated_on_second_semester_prints(): void
+    {
+        [$ledger, $wali] = $this->context('genap');
+        $wali->teacher->update(['name' => 'Inas Zafirah', 'gender' => 'female']);
+        app(ReportCardAutomation::class)->createMissing($ledger, $wali->id);
+        $card = ReportCard::sole();
+        $url = route('report-cards.print', $card);
+        $this->actingAs($wali)->get($url)->assertOk()->assertSee('Ustadzah Inas Zafirah');
+        app(ReportCardPrintOptions::class)->save($card, ['homeroom_name' => 'Ustadzah Inas Zafirah'], $wali);
+        $this->get($url)->assertOk()->assertSee('Ustadzah Inas Zafirah')->assertDontSee('Ustadzah Ustadzah');
+    }
+
     public function test_term_order_skips_absent_subjects_and_preserves_class_visibility_and_frozen_reports(): void
     {
         [$ledger, $wali] = $this->context();

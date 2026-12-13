@@ -21,9 +21,10 @@ class ReportCardTemplateData
         $snapshot->loadMissing('academicTerm.academicYear', 'classroomTerm.homeroomAssignments.teacher');
         $teachers = $snapshot->classroomTerm->homeroomAssignments
             ->filter(fn ($a) => (! $a->starts_at || $a->starts_at->lte(today())) && (! $a->ends_at || $a->ends_at->gte(today())))
-            ->pluck('teacher.name')->filter()->unique()->values();
+            ->pluck('teacher')->filter(fn ($teacher) => filled($teacher?->name))->unique('id')->values();
 
         return app(ReportCardSubjectLayout::class)->apply([
+            'homeroom_teacher_id' => $teachers->count() === 1 ? $teachers->first()->id : null,
             'ledger_snapshot_id' => $snapshot->id,
             'date_policy' => 'admin-period-v1',
             'note_policy' => 'top-three-v2',
@@ -40,7 +41,7 @@ class ReportCardTemplateData
             'options' => [
                 'issue_date' => $snapshot->academicTerm->report_issue_date?->format('Y-m-d'),
                 'issue_place' => config('report-cards.issue_place'),
-                'homeroom_name' => $teachers->count() === 1 ? $teachers->first() : null,
+                'homeroom_name' => $teachers->count() === 1 ? $teachers->first()->name : null,
                 'principal_name' => config('report-cards.principal_name'),
                 'principal_title' => config('report-cards.principal_title'),
                 'note' => $card->homeroom_note,

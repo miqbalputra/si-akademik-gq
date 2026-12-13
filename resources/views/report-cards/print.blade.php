@@ -300,7 +300,7 @@
                 <div>
                     <p>{{ $signature->role_label }}</p>
                     <div class="signature-space"></div>
-                    <span class="signature-name">{{ $signature->person_name ?? $signature->teacher?->name ?? '-' }}</span>
+                    <span class="signature-name">{{ $signature->displayName($reportCard) }}</span>
                 </div>
             @empty
                 <div>
