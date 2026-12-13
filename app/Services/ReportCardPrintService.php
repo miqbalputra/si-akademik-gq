@@ -44,6 +44,16 @@ class ReportCardPrintService
             $data['options']['issue_date'] = $card->academicTerm()->first()?->report_issue_date?->format('Y-m-d');
         }
 
+        if ($data) {
+            $teacher = \App\Support\ReportHomeroomName::teacher(
+                $card, $data['options']['homeroom_name'] ?? null, $data['homeroom_teacher_id'] ?? null
+            );
+            if ($teacher && filled($teacher->name)) {
+                $data['homeroom_teacher_id'] = $teacher->id;
+                $data['options']['homeroom_name'] = $teacher->name;
+            }
+        }
+
         return $data;
     }
 

@@ -107,8 +107,47 @@ class ReportCardF4Test extends TestCase
         $snapshot->update(['snapshot_data' => $old]);
         $this->get($print)->assertOk()->assertSee('Ustadz Dani Prayitno');
         $this->assertSame($old, $snapshot->fresh()->snapshot_data);
+        $teacher->update(['name' => 'Dani Prayitno, S.Pd.']);
+        $this->get($print)->assertOk()->assertSee('Ustadz Dani Prayitno, S.Pd.');
+        $this->assertSame($old, $snapshot->fresh()->snapshot_data);
         $teacher->update(['name' => 'Guru Lain', 'gender' => 'female']);
         $this->get($print)->assertOk()->assertDontSee('Ustadzah Dani Prayitno')->assertSee('Dani Prayitno');
+    }
+
+    public function test_locked_and_published_reports_follow_original_teacher_profile_without_writing_history(): void
+    {
+        [$ledger, $wali] = $this->context();
+        $teacher = $wali->teacher;
+        $teacher->update(['name' => 'Dani Prayitno', 'gender' => 'male']);
+        app(ReportCardAutomation::class)->createMissing($ledger, $wali->id);
+        $card = ReportCard::sole();
+        $print = route('report-cards.print', $card);
+        $this->actingAs($wali)->get(route('report-cards.show', $card))->assertDontSee('name="homeroom_name"', false);
+        app(ReportCardWorkflow::class)->lock($card, $wali);
+        $teacher->update(['name' => 'Dani Prayitno, S.Pd.']);
+        $this->get($print)->assertOk()->assertSee('Ustadz Dani Prayitno, S.Pd.');
+        app(ReportCardWorkflow::class)->publish($card, $wali);
+        $before = $card->fresh(['snapshots', 'lines', 'attendance'])->toArray();
+        $teacher->update(['name' => 'Ustadz Dani Prayatno, S.Pd., M.Pd.']);
+        foreach ([$print, route('report-cards.classroom.print', $ledger), route('report-cards.show', $card)] as $url) {
+            $this->get($url)->assertOk()->assertSee('Ustadz Dani Prayatno, S.Pd., M.Pd.')->assertDontSee('Ustadz Ustadz');
+        }
+        $this->assertSame($before, $card->fresh(['snapshots', 'lines', 'attendance'])->toArray());
+        $signature = new \App\Models\ReportCardSignature(['role_label' => 'Wali Kelas', 'teacher_id' => $teacher->id, 'person_name' => 'Dani Prayitno']);
+        $this->assertSame('Ustadz Dani Prayatno, S.Pd., M.Pd.', $signature->displayName($card));
+        $signature->role_label = 'Kepala Sekolah';
+        $this->assertSame('Dani Prayitno', $signature->displayName($card));
+    }
+
+    public function test_legacy_report_keeps_original_name_when_two_profiles_match(): void
+    {
+        [$ledger, $wali] = $this->context();
+        $wali->teacher->update(['name' => 'Inas Zafirah, S.Pd.', 'gender' => 'female']);
+        $other = Teacher::create(['user_id' => User::factory()->create()->id, 'name' => 'Inas Zafirah, M.Pd.', 'gender' => 'female', 'status' => 'active']);
+        HomeroomAssignment::create(['classroom_term_id' => $ledger->classroom_term_id, 'teacher_id' => $other->id]);
+        $card = new ReportCard(['classroom_term_id' => $ledger->classroom_term_id]);
+        $this->assertSame('Inas Zafirah', \App\Support\ReportHomeroomName::format($card, 'Inas Zafirah'));
+        $this->assertSame('Ustadzah Inas Zafirah, S.Pd.', \App\Support\ReportHomeroomName::format($card, 'Inas Zafirah', $wali->teacher->id));
     }
 
     public function test_female_homeroom_title_is_not_duplicated_on_second_semester_prints(): void

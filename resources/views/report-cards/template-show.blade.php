@@ -41,7 +41,12 @@
             <div class="grid gap-4 md:grid-cols-2">
                 <div class="ui-field"><span>Tanggal rapor (ditentukan admin)</span><p>{{ $printData['options']['issue_date'] ?? 'Admin belum menetapkan tanggal rapor periode ini.' }}</p></div>
                 <div class="ui-field"><span>Nama kepala sekolah (tetap)</span><p>{{ $printData['options']['principal_name'] }}</p><p class="text-theme-xs text-muted">Tanda tangan tercantum otomatis pada cetakan rapor.</p></div>
-                @foreach(['issue_place'=>'Tempat penerbitan','homeroom_name'=>'Nama wali kelas (sapaan otomatis saat dicetak)','principal_title'=>'Jabatan kepala'] as $key=>$label)
+                @if (empty($printData['homeroom_teacher_id']) || blank($printData['options']['homeroom_name'] ?? null))
+                    <label class="ui-field"><span>Nama wali kelas · Wajib</span><input type="text" name="homeroom_name" value="{{ old('homeroom_name', $printData['options']['homeroom_name'] ?? '') }}" class="form-input" maxlength="100"></label>
+                @else
+                    <p class="text-theme-sm text-muted">Nama dan gelar wali kelas mengikuti profil guru. Jika ada kesalahan, minta Admin memperbarui profil tersebut.</p>
+                @endif
+                @foreach(['issue_place'=>'Tempat penerbitan','principal_title'=>'Jabatan kepala'] as $key=>$label)
                 <label class="ui-field"><span>{{ $label }} · Wajib</span><input type="text" name="{{ $key }}" value="{{ old($key, $printData['options'][$key]) }}" class="form-input" maxlength="{{ $key === 'issue_place' ? 80 : 100 }}"></label>
                 @endforeach
                 @if($printData['semester'] === 'genap')

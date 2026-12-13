@@ -164,3 +164,7 @@ Draf F4 memakai urutan bersama di tiap bagian. Mapel yang tidak ada atau disembu
 Migrasi tambahan `2026_12_14_120000_create_report_card_subject_orders_table.php` membuat tabel baru tanpa menulis ulang data rapor.
 
 Migrasi `2026_12_14_121000_create_report_card_subject_names_table.php` menambahkan tabel nama cetak tanpa mengubah master mapel atau rapor lama.
+
+## Nama wali kelas pada cetakan
+
+Nama, gelar, dan sapaan mengikuti profil guru saat rapor dibuka atau dicetak ulang, termasuk setelah dikunci dan diterbitkan. Rapor memakai ID guru yang tercatat saat dibuat. Jika belum ada ID, nama tanpa sapaan dan gelar dicocokkan dengan penugasan kelas pada periode dan tanggal pembuatan rapor. Jika tidak ada kecocokan tunggal, nama tersimpan tetap dipakai. File PDF yang telah diunduh tidak berubah.
