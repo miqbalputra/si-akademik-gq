@@ -6,6 +6,9 @@
 <x-layouts.portal title="Rapor {{ $printData['student_name'] }}" :portalLabel="$portalLabel" breadcrumb="Rapor / Tinjau">
     <div class="space-y-5">
         <header><h1 class="ui-page-title text-heading">{{ $printData['student_name'] }}</h1><p class="mt-2 text-muted">{{ $printData['student_nis'] }} · {{ $printData['classroom_name'] }} · {{ $printData['academic_year'] }} · {{ $printData['semester'] }}</p></header>
+        @if(in_array($reportCard->status, ['locked', 'published'], true) && !empty($printData['options']['issue_date']))
+            <p class="text-theme-sm text-muted">Tanggal rapor pada cetakan {{ \Carbon\Carbon::parse($printData['options']['issue_date'])->locale('id')->translatedFormat('d F Y') }}</p>
+        @endif
         @if(session('status'))<div class="inline-feedback inline-feedback-success" role="status">{{ session('status') }}</div>@endif
         @if($errors->any())<div class="inline-feedback inline-feedback-error" role="alert">{{ $errors->first() }}</div>@endif
         <div class="flex flex-wrap gap-2">

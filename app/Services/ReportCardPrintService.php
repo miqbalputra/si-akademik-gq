@@ -37,7 +37,10 @@ class ReportCardPrintService
                 $data = app(ReportCardSubjectLayout::class)->apply($data, $classroom);
             }
         }
-        if ($data && ($data['date_policy'] ?? '') === 'admin-period-v1' && $card->status === 'draft') {
+        if ($data && ($periodDate = $card->finalPeriodDate())) {
+            // Apply corrections at render time without rewriting the signed snapshot.
+            $data['options']['issue_date'] = $periodDate->format('Y-m-d');
+        } elseif ($data && ($data['date_policy'] ?? '') === 'admin-period-v1' && $card->status === 'draft') {
             $data['options']['issue_date'] = $card->academicTerm()->first()?->report_issue_date?->format('Y-m-d');
         }
 

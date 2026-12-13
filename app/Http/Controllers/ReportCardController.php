@@ -132,7 +132,8 @@ class ReportCardController extends Controller
             ->latest('id')
             ->first();
 
-        if ($existingPdf?->pdf_path && Storage::disk('local')->exists($existingPdf->pdf_path)) {
+        // Archived PDFs can predate a correction made by the admin.
+        if ($existingPdf?->pdf_path && ! $reportCard->finalPeriodDate() && Storage::disk('local')->exists($existingPdf->pdf_path)) {
             return Storage::disk('local')->download(
                 $existingPdf->pdf_path,
                 "Rapor-{$reportCard->student?->nis}-{$reportCard->student?->name}.pdf"

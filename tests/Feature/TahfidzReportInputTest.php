@@ -351,7 +351,7 @@ class TahfidzReportInputTest extends TestCase
         $this->assertSame('draft', $snapshot->fresh()->status);
     }
 
-    public function test_admin_date_changes_only_new_drafts_and_freezes_on_lock_while_archives_are_untouched(): void
+    public function test_admin_date_applies_to_final_reports_without_rewriting_snapshots(): void
     {
         [$user, $enrollment, $term, $class] = $this->context();
         $card = ReportCard::create(['academic_term_id' => $term->id, 'classroom_term_id' => $class->id, 'class_enrollment_id' => $enrollment->id, 'student_id' => $enrollment->student_id, 'report_type' => 'diniyyah', 'status' => 'draft']);
@@ -367,6 +367,12 @@ class TahfidzReportInputTest extends TestCase
         $this->assertSame('2026-12-21', $service->data($card)['options']['issue_date']);
         app(ReportCardWorkflow::class)->lock($card, $admin);
         $term->update(['report_issue_date' => '2026-12-22']);
+        $this->assertSame('2026-12-22', $service->data($card)['options']['issue_date']);
+        $this->assertSame('2026-12-21', $card->fresh()->issue_date->format('Y-m-d'));
+        $card->update(['status' => 'published', 'published_at' => now(), 'published_by' => $admin->id]);
+        $term->update(['report_issue_date' => '2026-12-24']);
+        $this->assertSame('2026-12-24', $service->data($card)['options']['issue_date']);
+        $term->update(['report_issue_date' => null]);
         $this->assertSame('2026-12-21', $service->data($card)['options']['issue_date']);
         $this->assertSame('2025-12-16', $old->fresh()->snapshot_data['print']['options']['issue_date']);
         $this->actingAs($user);

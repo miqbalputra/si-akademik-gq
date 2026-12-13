@@ -86,7 +86,7 @@ Formula template asli di A36 menyebut peringkat 1–2 pada semester ganjil dan 1
 - Sesudah pemeriksaan, wali kelas **menyegarkan leger**, kemudian menguncinya. Perubahan nilai atau pemeriksaan setelah leger disegarkan membuat fingerprint berubah sehingga leger harus disegarkan lagi. Leger/rapor terkunci menolak isian final baru untuk kelas itu.
 - Ketidakhadiran tetap berasal dari `student_attendances` aplikasi (Sakit/Izin/Alpa), direkap menurut periode dan enrollment, lalu dibekukan pada leger final. Perubahan presensi sebelum penguncian terdeteksi dan meminta penyegaran. Rapor lama tidak diganti dengan rekap live yang berbeda ketika dicetak ulang.
 
-Tanggal rapor bukan tanggal akhir periode. Admin menetapkannya sendiri pada pengaturan periode; tanpa tanggal ini rapor baru belum siap cetak. Draf baru mengikuti pengaturan admin, lalu tanggal dibekukan saat rapor dikunci. Rapor lama tanpa `date_policy=admin-period-v1`, dan semua rapor yang sudah terkunci/terbit, mempertahankan tanggal tersimpan. Menyimpan pelengkap lain tidak mengubah tanggal arsip.
+Tanggal rapor bukan tanggal akhir periode. Admin menetapkannya sendiri pada pengaturan periode; tanpa tanggal ini rapor baru belum siap cetak. Draf baru serta semua rapor terkunci atau terbit mengikuti tanggal terbaru dari periode masing-masing saat ditampilkan, dicetak atau diunduh ulang. Jika tanggal periode kosong, rapor terkunci dan terbit memakai tanggal tersimpan. Riwayat asli dan berkas yang sudah diunduh tidak berubah. Menyimpan pelengkap lain tidak mengubah tanggal arsip.
 
 ### Temuan formula Excel
 

@@ -40,7 +40,7 @@
                     <dt class="text-soft">Tahun Pelajaran</dt>
                     <dd class="text-heading">{{ $reportCard->academicTerm?->academicYear?->name }}</dd>
                     <dt class="text-soft">Tanggal Terbit</dt>
-                    <dd class="text-heading">{{ $reportCard->issue_date?->locale('id')->translatedFormat('d F Y') ?? '-' }}</dd>
+                    <dd class="text-heading">{{ ($reportCard->finalPeriodDate() ?? $reportCard->issue_date)?->locale('id')->translatedFormat('d F Y') ?? '-' }}</dd>
                 </dl>
             </section>
 

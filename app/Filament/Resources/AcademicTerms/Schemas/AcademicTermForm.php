@@ -26,7 +26,7 @@ class AcademicTermForm
                     ->required(),
                 DatePicker::make('starts_at')->label('Dimulai Pada'),
                 DatePicker::make('ends_at')->label('Selesai Pada'),
-                DatePicker::make('report_issue_date')->label('Tanggal Rapor')->helperText('Ditetapkan admin untuk rapor baru pada periode ini. Rapor lama/terkunci tetap memakai tanggal tersimpan.'),
+                DatePicker::make('report_issue_date')->label('Tanggal Rapor')->helperText('Berlaku untuk semua kelas pada periode ini, termasuk saat mencetak ulang rapor yang sudah dikunci atau diterbitkan.'),
                 Select::make('tahfidz_report_mode')->label('Cara mengisi nilai Tahfidz')
                     ->options(AcademicTerm::TAHFIDZ_REPORT_MODES)
                     ->default(AcademicTerm::TAHFIDZ_HALAQAH)

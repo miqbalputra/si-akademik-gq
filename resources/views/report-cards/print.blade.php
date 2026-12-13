@@ -222,7 +222,7 @@
                 <dt>Status</dt>
                 <dd>{{ \App\Support\UiLabel::statusLabel($reportCard->status) }}</dd>
                 <dt>Tanggal</dt>
-                <dd>{{ $reportCard->issue_date?->format('d M Y') ?? $reportCard->published_at?->format('d M Y') ?? '-' }}</dd>
+                <dd>{{ ($reportCard->finalPeriodDate() ?? $reportCard->issue_date)?->format('d M Y') ?? $reportCard->published_at?->format('d M Y') ?? '-' }}</dd>
             </dl>
         </section>
 

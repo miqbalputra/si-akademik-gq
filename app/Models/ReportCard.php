@@ -17,6 +17,15 @@ class ReportCard extends Model
 
     private bool $revisionTransitionAuthorized = false;
 
+    public function finalPeriodDate(): ?\Illuminate\Support\Carbon
+    {
+        if (! in_array($this->status, ['locked', 'published'], true)) {
+            return null;
+        }
+
+        return $this->academicTerm()->first()?->report_issue_date;
+    }
+
     protected static function booted(): void
     {
         static::creating(function (ReportCard $reportCard): void {
