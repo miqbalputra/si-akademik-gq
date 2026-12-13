@@ -169,6 +169,40 @@ class DiniyyahWorkbookWorkflowTest extends TestCase
         $this->assertDatabaseCount('diniyyah_ledger_snapshots', 0);
     }
 
+    public function test_admin_dashboard_checks_complete_reports_and_links_to_class_details_without_writing(): void
+    {
+        $c = $this->context();
+        $this->actingAs($c['teachers']['wali']->user, 'admin');
+        $this->assertFalse(\App\Filament\Widgets\ReportReadiness::canView());
+        $admin = User::factory()->create();
+        $admin->assignRole('admin');
+        $this->actingAs($admin, 'admin');
+        $c['term']->update(['is_active' => true, 'report_issue_date' => '2026-06-20']);
+        $c['ct']->diniyyahClassSubjects()->update(['kkm' => 70]);
+        $url = route('admin.class-grade-readiness.index', ['academic_term_id' => $c['term']->id, 'classroom_term_id' => $c['ct']->id]);
+        \Livewire\Livewire::test(\App\Filament\Widgets\ReportReadiness::class)
+            ->assertSee('0 dari 1 kelas siap cetak')->assertSee($url)->assertSee($c['ct']->name);
+        $this->assertDatabaseCount('diniyyah_ledger_snapshots', 0);
+        $snapshot = app(DiniyyahLedgerGenerator::class)->generate($c['ct'], null, true);
+        app(DiniyyahLedgerWorkflow::class)->lock($snapshot, $c['teachers']['wali']->user);
+        $card = ReportCard::sole();
+        $this->get($url)->assertOk()->assertSee('Belum siap cetak')->assertSee('Keputusan kenaikan kelas');
+        app(\App\Services\ReportCardPrintOptions::class)->save($card, ['promotion_status' => 'promoted', 'next_class' => 'M6'], $admin);
+        $this->assertSame([], app(\App\Services\ReportCardPrintService::class)->readiness($card));
+        $before = $card->snapshots()->count();
+        \Livewire\Livewire::test(\App\Filament\Widgets\ReportReadiness::class)
+            ->assertSee('1 dari 1 kelas siap cetak')->assertSee('Siap cetak');
+        $this->get($url)->assertOk()->assertSee('Siap cetak');
+        $cells = $snapshot->rows()->sole()->cells();
+        $this->assertSame(1, (clone $cells)->where('column_key', 'tahfidz_uas')->update(['value_numeric' => null, 'value_text' => null]));
+        $key = collect($snapshot->snapshot_data['columns'])->firstWhere('source_type', 'diniyyah_assessment_set')['key'];
+        $this->assertSame(1, (clone $cells)->where('column_key', $key)->update(['value_numeric' => null]));
+        \Livewire\Livewire::test(\App\Filament\Widgets\ReportReadiness::class)
+            ->assertSee('0 dari 1 kelas siap cetak')->assertSee('Diniyyah, Tahfidz');
+        $this->assertSame($before, $card->snapshots()->count());
+        $this->assertSame('draft', $card->fresh()->status);
+    }
+
     public function test_class_readiness_shows_print_blockers_after_the_ledger_is_locked(): void
     {
         $c = $this->context();

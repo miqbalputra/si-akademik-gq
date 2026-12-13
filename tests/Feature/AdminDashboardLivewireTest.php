@@ -19,6 +19,7 @@ class AdminDashboardLivewireTest extends TestCase
     public static function dashboardWidgets(): array
     {
         return [
+            'admin report readiness' => ['admin', 'report-readiness', 'Kesiapan Cetak Rapor'],
             'admin school statistics' => ['admin', 'school-overview-stats', 'Ringkasan Sekolah'],
             'admin diniyyah statistics' => ['admin', 'diniyyah-workflow-stats', 'Alur Diniyyah'],
             'admin tahfidz statistics' => ['admin', 'tahfidz-workflow-stats', 'Koordinasi Tahfidz'],

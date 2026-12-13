@@ -118,6 +118,7 @@ class ClassGradeReadinessReport
 
         $report = compact('classroomName', 'term', 'homeroomNames', 'generatedAt', 'ranking', 'byTopic', 'byStudent', 'students', 'subjects', 'locked')
             + ['studentCount' => $students->count(), 'issueCount' => count($issues)];
+        $report['readyToPrint'] = $locked && $students->isNotEmpty() && $byTopic->isEmpty();
         $message = $this->message($report);
         $recipients = $homerooms->map(fn ($teacher) => [
             'name' => $teacher->name,

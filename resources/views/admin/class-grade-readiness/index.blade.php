@@ -56,6 +56,26 @@
                         @endif
                     </div>
                 </div>
+                <div class="mt-4 space-y-2">
+                    @if ($report['readyToPrint'])
+                        <span class="badge badge-green">Siap cetak</span>
+                    @else
+                        <h3 class="font-semibold">Belum siap cetak</h3>
+                        @foreach ($report['byTopic'] as $topic => $issues)
+                            <details class="rounded-lg border border-line p-3 text-sm">
+                                <summary class="cursor-pointer font-semibold">{{ $topic }} · {{ $issues->count() }} kendala</summary>
+                                @foreach ($issues as $issue)
+                                    <p class="mt-2"><strong>{{ $issue['item'] }}</strong> · {{ $issue['action'] }}
+                                        @if ($issue['owner']) ({{ $issue['owner'] }}) @endif
+                                    </p>
+                                    @if ($issue['students'])
+                                        <p class="text-muted">{{ implode(', ', $issue['students']) }}</p>
+                                    @endif
+                                @endforeach
+                            </details>
+                        @endforeach
+                    @endif
+                </div>
                 @if ($jpgPageCount === 0)
                     <p class="mt-3 text-sm text-warning-ink">Unduhan JPG memerlukan GD dan font laporan di server.</p>
                 @endif
