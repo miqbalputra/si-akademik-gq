@@ -37,6 +37,11 @@ export function initDiniyyahLiveLedger() {
             partial.innerHTML = await response.text();
             const next = partial.content.querySelector('[data-diniyyah-live-panel]');
             if (!next || wrapper.querySelector('dialog[open]')) return;
+            // Keep the main ledger action in sync with the independently refreshed scores.
+            if (current.dataset.ledgerState && next.dataset.ledgerState && current.dataset.ledgerState !== next.dataset.ledgerState) {
+                window.location.reload();
+                return;
+            }
             const pending = next.hasAttribute('data-revision-pending');
             if (actions?.hidden && !pending) {
                 window.location.reload();

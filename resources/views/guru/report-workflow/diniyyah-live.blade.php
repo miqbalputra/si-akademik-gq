@@ -1,19 +1,27 @@
 @php
+    $ledgerPage = $ledgerPage ?? request()->boolean('ledger');
     $edited = $revisions->filter(fn ($revision) => $revision->edited_at !== null);
     $locked = $snapshot?->diniyyahIsLocked();
     $ready = $live['incomplete']->isEmpty() && $live['columns']->isNotEmpty() && $live['enrollments']->isNotEmpty();
     $lockLabel = $revisions->isNotEmpty() ? 'Kunci Ulang Leger Diniyyah' : 'Kunci Leger Diniyyah';
 @endphp
 <section class="card-lg space-y-4 p-4 sm:p-5" aria-labelledby="diniyyah-live-title"
+    @if ($ledgerPage) data-ledger-state="{{ $snapshot?->status }}-{{ (int) $locked }}-{{ (int) $ready }}-{{ $revisions->count() }}" @endif
     data-diniyyah-live-panel data-revision="{{ $edited->map(fn ($revision) => $revision->id.'-'.$revision->edited_by)->join(',') }}"
     @if($revisions->isNotEmpty()) data-revision-pending @endif
     @if(session('show_diniyyah_lock_issue')) data-show-lock-issue @endif>
     <div class="flex flex-wrap items-start justify-between gap-3">
         <div>
-            <h2 id="diniyyah-live-title" class="ui-card-title text-heading">Leger Diniyyah</h2>
-            <p class="mt-1 text-theme-sm text-muted">Nilai yang tersimpan otomatis tampil di sini.</p>
+            <h2 id="diniyyah-live-title" class="ui-card-title text-heading">{{ $ledgerPage ? 'Cek nilai Diniyyah' : 'Leger Diniyyah' }}</h2>
+            <p class="mt-1 text-theme-sm text-muted">{{ $ledgerPage && $revisions->isEmpty() ? 'Nilai terbaru tampil di sini. Segarkan draf leger setelah ada perubahan.' : 'Nilai yang tersimpan otomatis tampil di sini.' }}</p>
         </div>
-        @if (!$locked || $revisions->isNotEmpty())
+        @if ($ledgerPage && !$locked && $revisions->isEmpty())
+            @if ($ready)
+                <span class="badge badge-green">Nilai Diniyyah lengkap</span>
+            @else
+                <button class="btn btn-outline" type="button" data-diniyyah-lock-issue aria-haspopup="dialog">Lihat kendala Diniyyah</button>
+            @endif
+        @elseif (!$locked || $revisions->isNotEmpty())
             @if ($ready)
                 <form method="POST" action="{{ route('diniyyah.ledger.seal-diniyyah', $classroom) }}">
                     @csrf
@@ -27,7 +35,9 @@
         @endif
     </div>
 
-    @include('partials.diniyyah-grade-flow', ['steps' => ['Guru isi nilai', 'Wali kelas cek kelengkapan', 'Kunci leger', 'Siapkan rapor']])
+    @unless ($ledgerPage)
+        @include('partials.diniyyah-grade-flow', ['steps' => ['Guru isi nilai', 'Wali kelas cek kelengkapan', 'Kunci leger', 'Siapkan rapor']])
+    @endunless
 
     @if ($edited->isNotEmpty())
         <div class="inline-feedback inline-feedback-warning" role="status">

@@ -13,7 +13,12 @@
         @if(session('status'))<div class="inline-feedback inline-feedback-success" role="status">{{ session('status') }}</div>@endif
         @if($errors->any())<div class="inline-feedback inline-feedback-error" role="alert">{{ $errors->first() }}</div>@endif
         @if($isHomeroom)
-            @include('report-cards.print-guide')
+            <section class="card-lg space-y-3 p-4 sm:p-5">
+                <h2 class="ui-card-title">Cara cetak rapor F4</h2>
+                @include('partials.report-print-steps', ['step' => $ledgerRevisionPending ? 1 : (!$ledgerReady ? 2 : ($canPrintClass ? 4 : 3))])
+                <p class="text-theme-sm text-muted">Untuk satu santri, pilih <strong>Tinjau rapor</strong> lalu <strong>Cetak F4</strong>. Untuk satu kelas, pilih <strong>Cetak seluruh kelas</strong> setelah semua rapor F4 siap.</p>
+                <p class="text-theme-sm text-muted">Di pratinjau pilih <strong>Cetak / Simpan PDF</strong> · F4 (216 × 330 mm) · skala 100% · matikan header dan footer.</p>
+            </section>
         @endif
         <section class="card-lg space-y-3 p-5" aria-labelledby="class-print">
             <h2 id="class-print" class="ui-card-title">{{ $canPrintClass ? 'Seluruh kelas siap cetak' : 'Kesiapan cetak kelas' }}</h2>

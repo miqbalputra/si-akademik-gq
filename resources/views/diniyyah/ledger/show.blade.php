@@ -32,7 +32,10 @@
                     <span class="badge badge-amber text-theme-xs font-medium">{{ $combined ? 'Diniyyah & Tahfidz' : 'Leger Diniyyah' }}</span>
                     <h1 class="mt-3 text-on-primary ui-page-title">{{ $snapshot->title }}</h1>
                     <p class="mt-2 text-theme-sm font-normal text-on-primary/80">
-                        {{ $snapshot->classroomTerm?->name }} &middot; {{ $snapshot->academicTerm?->name }} &middot; {{ $snapshot->academicTerm?->academicYear?->name }}
+                        {{ $snapshot->academicTerm?->name }}
+                        @unless(str_contains((string) $snapshot->academicTerm?->name, (string) $snapshot->academicTerm?->academicYear?->name))
+                            &middot; {{ $snapshot->academicTerm?->academicYear?->name }}
+                        @endunless
                     </p>
                 </div>
                 <div class="flex flex-wrap items-center gap-2">
@@ -42,50 +45,30 @@
             </div>
         </header>
 
-        <div class="flex flex-wrap gap-2">
-            <a href="{{ route('guru.report-workflow', ['classroom_term_id' => $snapshot->classroom_term_id]) }}" class="btn btn-outline min-h-11 text-theme-sm font-medium">Alur Nilai &amp; Rapor</a>
-            <a href="{{ route('diniyyah.ledger.export-excel', $snapshot) }}" class="btn min-h-11 bg-success-600 text-white hover:bg-success-700 text-theme-sm font-medium">Unduh Excel</a>
-            <a href="{{ route('diniyyah.ledger.export-pdf', $snapshot) }}" class="btn min-h-11">Unduh PDF</a>
-            <a href="{{ route('guru.tahfidz-report.monitor', $snapshot->classroom_term_id) }}" class="btn btn-outline min-h-11">Periksa nilai Tahfidz</a>
-            @if($revisions->isNotEmpty())
-                <p class="self-center text-theme-sm text-warning-ink">Ada revisi nilai. Kunci ulang leger sebelum menyiapkan rapor.</p>
-            @elseif($frozen)
-                <a href="{{ route('report-cards.classroom', $snapshot) }}" class="btn btn-primary min-h-11">Lanjut ke rapor kelas</a>
-            @else
-                <form method="POST" action="{{ route('diniyyah.ledger.generate', $snapshot->classroom_term_id) }}">@csrf<button class="btn">Segarkan draf leger</button></form>
-                <form method="POST" action="{{ route('diniyyah.ledger.lock', $snapshot) }}"
-                    @if($combined) onsubmit="return window.confirm('Kunci rekap kelas ini? Nilai pada rekap akan menjadi final dan rapor yang belum ada akan dibuat.')" @endif>
-                    @csrf
-                    <button class="btn btn-primary" @disabled($blockingReason !== null) aria-describedby="ledger-completion">{{ $combined ? 'Kunci rekap dan buat rapor' : 'Kunci leger final' }}</button>
-                </form>
-            @endif
-        </div>
-        @if ($live)
-            <div data-diniyyah-live-url="{{ route('guru.report-workflow.diniyyah', $snapshot->classroomTerm) }}">
-                @include('guru.report-workflow.diniyyah-live', ['classroom' => $snapshot->classroomTerm])
-            </div>
-        @endif
-        @unless ($frozen)
-            <div id="ledger-completion" class="rounded-xl border border-line bg-surface p-4">
-                <p class="font-semibold text-heading">Kelengkapan nilai santri {{ $readiness['percentage'] }}%</p>
-                <progress class="mt-2 h-2 w-full accent-brand-600" max="100" value="{{ $readiness['percentage'] }}" aria-label="Kelengkapan nilai santri">{{ $readiness['percentage'] }}%</progress>
-                <p class="mt-2 text-theme-sm {{ $blockingReason ? 'text-warning-ink' : 'text-success-ink' }}" role="status">
-                    {{ $readiness['complete'] }} dari {{ $readiness['total'] }} santri lengkap. {{ $blockingReason ?? 'Leger siap dikunci untuk lanjut ke rapor.' }}
-                </p>
-            </div>
-        @endunless
-        @foreach($exports as $export)
-            @if($export->status === 'completed')<a class="btn" href="{{ route('diniyyah.ledger.download', $export) }}">Unduh Excel yang selesai diproses</a>
-            @elseif(in_array($export->status, ['queued','processing'],true))<p class="text-muted" role="status">Ekspor Excel sedang diproses. Muat ulang halaman untuk memeriksa hasilnya.</p>
-            @elseif($export->status === 'failed')<p class="text-danger-ink" role="alert">Ekspor Excel gagal. Silakan unduh ulang.</p>@endif
-        @endforeach
-
         @if (session('status'))
             <div class="inline-feedback inline-feedback-success" role="status" aria-live="polite">{{ session('status') }}</div>
         @endif
         @if ($errors->any())
             <div class="inline-feedback inline-feedback-error" role="alert">{{ $errors->first() }}</div>
         @endif
+
+        @include('diniyyah.ledger.print-path')
+        @if ($live)
+            <div data-diniyyah-live-url="{{ route('guru.report-workflow.diniyyah', ['classroom' => $snapshot->classroomTerm, 'ledger' => 1]) }}">
+                @include('guru.report-workflow.diniyyah-live', ['classroom' => $snapshot->classroomTerm, 'ledgerPage' => true])
+            </div>
+        @endif
+        <div class="flex flex-wrap items-center gap-3">
+            <strong class="text-theme-sm">Unduh rekap nilai kelas</strong>
+            <a href="{{ route('diniyyah.ledger.export-excel', $snapshot) }}" class="btn btn-outline">Unduh Excel leger</a>
+            <a href="{{ route('diniyyah.ledger.export-pdf', $snapshot) }}" class="btn btn-outline">Unduh PDF leger</a>
+            <span class="text-theme-sm text-muted">PDF rapor per santri tersedia di halaman rapor kelas.</span>
+        </div>
+        @foreach($exports as $export)
+            @if($export->status === 'completed')<a class="btn" href="{{ route('diniyyah.ledger.download', $export) }}">Unduh Excel yang selesai diproses</a>
+            @elseif(in_array($export->status, ['queued','processing'],true))<p class="text-muted" role="status">Ekspor Excel sedang diproses. Muat ulang halaman untuk memeriksa hasilnya.</p>
+            @elseif($export->status === 'failed')<p class="text-danger-ink" role="alert">Ekspor Excel gagal. Silakan unduh ulang.</p>@endif
+        @endforeach
 
         <section class="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5" aria-label="Ringkasan leger">
             <div class="metric-card"><p class="metric-label ui-metric-label">Santri</p><p class="metric-value">{{ $summary['total_students'] ?? $snapshot->rows->count() }}</p></div>
@@ -99,7 +82,7 @@
             <section class="rounded-2xl border border-warning-line bg-warning-soft p-5" aria-labelledby="ledger-issues-heading">
                 <div class="flex flex-wrap items-start justify-between gap-3">
                     <div>
-                        <h2 id="ledger-issues-heading" class="text-warning-ink ui-card-title">Leger belum siap dikunci</h2>
+                        <h2 id="ledger-issues-heading" class="text-warning-ink ui-card-title">{{ $blockingReason && !$frozen ? 'Leger belum siap dikunci' : 'Catatan leger' }}</h2>
                         <p class="mt-1 text-theme-sm font-normal text-warning-ink">Selesaikan masalah berikut agar ranking dan rapor aman diproses.</p>
                     </div>
                     <span class="badge badge-amber text-theme-xs font-medium">{{ $issues->count() }} catatan</span>
@@ -123,7 +106,7 @@
             showGroup(id) { return this.group==='all' || id==='summary' || this.group===id; }
         }">
             <div class="space-y-4 border-b border-line px-5 py-5 sm:px-6">
-                <div class="flex flex-wrap items-start justify-between gap-3"><div><h2 id="ledger-table-heading" class="text-heading ui-card-title">Data leger santri</h2><p class="mt-1 text-theme-sm text-muted">Nama santri dan judul kolom tetap terlihat saat tabel digeser.</p></div><span class="badge text-theme-xs" aria-live="polite"><span x-text="count()">{{ $ledger['rows']->count() }}</span> / {{ $ledger['rows']->count() }} santri</span></div>
+                <div class="flex flex-wrap items-start justify-between gap-3"><div><h2 id="ledger-table-heading" style="scroll-margin-top:7rem" class="text-heading ui-card-title">Data leger santri</h2><p class="mt-1 text-theme-sm text-muted">Nama santri dan judul kolom tetap terlihat saat tabel digeser.</p></div><span class="badge text-theme-xs" aria-live="polite"><span x-text="count()">{{ $ledger['rows']->count() }}</span> / {{ $ledger['rows']->count() }} santri</span></div>
                 <div class="grid gap-3 sm:grid-cols-3">
                     <label class="ui-field"><span>Cari santri</span><input type="search" x-model.debounce.150ms="search" placeholder="Nama atau NIS…" class="form-input"></label>
                     <label class="ui-field"><span>Tampilkan nilai</span><select x-model="group" class="form-input"><option value="all">Semua kelompok</option>@foreach($ledger['groups'] as $group)@if($group['id'] !== 'summary')<option value="{{ $group['id'] }}">{{ $group['label'] }}</option>@endif@endforeach</select></label>

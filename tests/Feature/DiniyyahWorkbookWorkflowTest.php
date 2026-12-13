@@ -441,6 +441,8 @@ class DiniyyahWorkbookWorkflowTest extends TestCase
         $this->actingAs($teacher);
         $save(85, null)->assertOk();
         $save(86, 85)->assertOk();
+        // The second autosave already archives the original draft before any revision.
+        $this->assertDatabaseCount('diniyyah_ledger_versions', 1);
         $this->actingAs($wali)->post($seal)->assertSessionHasNoErrors();
         $ledger = DiniyyahLedgerSnapshot::sole();
         $this->assertSame('locked', $ledger->status);
@@ -465,7 +467,7 @@ class DiniyyahWorkbookWorkflowTest extends TestCase
         $this->post($seal)->assertSessionHasErrors('ledger');
         $this->assertSame('86.00', $score());
         $this->assertSame('published', $card->fresh()->status);
-        $this->assertDatabaseCount('diniyyah_ledger_versions', 0);
+        $this->assertDatabaseCount('diniyyah_ledger_versions', 1);
 
         $this->actingAs($teacher);
         $save(95, null)->assertOk();
@@ -476,7 +478,7 @@ class DiniyyahWorkbookWorkflowTest extends TestCase
         $this->actingAs($wali)->post($seal)->assertSessionHasErrors('ledger');
         $this->assertSame('86.00', $score());
         $this->assertSame('published', $card->fresh()->status);
-        $this->assertDatabaseCount('diniyyah_ledger_versions', 0);
+        $this->assertDatabaseCount('diniyyah_ledger_versions', 1);
         $this->assertDatabaseCount('report_card_revision_logs', 0);
         $this->assertNull($ledger->revisions()->sole()->closed_at);
         $this->app->instance(ReportCardGenerator::class, $generator);
@@ -488,7 +490,7 @@ class DiniyyahWorkbookWorkflowTest extends TestCase
         $this->assertSame($oldReport->snapshot_data, $oldReport->fresh()->snapshot_data);
         $this->assertSame('published', $card->revisionLogs()->sole()->before_data['status']);
         $this->assertSame('draft', $card->fresh()->status);
-        $this->assertDatabaseCount('diniyyah_ledger_versions', 1);
+        $this->assertDatabaseCount('diniyyah_ledger_versions', 2);
         $this->assertDatabaseHas('panel_notifications', ['user_id' => $wali->id, 'notification_type' => 'diniyyah_ledger_revision']);
         $this->actingAs($teacher);
         $save(96, 95)->assertForbidden();
@@ -543,18 +545,27 @@ class DiniyyahWorkbookWorkflowTest extends TestCase
         $this->assertSame('validated', $set->fresh()->status);
         $this->assertSame('80.00', $set->results()->sole()->final_score);
 
-        $this->actingAs($wali)->from($ledger)->post($lock)->assertSessionHasErrors('ledger');
-        $this->post($generate)->assertRedirect($ledger);
+        // Saving the exam name synchronizes the draft before the homeroom opens it.
+        $this->actingAs($wali);
+        $this->assertSame('draft', $snapshot->fresh()->status);
+        $this->assertDatabaseCount('report_cards', 0);
+        $this->get($ledger)->assertOk()->assertSee('Leger siap dikunci');
         $this->assertSame(0, $snapshot->fresh()->snapshot_data['summary']['blocking_issues']);
         $snapshot->rows()->sole()->cells()->where('column_key', 'attendance_permission')->delete();
-        $this->get($ledger)->assertOk()->assertSee('Kelengkapan nilai santri 0%');
+        $this->get($ledger)->assertOk()->assertSee('Kelengkapan nilai santri 0%')
+            ->assertSee('Periksa rekap sebelum mengunci')->assertDontSee('Kunci rekap dan buat rapor');
         $this->from($ledger)->post($lock)->assertSessionHasErrors('ledger');
         $this->assertDatabaseCount('report_cards', 0);
         $this->assertSame('draft', $snapshot->fresh()->status);
         $this->post($generate)->assertRedirect($ledger);
-        $this->get($ledger)->assertOk()->assertSee('Kelengkapan nilai santri 100%')->assertSee('Leger siap dikunci');
+        $this->get($ledger)->assertOk()->assertSee('Kelengkapan nilai santri 100%')->assertSee('Leger siap dikunci')
+            ->assertSee('Anda di sini')->assertSee('Kunci rekap dan buat rapor')->assertSee('Unduh PDF leger')
+            ->assertDontSee('Guru isi nilai');
+        $this->get(route('guru.report-workflow.diniyyah', ['classroom' => $c['ct'], 'ledger' => 1]))
+            ->assertOk()->assertSee('Nilai Diniyyah lengkap')->assertDontSee('Kunci Leger Diniyyah')->assertDontSee('Guru isi nilai');
         $this->from($ledger)->post($lock)->assertSessionHasNoErrors();
         $this->assertSame('locked', $snapshot->fresh()->status);
+        $this->get($ledger)->assertOk()->assertSee('Lanjut ke rapor kelas')->assertDontSee('Kunci rekap dan buat rapor');
         $this->assertSame('Wudhu', app(ReportCardPrintService::class)->data(ReportCard::sole())['practice'][0]['material']);
     }
 
