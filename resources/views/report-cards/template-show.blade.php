@@ -17,11 +17,21 @@
         <div class="{{ $missing ? 'inline-feedback inline-feedback-error' : 'inline-feedback inline-feedback-success' }}" role="status">
             {{ $missing ? 'Belum siap cetak: '.implode(', ', $missing) : 'Siap cetak F4 / Folio 216 × 330 mm.' }}
         </div>
+        @if($isHomeroom)
+            <p class="text-theme-sm text-muted">
+                @if($missing)
+                    Pratinjau F4 hanya untuk memeriksa tampilan. Cetak dan unduh PDF tersedia setelah rapor lengkap.
+                    @if(in_array('Tanggal rapor', $missing, true)) Hubungi Admin untuk tanggal rapor. @endif
+                @else
+                    Pilih <strong>Cetak F4</strong> untuk membuka pratinjau di tab baru, atau <strong>Unduh PDF F4</strong> untuk langsung menyimpan berkas.
+                @endif
+            </p>
+        @endif
         @can('configurePrint', $reportCard)
         <form class="card-lg p-5 space-y-5" method="POST" action="{{ route('report-cards.print-options', $reportCard) }}">
             @csrf @method('PUT')
             <h2 class="ui-card-title">Pelengkap rapor</h2>
-            <p class="text-muted">Simpan draf kapan saja. Lengkapi isian wajib sebelum rapor dikunci.</p>
+            <p class="text-muted">Periksa isian di bawah. Jika ada perubahan, pilih Simpan draf rapor sebelum membuka pratinjau.</p>
             <div class="grid gap-4 md:grid-cols-2">
                 <div class="ui-field"><span>Tanggal rapor (ditentukan admin)</span><p>{{ $printData['options']['issue_date'] ?? 'Admin belum menetapkan tanggal rapor periode ini.' }}</p></div>
                 <div class="ui-field"><span>Nama kepala sekolah (tetap)</span><p>{{ $printData['options']['principal_name'] }}</p><p class="text-theme-xs text-muted">Tanda tangan tercantum otomatis pada cetakan rapor.</p></div>

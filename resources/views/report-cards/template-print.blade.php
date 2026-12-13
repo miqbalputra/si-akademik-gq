@@ -7,8 +7,10 @@
         @page { size: {{ $pages[0]['paper']['width_mm'] }}mm {{ $pages[0]['paper']['height_mm'] }}mm; margin: 0; }
         * { box-sizing: border-box; }
         body { margin: 0; background: #e5e7eb; font-family: Arial, sans-serif; }
-        .toolbar { padding: 16px; background: white; }
-        .toolbar button { padding: 10px 20px; cursor: pointer; }
+        .toolbar { padding: 16px; background: white; color: #24354a; text-align: center; line-height: 1.5; font-size: 14px; }
+        .toolbar button { padding: 12px 20px; cursor: pointer; background: #1554b7; color: white; border: none; border-radius: 8px; font-weight: bold; }
+        .toolbar button:disabled { background: #58677a; cursor: default; }
+        .toolbar span { display: block; margin-top: 8px; }
         .page { width: {{ $pages[0]['paper']['width_mm'] }}mm; height: {{ $pages[0]['paper']['height_mm'] }}mm; padding: {{ $pages[0]['paper']['top_mm'] }}mm {{ $pages[0]['paper']['margin_mm'] }}mm {{ $pages[0]['paper']['bottom_mm'] }}mm; background: white; margin: 16px auto; break-after: page; overflow: hidden; }
         .page:last-child { break-after: auto; }
         .canvas-frame { position: relative; margin: 0 auto; }
@@ -27,6 +29,7 @@
             @php
                 $missing = collect($pages)->flatMap(fn ($page) => $page['missing'])->unique();
             @endphp
+            <p><strong>Pratinjau rapor F4</strong> · Periksa nama santri dan pastikan isi rapor tidak terpotong.</p>
             @if($missing->isNotEmpty())<p role="alert">Belum siap cetak: {{ $missing->join(', ') }}. Lengkapi di halaman rapor.</p>@endif
             <button onclick="window.print()" @disabled($missing->isNotEmpty())>Cetak / Simpan PDF</button>
             <span>F4 / Folio 8,5 × 13 inci (216 × 330 mm) · skala 100% · tanpa header/footer browser</span>

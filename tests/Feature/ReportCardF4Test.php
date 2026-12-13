@@ -55,7 +55,11 @@ class ReportCardF4Test extends TestCase
         // Mutating source data after capture cannot affect printable data.
         $snapshot->rows()->first()->cells()->where('column_key', 'assessment_1001')->update(['value_numeric' => 1]);
         $this->assertSame($data, app(ReportCardPrintService::class)->data($card->fresh()));
-        $this->actingAs($user)->get(route('report-cards.classroom', $snapshot))->assertOk()->assertSee('Siap cetak F4');
+        $this->actingAs($user)->get(route('report-cards.classroom', $snapshot))->assertOk()
+            ->assertSee('Cara cetak rapor F4')
+            ->assertSee('Seluruh kelas siap cetak')
+            ->assertSee('Siap cetak F4')
+            ->assertSee(route('report-cards.classroom.print', $snapshot));
         $this->actingAs($user)->get(route('report-cards.show', $card))->assertOk()->assertSee('Pelengkap rapor');
         $this->actingAs($user)->get(route('report-cards.print', $card))->assertOk()->assertSee('CETAK SMT1')->assertSee('215.9mm 330.2mm', false);
     }
