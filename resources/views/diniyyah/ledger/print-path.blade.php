@@ -1,5 +1,6 @@
 @php
     $revisionPending = $revisions->isNotEmpty();
+    $autoSync = !$revisionPending && $snapshot->supportsDraftSync();
     $needsScores = $live && ($live['incomplete']->isNotEmpty() || $live['columns']->isEmpty() || $live['enrollments']->isEmpty());
     $step = $revisionPending ? 1 : ($frozen ? 3 : (($blockingReason !== null || $needsScores) ? 1 : 2));
 @endphp
@@ -7,6 +8,11 @@
     <h2 id="print-path-title" class="ui-card-title">Alur cetak rapor</h2>
     @include('partials.report-print-steps')
     @unless ($frozen || $revisionPending)
+        @if ($syncError)
+            <p role="alert" class="text-warning-ink">Sinkronisasi gagal. Draf sebelumnya tetap tersimpan. Periksa kendala di bawah.</p>
+        @elseif ($autoSync)
+            <p class="text-theme-sm text-muted" role="status" data-draft-changes="{{ route('diniyyah.ledger.changes', ['snapshot' => $snapshot, 'version' => $snapshot->reviewVersion()]) }}">Draf diperbarui otomatis. Periksa nilai dan presensi sebelum mengunci.</p>
+        @endif
         <div id="ledger-completion">
             <div class="flex flex-wrap justify-between gap-2 text-theme-sm">
                 <strong>Kelengkapan nilai santri {{ $readiness['percentage'] }}%</strong>
@@ -33,23 +39,31 @@
             <form method="POST" action="{{ route('diniyyah.ledger.lock', $snapshot) }}"
                 onsubmit="return window.confirm('{{ $combined ? 'Nilai dan presensi sudah benar? Rekap akan dikunci dan rapor yang belum ada akan dibuat. Pilih Batal untuk memeriksa kembali.' : 'Kunci leger final kelas ini?' }}')">
                 @csrf
+                <input type="hidden" name="review_version" value="{{ $snapshot->reviewVersion() }}">
                 <button class="btn btn-primary" aria-describedby="ledger-completion">{{ $combined ? 'Kunci rekap dan buat rapor' : 'Kunci leger final' }}</button>
             </form>
         @else
             <div><strong>Periksa rekap sebelum mengunci</strong>
                 @if ($needsScores)<p class="text-theme-sm text-warning-ink">Periksa kelengkapan per mapel Diniyyah di bawah dan hubungi guru yang bersangkutan.</p>@endif
                 @if ($blockingReason)<p class="text-theme-sm text-warning-ink">{{ $blockingReason }}</p>@endif
-                <p class="text-theme-sm text-muted">Setelah data diperbaiki, segarkan draf agar nilai terbaru masuk ke rekap.</p>
             </div>
-            <form method="POST" action="{{ route('diniyyah.ledger.generate', $snapshot->classroom_term_id) }}">@csrf<button class="btn btn-primary">Segarkan draf leger</button></form>
+            @if ($issues->isNotEmpty())
+                <a class="btn btn-primary" href="#ledger-issues-heading">Lihat kendala</a>
+            @endif
         @endif
     </div>
     @if ($step === 1 && !$revisionPending && $live && !$needsScores)
         <p class="text-theme-sm text-muted">Masih menunggu Tahfidz? Jika perlu mengunci nilai Diniyyah lebih dulu, buka <strong>Alur Nilai &amp; Rapor</strong>. Jika semua data sudah siap saat diperiksa, sistem juga akan membuat rapor.</p>
     @endif
     <div class="flex flex-wrap items-center gap-4 text-theme-sm text-brand-ink">
-        @if (!$frozen && !$revisionPending && $step === 2)
-            <form method="POST" action="{{ route('diniyyah.ledger.generate', $snapshot->classroom_term_id) }}">@csrf<button class="underline">Segarkan draf leger</button></form>
+        @if (!$frozen && !$revisionPending)
+            <details>
+                <summary class="cursor-pointer">{{ $autoSync ? 'Data belum sesuai?' : 'Perbarui rekap' }}</summary>
+                <form method="POST" action="{{ route('diniyyah.ledger.generate', $snapshot->classroom_term_id) }}" class="mt-2">
+                    @csrf
+                    <button class="btn btn-outline">Segarkan draf leger</button>
+                </form>
+            </details>
         @endif
         <a class="underline" href="{{ route('guru.tahfidz-report.monitor', $snapshot->classroom_term_id) }}">Periksa nilai Tahfidz</a>
         <a class="underline" href="{{ route('guru.report-workflow', ['classroom_term_id' => $snapshot->classroom_term_id]) }}">Alur Nilai &amp; Rapor</a>

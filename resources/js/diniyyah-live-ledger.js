@@ -1,4 +1,38 @@
+function watchDraftChanges(status) {
+    const normal = status.textContent;
+    let busy = false;
+
+    async function check() {
+        if (busy || document.hidden || document.querySelector('dialog[open]')) return;
+        busy = true;
+        try {
+            const response = await fetch(status.dataset.draftChanges, {
+                cache: 'no-store', headers: { Accept: 'application/json' }, signal: AbortSignal.timeout(12000),
+            });
+            if (!response.ok) throw new Error('Draft unavailable');
+            const { changed } = await response.json();
+            if (changed && !document.hidden && !document.querySelector('dialog[open]')) {
+                status.textContent = 'Ada perubahan. Memuat rekap terbaru…';
+                window.location.reload();
+                return;
+            }
+            if (status.textContent !== normal) status.textContent = normal;
+        } catch {
+            status.textContent = 'Pembaruan otomatis tertunda. Periksa koneksi atau muat ulang halaman.';
+        } finally {
+            busy = false;
+        }
+    }
+
+    window.setInterval(check, 20000);
+    document.addEventListener('visibilitychange', check);
+    window.addEventListener('pageshow', event => { if (event.persisted) check(); });
+}
+
 export function initDiniyyahLiveLedger() {
+    const draft = document.querySelector('[data-draft-changes]');
+    if (draft) watchDraftChanges(draft);
+
     const wrapper = document.querySelector('[data-diniyyah-live-url]');
     if (!wrapper) return;
 

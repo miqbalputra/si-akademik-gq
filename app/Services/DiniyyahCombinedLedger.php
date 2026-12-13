@@ -86,13 +86,19 @@ class DiniyyahCombinedLedger
         if (($snapshot->snapshot_data['layout_version'] ?? '') !== 'combined-v1') {
             return;
         }
-        $studentIds = $snapshot->rows()->with('classEnrollment')->get()->pluck('classEnrollment.student_id');
-        if (($snapshot->snapshot_data['tahfidz_fingerprint'] ?? '') !== $this->sources($snapshot->classroomTerm, $studentIds)['fingerprint']) {
-            throw new DomainException('Data Tahfidz berubah. Segarkan leger sebelum dikunci.');
+        if ($this->tahfidzHasChanged($snapshot)) {
+            throw new DomainException('Data Tahfidz berubah. Tinjau rekap terbaru sebelum mengunci.');
         }
         if (($snapshot->snapshot_data['diniyyah_fingerprint'] ?? '') !== $this->diniyyahFingerprint($snapshot)) {
-            throw new DomainException('Nilai Diniyyah berubah. Segarkan leger sebelum dikunci.');
+            throw new DomainException('Nilai Diniyyah berubah. Tinjau rekap terbaru sebelum mengunci.');
         }
+    }
+
+    public function tahfidzHasChanged(DiniyyahLedgerSnapshot $snapshot): bool
+    {
+        $studentIds = $snapshot->rows()->with('classEnrollment')->get()->pluck('classEnrollment.student_id');
+
+        return ($snapshot->snapshot_data['tahfidz_fingerprint'] ?? '') !== $this->sources($snapshot->classroomTerm, $studentIds)['fingerprint'];
     }
 
     public function diniyyahHasChanged(DiniyyahLedgerSnapshot $snapshot): bool
@@ -207,7 +213,7 @@ class DiniyyahCombinedLedger
         }
 
         return hash('sha256', json_encode($sets->map(fn ($set) => [
-            $set->id, $set->title, $set->tested_material, $set->assessment_method, $set->status, $set->kkm, $set->kkm_revision_id, $set->daily_weight, $set->exam_weight, $set->sort_order,
+            $set->id, $set->title, $set->tested_material, $set->assessment_method, $set->status, $set->kkm ?? $set->classSubject->kkm, $set->kkm_revision_id, $set->daily_weight, $set->exam_weight, $set->sort_order,
             $set->components->sortBy('id')->map(fn ($c) => [$c->id, $c->code, $c->component_group, $c->is_required])->values(),
             $set->scores->sortBy('id')->map(fn ($s) => [$s->id, $s->class_enrollment_id, $s->diniyyah_score_component_id, $s->score])->values(),
             $set->results->sortBy('id')->map(fn ($r) => [$r->id, $r->class_enrollment_id, $r->final_score, $r->is_complete, $r->kkm_revision_id,

@@ -73,10 +73,13 @@ class DiniyyahLedgerWorkflow
             ->withProperties(['revision_ids' => $revisions->modelKeys()])->log('diniyyah_ledger_scores_relocked');
     }
 
-    public function lock(DiniyyahLedgerSnapshot $snapshot, User $user): void
+    public function lock(DiniyyahLedgerSnapshot $snapshot, User $user, ?string $reviewVersion = null): void
     {
-        app(DiniyyahKkmResolver::class)->withClassLocks($snapshot->classroomTerm, function () use ($snapshot, $user): void {
+        app(DiniyyahKkmResolver::class)->withClassLocks($snapshot->classroomTerm, function () use ($snapshot, $user, $reviewVersion): void {
             $snapshot = DiniyyahLedgerSnapshot::whereKey($snapshot->id)->lockForUpdate()->firstOrFail();
+            if ($reviewVersion !== null && ! hash_equals($snapshot->reviewVersion(), $reviewVersion)) {
+                throw new DomainException('Rekap berubah sejak Anda membukanya. Periksa kembali nilai dan presensi terbaru sebelum mengunci.');
+            }
             if ($snapshot->revisions()->whereNull('closed_at')->exists()) {
                 throw new DomainException('Ada revisi nilai. Gunakan Kunci Ulang Leger Diniyyah.');
             }
@@ -180,11 +183,11 @@ class DiniyyahLedgerWorkflow
         if ($completion['percentage'] < 100) {
             return $completion['total'] === 0
                 ? 'Leger belum memiliki santri aktif.'
-                : 'Lengkapi nilai seluruh santri hingga 100%, lalu segarkan draf leger.';
+                : 'Periksa nilai dan presensi yang belum lengkap. Rekap bisa dikunci setelah kelengkapan mencapai 100%.';
         }
 
         return ($snapshot->snapshot_data['summary']['blocking_issues'] ?? 0) > 0
-            ? 'Periksa kendala yang tercatat di leger, lalu segarkan setelah sumber diperbarui.'
+            ? 'Periksa kendala yang tercatat di leger.'
             : null;
     }
 
@@ -202,13 +205,13 @@ class DiniyyahLedgerWorkflow
         }
         if (isset($snapshot->snapshot_data['attendance_fingerprint'])
             && $snapshot->snapshot_data['attendance_fingerprint'] !== app(AttendanceRecapService::class)->ledgerFingerprint($snapshot)) {
-            throw new DomainException('Presensi peserta didik berubah. Segarkan leger agar ketidakhadiran rapor sesuai presensi asli.');
+            throw new DomainException('Presensi peserta didik berubah. Tinjau kembali rekap presensi terbaru.');
         }
         if (($snapshot->snapshot_data['layout_version'] ?? '') === 'combined-v1' && isset($snapshot->snapshot_data['attendance_fingerprint'])) {
             $current = $snapshot->classroomTerm->enrollments()->where('status', 'active')->forVisibleStudents()->orderBy('id')->pluck('id')->all();
             $saved = $snapshot->rows()->orderBy('class_enrollment_id')->pluck('class_enrollment_id')->all();
             if ($current !== $saved) {
-                throw new DomainException('Daftar santri aktif berubah. Segarkan leger sebelum dikunci.');
+                throw new DomainException('Daftar santri aktif berubah. Tinjau kembali daftar santri sebelum mengunci.');
             }
             if ($snapshot->classroomTerm->diniyyahClassSubjects()->where('is_active', true)->where('appears_on_ledger', true)
                 ->assessed()->whereDoesntHave('assessmentSets')->exists()) {
@@ -219,7 +222,7 @@ class DiniyyahLedgerWorkflow
             ->whereHas('classSubject', fn ($q) => $q->where('classroom_term_id', $snapshot->classroom_term_id)->where('is_active', true)->where('appears_on_ledger', true))
             ->with('classSubject.subject')->get()->contains(fn ($set) => $set->missingExamName());
         if ($unnamedPractice) {
-            throw new DomainException('Nama ujian Praktik Ibadah belum diisi. Minta guru pengampu melengkapinya, lalu segarkan draf leger.');
+            throw new DomainException('Nama ujian Praktik Ibadah belum diisi. Minta guru pengampu melengkapinya.');
         }
         app(DiniyyahCombinedLedger::class)->ensureCurrent($snapshot);
     }

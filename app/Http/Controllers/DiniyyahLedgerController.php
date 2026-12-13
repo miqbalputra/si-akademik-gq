@@ -7,7 +7,7 @@ use App\Models\ClassroomTerm;
 use App\Models\DiniyyahLedgerSnapshot;
 use App\Models\ReportExportRequest;
 use App\Services\DiniyyahLedgerAccess;
-use App\Services\DiniyyahCombinedLedger;
+use App\Services\DiniyyahLedgerSyncService;
 use App\Services\DiniyyahInputProgressService;
 use App\Services\DiniyyahLedgerGenerator;
 use App\Services\DiniyyahLedgerPresentation;
@@ -17,7 +17,7 @@ use Barryvdh\DomPDF\Facade\Pdf;
 use Illuminate\Contracts\View\View;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\DB;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\ValidationException;
 use Symfony\Component\HttpFoundation\StreamedResponse;
@@ -48,31 +48,32 @@ class DiniyyahLedgerController extends Controller
         return redirect()->route('diniyyah.ledger.show', $snapshot);
     }
 
+    public function changes(Request $request, DiniyyahLedgerSnapshot $snapshot, DiniyyahLedgerSyncService $sync): JsonResponse
+    {
+        abort_unless($this->access->allows($request->user(), $snapshot->classroom_term_id), 403);
+
+        return response()->json([
+            'changed' => $request->query('version') !== $snapshot->reviewVersion()
+                || $snapshot->revisions()->whereNull('closed_at')->exists()
+                || $sync->needsRefresh($snapshot),
+        ])->header('Cache-Control', 'private, no-store');
+    }
+
     public function show(
         Request $request,
         DiniyyahLedgerSnapshot $snapshot,
         DiniyyahLedgerWorkflow $workflow,
-        DiniyyahLedgerGenerator $generator,
+        DiniyyahLedgerSyncService $sync,
     ): View
     {
         abort_unless($this->access->allows($request->user(), $snapshot->classroom_term_id), 403);
 
-        if ($snapshot->status === 'draft'
-            && ! $snapshot->diniyyahIsLocked()
-            && ! $snapshot->revisions()->whereNull('closed_at')->exists()
-            && app(DiniyyahCombinedLedger::class)->diniyyahHasChanged($snapshot)) {
-            $snapshot->load('rows.cells');
-            $snapshot = DB::transaction(function () use ($snapshot, $request, $generator) {
-                if ($snapshot->rows->isNotEmpty()) {
-                    DB::table('diniyyah_ledger_versions')->insert([
-                        'ledger_id' => $snapshot->id,
-                        'ledger_data' => json_encode($snapshot->toArray(), JSON_THROW_ON_ERROR),
-                        'archived_at' => now(),
-                    ]);
-                }
-
-                return $generator->generate($snapshot->classroomTerm, $request->user()->id, notify: false);
-            }, 3);
+        $syncError = null;
+        try {
+            $snapshot = $sync->refreshDraft($snapshot, $request->user());
+        } catch (\DomainException|ValidationException $exception) {
+            $syncError = $exception->getMessage();
+            $snapshot->refresh();
         }
 
         $snapshot->load(['classroomTerm', 'academicTerm.academicYear', 'rows.cells', 'rows.classEnrollment.student']);
@@ -97,12 +98,12 @@ class DiniyyahLedgerController extends Controller
         $exports = ReportExportRequest::where('requested_by', $request->user()->id)->where('export_type', 'diniyyah_ledger_excel')->where('filters->snapshot_id', $snapshot->id)->latest('id')->limit(5)->get();
         $ledger = app(DiniyyahLedgerPresentation::class)->build($snapshot);
         $frozen = in_array($snapshot->status, ['locked', 'published'], true);
-        $blockingReason = $readiness['blocking_reason'];
+        $blockingReason = $syncError ?? $readiness['blocking_reason'];
         $revisions = $snapshot->revisions()->whereNull('closed_at')->with('assessmentSet.classSubject.subject', 'editor')->get();
         $live = ! $snapshot->diniyyahIsLocked() || $revisions->isNotEmpty()
             ? app(DiniyyahInputProgressService::class)->forClassroom($snapshot->classroomTerm) : null;
 
-        return view('diniyyah.ledger.show', compact('snapshot', 'columns', 'summary', 'issues', 'exports', 'ledger', 'frozen', 'blockingReason', 'readiness', 'revisions', 'live'));
+        return view('diniyyah.ledger.show', compact('snapshot', 'columns', 'summary', 'issues', 'exports', 'ledger', 'frozen', 'blockingReason', 'readiness', 'revisions', 'live', 'syncError'));
     }
 
     /**
@@ -154,7 +155,8 @@ class DiniyyahLedgerController extends Controller
     {
         abort_unless($this->access->allows($request->user(), $snapshot->classroom_term_id), 403);
         try {
-            $workflow->lock($snapshot, $request->user());
+            $data = $request->validate(['review_version' => ['sometimes', 'string', 'size:64']]);
+            $workflow->lock($snapshot, $request->user(), $data['review_version'] ?? null);
         } catch (\DomainException|ValidationException $exception) {
             return back()->withErrors(['ledger' => $exception->getMessage()]);
         }

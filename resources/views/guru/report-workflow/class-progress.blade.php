@@ -29,6 +29,8 @@
         @if($ledgerIssue)<p class="text-theme-sm text-muted">{{ $ledgerIssue }}</p>@endif
         @if($ledgerReady)
             <a class="btn btn-outline" href="{{ route('diniyyah.ledger.show', $snapshot) }}">Tinjau rekap sebelum dikunci</a>
+        @elseif ($snapshot?->supportsDraftSync())
+            <a class="btn btn-outline" href="{{ route('diniyyah.ledger.show', $snapshot) }}">Buka dan tinjau rekap terbaru</a>
         @else
             <form method="POST" action="{{ route('diniyyah.ledger.generate', $classroom) }}">
                 @csrf

@@ -240,7 +240,7 @@ class DiniyyahWorkbookWorkflowTest extends TestCase
         $this->get($guide)->assertOk()->assertSee('Tinjau rekap sebelum dikunci')->assertDontSee('Perbarui dan tinjau rekap');
         $c['uas']->update(['final_score' => 71]);
         $savedSnapshot = $snapshot->fresh(['rows.cells'])->toArray();
-        $this->get($guide)->assertOk()->assertSee('Data Tahfidz berubah')->assertSee('Perbarui dan tinjau rekap');
+        $this->get($guide)->assertOk()->assertSee('Data Tahfidz berubah')->assertSee('Buka dan tinjau rekap terbaru');
         $this->assertSame($savedSnapshot, $snapshot->fresh(['rows.cells'])->toArray());
 
         $subject = DiniyyahSubject::create(['code' => 'adab', 'name' => 'Adab']);
@@ -251,6 +251,68 @@ class DiniyyahWorkbookWorkflowTest extends TestCase
         $this->assertSame('draft', $snapshot->fresh()->status);
         $this->assertDatabaseCount('report_cards', 0);
         $this->assertSame('80.00', $c['sets']['suluk']->results()->sole()->final_score);
+    }
+
+    public function test_draft_auto_sync_archives_only_changed_versions_and_blocks_stale_confirmation(): void
+    {
+        $c = $this->context();
+        $wali = $c['teachers']['wali']->user;
+        $ledger = app(DiniyyahLedgerGenerator::class)->generate($c['ct'], $wali->id, true);
+        $show = route('diniyyah.ledger.show', $ledger);
+        $poll = fn () => route('diniyyah.ledger.changes', ['snapshot' => $ledger, 'version' => $ledger->reviewVersion()]);
+        $lock = route('diniyyah.ledger.lock', $ledger);
+        $old = $ledger->reviewVersion();
+        $this->actingAs($c['teachers']['other']->user)->getJson($poll())->assertForbidden();
+        $this->actingAs($wali)->get($show)->assertOk()->assertSee('Draf diperbarui otomatis')->assertSee($old);
+        $this->getJson($poll())->assertJson(['changed' => false]);
+        $this->assertDatabaseCount('diniyyah_ledger_versions', 0);
+
+        $c['uas']->update(['final_score' => 91]);
+        $this->getJson($poll())->assertJson(['changed' => true]);
+        $this->assertDatabaseCount('diniyyah_ledger_versions', 0);
+        $this->get($show)->assertOk();
+        $this->assertEquals(91, $ledger->refresh()->rows()->sole()->cells()->where('column_key', 'tahfidz_uas')->sole()->value_numeric);
+        $this->getJson($poll())->assertJson(['changed' => false]);
+        $this->from($show)->post($lock, ['review_version' => $old])->assertSessionHasErrors('ledger');
+        $this->assertDatabaseCount('report_cards', 0);
+        $this->get($show)->assertOk();
+        $this->assertDatabaseCount('diniyyah_ledger_versions', 1);
+
+        \App\Models\StudentAttendance::create(['academic_term_id' => $c['term']->id, 'classroom_term_id' => $c['ct']->id,
+            'class_enrollment_id' => $c['enrollment']->id, 'student_id' => $c['student']->id, 'attendance_date' => '2026-05-10', 'status' => 'permission']);
+        $this->get($show)->assertOk();
+        $this->assertEquals(1, $ledger->rows()->sole()->cells()->where('column_key', 'attendance_permission')->sole()->value_numeric);
+        $c['sets']['fiqih']->update(['kkm' => 74]);
+        $this->get($show)->assertOk();
+        $this->assertEquals(74, collect($ledger->refresh()->snapshot_data['columns'])->firstWhere('assessment_set_id', $c['sets']['fiqih']->id)['kkm']);
+        $this->assertDatabaseCount('diniyyah_ledger_versions', 3);
+        $this->post($lock, ['review_version' => $ledger->reviewVersion()])->assertSessionHasNoErrors();
+        $this->assertSame('locked', $ledger->refresh()->status);
+        $final = $ledger->snapshot_data;
+        $c['uas']->update(['final_score' => 99]);
+        $this->get($show)->assertOk()->assertDontSee('data-draft-changes');
+        $this->assertSame($final, $ledger->fresh()->snapshot_data);
+        $this->assertDatabaseCount('diniyyah_ledger_versions', 3);
+    }
+
+    public function test_draft_auto_sync_tracks_roster_and_class_kkm_without_rebuilding_unchanged_rows(): void
+    {
+        $c = $this->context();
+        $wali = $c['teachers']['wali']->user;
+        $ledger = app(DiniyyahLedgerGenerator::class)->generate($c['ct'], $wali->id, true);
+        $show = route('diniyyah.ledger.show', $ledger);
+        $c['sets']['fiqih']->classSubject->update(['kkm' => 71]);
+        $student = Student::create(['name' => 'Santri Baru', 'nis' => 'GAB-002', 'gender' => 'female', 'status' => 'active']);
+        ClassEnrollment::create(['academic_term_id' => $c['term']->id, 'classroom_term_id' => $c['ct']->id,
+            'student_id' => $student->id, 'status' => 'active']);
+        $this->actingAs($wali)->get($show)->assertOk()->assertSee('Santri Baru')->assertDontSee('Kunci rekap dan buat rapor');
+        $this->assertSame(2, $ledger->rows()->count());
+        $this->get($show)->assertOk();
+        $this->assertDatabaseCount('diniyyah_ledger_versions', 1);
+        $c['sets']['fiqih']->classSubject->update(['kkm' => 72]);
+        $this->get($show)->assertOk();
+        $this->assertEquals(72, collect($ledger->refresh()->snapshot_data['columns'])->firstWhere('assessment_set_id', $c['sets']['fiqih']->id)['kkm']);
+        $this->assertDatabaseCount('diniyyah_ledger_versions', 2);
     }
 
     public function test_homeroom_guide_prioritizes_available_tahfidz_review_while_other_scores_wait(): void
@@ -419,6 +481,20 @@ class DiniyyahWorkbookWorkflowTest extends TestCase
         $this->assertTrue($snapshot->diniyyahIsLocked());
         $this->assertSame('draft', $snapshot->status);
         $this->assertDatabaseCount('report_cards', 0);
+        $sealed = $snapshot->snapshot_data['diniyyah_sealed_scores'];
+        $c['uas']->update(['status' => 'validated']);
+        $show = route('diniyyah.ledger.show', $snapshot);
+        $this->get($show)->assertOk()->assertSee('Leger siap dikunci');
+        $this->assertSame($sealed, $snapshot->refresh()->snapshot_data['diniyyah_sealed_scores']);
+        $this->assertTrue($snapshot->diniyyahIsLocked());
+        $this->assertSame('draft', $snapshot->status);
+        $this->assertDatabaseCount('report_cards', 0);
+        $this->assertDatabaseCount('diniyyah_ledger_versions', 1);
+        $before = $snapshot->snapshot_data;
+        $c['sets']['fiqih']->results()->update(['final_score' => 10]);
+        $this->get($show)->assertOk()->assertSee('Sinkronisasi gagal')->assertDontSee('Kunci rekap dan buat rapor');
+        $this->assertDatabaseCount('diniyyah_ledger_versions', 1);
+        $this->assertSame($before, $snapshot->fresh()->snapshot_data);
         $this->actingAs($c['teachers']['mapel']->user)->get(route('guru.diniyyah-scores.edit', $c['sets']['fiqih']))
             ->assertSee('Wali kelas sudah mengunci leger Diniyyah');
     }

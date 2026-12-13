@@ -251,6 +251,8 @@ class DiniyyahLedgerGenerator
             }
 
             $savedData = $snapshot->snapshot_data;
+            // Distinguish two generations even if the totals are identical.
+            $savedData['generation_id'] = (string) \Illuminate\Support\Str::uuid();
             $savedData['attendance_fingerprint'] = $this->attendanceRecapService->ledgerFingerprint($snapshot);
             $savedData['diniyyah_fingerprint'] = app(DiniyyahCombinedLedger::class)->diniyyahFingerprint($snapshot);
             $snapshot->update(['snapshot_data' => $savedData]);

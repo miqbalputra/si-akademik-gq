@@ -346,6 +346,7 @@ Route::middleware('auth:web')->prefix('diniyyah')->name('diniyyah.')->group(func
     Route::post('/ledger/seal-diniyyah/{classroomTerm}', [DiniyyahLedgerController::class, 'sealDiniyyah'])->name('ledger.seal-diniyyah');
     Route::get('/ledger/exports/{exportRequest}', [DiniyyahLedgerController::class, 'downloadExport'])->name('ledger.download');
     Route::get('/ledger/{snapshot}', [DiniyyahLedgerController::class, 'show'])->name('ledger.show');
+    Route::get('/ledger/{snapshot}/changes', [DiniyyahLedgerController::class, 'changes'])->name('ledger.changes');
     Route::post('/ledger/{snapshot}/lock', [DiniyyahLedgerController::class, 'finalize'])->name('ledger.lock');
     Route::get('/ledger/{snapshot}/export-excel', [DiniyyahLedgerController::class, 'exportExcel'])->name('ledger.export-excel');
     Route::get('/ledger/{snapshot}/export-pdf', [DiniyyahLedgerController::class, 'exportPdf'])->name('ledger.export-pdf');

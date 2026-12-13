@@ -60,6 +60,20 @@ class DiniyyahLedgerSnapshot extends Model
         return $this->hasMany(DiniyyahLedgerRevision::class, 'ledger_id');
     }
 
+    public function supportsDraftSync(): bool
+    {
+        $data = $this->snapshot_data;
+
+        return $this->status === 'draft' && ($data['layout_version'] ?? '') === 'combined-v1'
+            && isset($data['attendance_fingerprint'], $data['diniyyah_fingerprint'])
+            && (! $this->diniyyahIsLocked() || ! empty($data['diniyyah_sealed_scores']));
+    }
+
+    public function reviewVersion(): string
+    {
+        return hash('sha256', $this->status.'|'.$this->getRawOriginal('snapshot_data').'|'.$this->getRawOriginal('diniyyah_locked_at'));
+    }
+
     public function diniyyahIsLocked(): bool
     {
         return $this->diniyyah_locked_at !== null || in_array($this->status, ['locked', 'published'], true);

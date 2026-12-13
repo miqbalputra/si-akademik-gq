@@ -13,7 +13,7 @@
     <div class="flex flex-wrap items-start justify-between gap-3">
         <div>
             <h2 id="diniyyah-live-title" class="ui-card-title text-heading">{{ $ledgerPage ? 'Cek nilai Diniyyah' : 'Leger Diniyyah' }}</h2>
-            <p class="mt-1 text-theme-sm text-muted">{{ $ledgerPage && $revisions->isEmpty() ? 'Nilai terbaru tampil di sini. Segarkan draf leger setelah ada perubahan.' : 'Nilai yang tersimpan otomatis tampil di sini.' }}</p>
+            <p class="mt-1 text-theme-sm text-muted">Nilai yang tersimpan otomatis tampil di sini.</p>
         </div>
         @if ($ledgerPage && !$locked && $revisions->isEmpty())
             @if ($ready)
