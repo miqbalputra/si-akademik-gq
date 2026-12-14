@@ -20,6 +20,11 @@ RUN install-php-extensions \
 # Install Node.js and npm for frontend assets build
 RUN apk add --no-cache nodejs npm git chromium postgresql-client ttf-liberation font-carlito font-noto-arabic
 
+# Install Times New Roman Bold for the report folder labels.
+RUN apk add --no-cache msttcorefonts-installer && update-ms-fonts && \
+    mkdir -p /usr/local/share/fonts && \
+    cp "$(find /usr/share/fonts -iname 'timesbd.ttf' -o -iname 'Times_New_Roman_Bold.ttf' | head -n 1)" /usr/local/share/fonts/timesbd.ttf
+
 # Copy composer from official image
 COPY --from=composer:2 /usr/bin/composer /usr/bin/composer
 

@@ -11,6 +11,7 @@ use App\Services\ReportCardAutomation;
 use App\Services\ReportCardBulkWorkflow;
 use App\Services\ReportCardPrintOptions;
 use App\Services\ReportCardPrintService;
+use App\Services\ReportFolderLabels;
 use Barryvdh\DomPDF\Facade\Pdf;
 use DomainException;
 use Illuminate\Contracts\View\View;
@@ -210,6 +211,31 @@ class ReportCardController extends Controller
         }
 
         return view('report-cards.template-print', compact('pages'));
+    }
+
+    public function downloadLabels(Request $request, DiniyyahLedgerSnapshot $snapshot, ReportFolderLabels $labels): Response|RedirectResponse
+    {
+        $this->authorizeClass($request, $snapshot);
+        $students = $snapshot->rows()
+            ->whereHas('classEnrollment.student', fn ($query) => $query->where('status', 'active'))
+            ->orderBy('row_number')->orderBy('id')
+            ->get(['student_name', 'student_nis']);
+
+        if ($students->isEmpty()) {
+            return back()->withErrors(['print' => 'Belum ada santri aktif untuk dicetak pada label map rapor.']);
+        }
+
+        try {
+            $content = $labels->pdf($students->toArray());
+        } catch (DomainException $exception) {
+            return to_route('report-cards.classroom', $snapshot)->withErrors(['print' => $exception->getMessage()]);
+        }
+
+        return response($content, 200, [
+            'Content-Type' => 'application/pdf',
+            'Content-Disposition' => 'attachment; filename="Label-Map-Rapor-Kelas-'.$snapshot->classroom_term_id.'.pdf"',
+            'Cache-Control' => 'private, no-store',
+        ]);
     }
 
     public function downloadClassPdf(Request $request, DiniyyahLedgerSnapshot $snapshot): Response|RedirectResponse

@@ -33,6 +33,9 @@
         <h2 id="next-report-action" class="ui-card-title text-heading">Belum ada rapor yang bisa dicetak</h2>
         <p class="text-theme-sm text-muted">Minta Admin memeriksa daftar santri dan rekap kelas ini.</p>
     @endif
+    @if ($cards->isNotEmpty() || $missingReports->isNotEmpty())
+        @include('report-cards.labels-link')
+    @endif
 </section>
 
 <section class="card-lg space-y-3 p-4 sm:p-5" aria-labelledby="print-progress">

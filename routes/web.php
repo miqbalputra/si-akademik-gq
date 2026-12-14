@@ -392,6 +392,7 @@ Route::middleware('auth:web')->group(function () {
     Route::get('/report-cards', [ReportCardController::class, 'index'])->name('report-cards.index');
     Route::get('/report-cards/ledger/{snapshot}', [ReportCardController::class, 'classroom'])->name('report-cards.classroom');
     Route::get('/report-cards/ledger/{snapshot}/print', [ReportCardController::class, 'printClass'])->name('report-cards.classroom.print');
+    Route::get('/report-cards/ledger/{snapshot}/labels', [ReportCardController::class, 'downloadLabels'])->name('report-cards.classroom.labels');
     Route::get('/report-cards/ledger/{snapshot}/pdf', [ReportCardController::class, 'downloadClassPdf'])->name('report-cards.classroom.pdf');
     Route::put('/report-cards/{reportCard}/print-options', [ReportCardController::class, 'savePrintOptions'])->name('report-cards.print-options');
     Route::post('/report-cards/generate/{snapshot}', [ReportCardController::class, 'generate'])->name('report-cards.generate');

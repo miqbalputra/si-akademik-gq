@@ -50,6 +50,9 @@
                     @endif
                 @else<p class="text-warning-ink">Kunci leger final untuk membuat rapor otomatis.</p>@endif
             </div>
+            @if($cards->isNotEmpty() || $missingCount > 0)
+                @include('report-cards.labels-link')
+            @endif
             @if($canGenerate && $missingCount > 0 && $ledgerReady)
                 <p class="text-theme-sm text-muted">Pilih <strong>Buat rapor yang belum ada</strong>. Rapor yang sudah ada tetap tersimpan tanpa perubahan.</p>
             @endif

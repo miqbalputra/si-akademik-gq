@@ -32,6 +32,18 @@ class ReportCardF4Test extends TestCase
 {
     use RefreshDatabase;
 
+    public function test_folder_labels_download_without_waiting_for_grades_and_exclude_inactive_students(): void
+    {
+        [$snapshot, $user] = $this->context();
+        $url = route('report-cards.classroom.labels', $snapshot);
+        $this->actingAs($user)->get(route('report-cards.classroom', $snapshot))->assertOk()->assertSee($url);
+        $response = $this->get($url)->assertOk()->assertHeader('Content-Type', 'application/pdf')
+            ->assertDownload('Label-Map-Rapor-Kelas-'.$snapshot->classroom_term_id.'.pdf');
+        $this->assertStringStartsWith('%PDF-', $response->getContent());
+        Student::sole()->delete();
+        $this->get($url)->assertRedirect()->assertSessionHasErrors('print');
+    }
+
     public function test_locking_combined_ledger_automatically_creates_a_complete_frozen_report(): void
     {
         [$snapshot, $user] = $this->context();
@@ -80,6 +92,7 @@ class ReportCardF4Test extends TestCase
             $before = $card->fresh(['lines', 'attendance', 'snapshots'])->toArray();
             $this->actingAs($user)->get(route('guru.report-workflow', ['classroom_term_id' => $snapshot->classroom_term_id]))
                 ->assertOk()->assertSee('Rapor kelas siap cetak')->assertSee('Cetak seluruh kelas')
+                ->assertSee(route('report-cards.classroom.labels', $snapshot))
                 ->assertSee(route('report-cards.classroom.print', $snapshot))->assertDontSee('Unduh PDF seluruh kelas');
             $this->get(route('report-cards.classroom', $snapshot))->assertOk()
                 ->assertSee('Simpan sebagai PDF')->assertSee(route('report-cards.classroom.print', $snapshot))
@@ -453,6 +466,7 @@ class ReportCardF4Test extends TestCase
         $this->actingAs($other)->get(route('report-cards.show', $card))->assertForbidden();
         $this->actingAs($other)->get(route('report-cards.download-pdf', $card))->assertForbidden();
         $this->actingAs($other)->get(route('report-cards.classroom.pdf', $snapshot))->assertForbidden();
+        $this->get(route('report-cards.classroom.labels', $snapshot))->assertForbidden();
         $this->actingAs($other)->put(route('report-cards.print-options', $card), [])->assertForbidden();
         $this->actingAs($other)->post(route('report-cards.generate', $snapshot))->assertForbidden();
 
