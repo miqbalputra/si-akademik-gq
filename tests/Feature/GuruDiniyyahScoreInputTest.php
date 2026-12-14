@@ -404,7 +404,8 @@ class GuruDiniyyahScoreInputTest extends TestCase
         $this->actingAs($teacher->user);
         $set->update(['status' => 'validated']);
         $this->putJson(route('guru.diniyyah-scores.autosave', $set), $changes)->assertOk();
-        $snapshot = DiniyyahLedgerSnapshot::create(['academic_term_id' => $enrollment->academic_term_id, 'classroom_term_id' => $enrollment->classroom_term_id, 'title' => 'Leger final', 'status' => 'locked']);
+        $snapshot = DiniyyahLedgerSnapshot::where('classroom_term_id', $enrollment->classroom_term_id)->sole();
+        $snapshot->update(['title' => 'Leger final', 'status' => 'locked']);
         $this->get(route('guru.diniyyah-scores.index'))->assertOk()
             ->assertSee('Leger terkunci')->assertSee('Lihat Nilai')->assertDontSee('Perlu isi nilai');
         $this->putJson(route('guru.diniyyah-scores.autosave', $set), $changes)->assertForbidden();

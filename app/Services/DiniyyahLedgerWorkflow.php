@@ -61,7 +61,10 @@ class DiniyyahLedgerWorkflow
                 'ledger_data' => json_encode($snapshot->toArray(), JSON_THROW_ON_ERROR),
                 'archived_at' => now(),
             ]);
-            $changed = app(DiniyyahCombinedLedger::class)->applyDiniyyahRevisions($snapshot, $edited->pluck('assessment_set_id'));
+            $changed = app(DiniyyahCombinedLedger::class)->applyDiniyyahRevisions(
+                $snapshot, $edited->pluck('assessment_set_id')->filter(),
+                $edited->whereNull('assessment_set_id')->first()?->tahfidz_student_ids ?? []
+            );
         }
         $snapshot->update(['diniyyah_locked_at' => now()]);
         $snapshot->revisions()->whereIn('id', $revisions->modelKeys())->update(['closed_at' => now()]);

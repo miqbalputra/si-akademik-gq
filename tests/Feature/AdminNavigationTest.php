@@ -48,6 +48,7 @@ class AdminNavigationTest extends TestCase
         $keys = array_map(fn ($node) => $node->getAttribute('data-gq-nav-key'), iterator_to_array($xpath->query('//*[@data-gq-nav-key]')));
         $this->assertCount(count(array_unique($keys)), $keys);
         $this->assertNotContains('DiniyyahLedgerSnapshotResource', $keys);
+        $this->assertSame($role === 'admin', in_array('ledger-revisions', $keys));
         $this->assertNotContains('DataReadinessAudit', $keys);
         $this->assertNotContains('DemoFlow', $keys);
         $this->assertSame($role === 'admin', in_array('class-rankings', $keys));
@@ -82,7 +83,7 @@ class AdminNavigationTest extends TestCase
         $document->loadHTML($response->getContent(), LIBXML_NOERROR | LIBXML_NOWARNING);
         $xpath = new DOMXPath($document);
         $rapor = $xpath->query('//*[@data-gq-nav-group="Rapor"]//*[@data-gq-nav-key]');
-        $this->assertSame(['ReportCardResource', 'grade-input-access', 'report-card-subjects', 'class-rankings', 'class-grade-readiness'], array_map(fn ($node) => $node->getAttribute('data-gq-nav-key'), iterator_to_array($rapor)));
+        $this->assertSame(['ReportCardResource', 'ledger-revisions', 'grade-input-access', 'report-card-subjects', 'class-rankings', 'class-grade-readiness'], array_map(fn ($node) => $node->getAttribute('data-gq-nav-key'), iterator_to_array($rapor)));
     }
 
     public function test_every_admin_menu_destination_opens_without_a_server_error_or_login_loop(): void

@@ -105,6 +105,9 @@ class TahfidzReportWorkflow
             $claim = TahfidzReportClaim::where('academic_term_id', $term->id)->where('student_id', $student->id)
                 ->lockForUpdate()->first();
             if ($release) {
+                if ($this->revisionLedger($enrollment->classroomTerm)) {
+                    throw ValidationException::withMessages(['student' => 'Saat revisi, perbaiki nilai tanpa melepas santri.']);
+                }
                 abort_unless($claim && $claim->released_at === null && $claim->teacher_id === $teacher->id, 403);
                 $previous = $this->latest($term->id, $student->id);
                 $this->ensureVersion($previous, $expectedVersion);
@@ -253,8 +256,19 @@ class TahfidzReportWorkflow
 
     public function isLocked(ClassroomTerm $classroom, bool $forUpdate = false): bool
     {
+        if ($this->revisionLedger($classroom)) {
+            return false;
+        }
+
         return DiniyyahLedgerSnapshot::where('classroom_term_id', $classroom->id)->whereIn('status', ['locked', 'published'])->lock($forUpdate ? true : null)->first(['id']) !== null
             || ReportCard::where('classroom_term_id', $classroom->id)->whereIn('status', ['locked', 'published'])->lock($forUpdate ? true : null)->first(['id']) !== null;
+    }
+
+    public function revisionLedger(ClassroomTerm $classroom): ?DiniyyahLedgerSnapshot
+    {
+        return DiniyyahLedgerSnapshot::where('classroom_term_id', $classroom->id)
+            ->where('academic_term_id', $classroom->academic_term_id)->whereIn('status', ['locked', 'published'])
+            ->whereHas('revisions', fn ($q) => $q->whereNull('assessment_set_id')->whereNull('closed_at'))->first();
     }
 
     private function ensureOpen(ClassroomTerm $classroom): void
@@ -321,6 +335,17 @@ class TahfidzReportWorkflow
 
     private function record(User $user, ClassEnrollment $enrollment, ?TahfidzReportEntry $previous, array $values, string $status, string $inputRole): TahfidzReportEntry
     {
+        // All writers already hold the classroom lock, including bulk submission.
+        if ($ledger = $this->revisionLedger($enrollment->classroomTerm)) {
+            if (! $ledger->rows()->where('class_enrollment_id', $enrollment->id)->exists()) {
+                throw ValidationException::withMessages(['tahfidz' => 'Santri tidak tercatat di leger yang direvisi.']);
+            }
+            $revision = $ledger->revisions()->whereNull('assessment_set_id')->whereNull('closed_at')->sole();
+            $revision->update([
+                'edited_at' => now(), 'edited_by' => $user->id,
+                'tahfidz_student_ids' => array_values(array_unique([...$revision->tahfidz_student_ids, (int) $enrollment->student_id])),
+            ]);
+        }
         $values = array_replace(array_fill_keys(array_keys(self::FIELDS), null), $values);
         $notAssessed = [];
         foreach (self::OPTIONAL_EXAMS as $field) {

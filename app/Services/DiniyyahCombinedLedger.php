@@ -120,8 +120,8 @@ class DiniyyahCombinedLedger
         return ! hash_equals($savedFingerprint, $this->diniyyahFingerprint($snapshot));
     }
 
-    /** Replace only the approved Diniyyah columns; retain the sealed class, Tahfidz and attendance. */
-    public function applyDiniyyahRevisions(DiniyyahLedgerSnapshot $snapshot, Collection $setIds): bool
+    /** Replace only approved columns and reviewed Tahfidz entries. Keep attendance frozen. */
+    public function applyDiniyyahRevisions(DiniyyahLedgerSnapshot $snapshot, Collection $setIds, array $tahfidzIds = []): bool
     {
         $snapshot->load('rows.cells', 'rows.classEnrollment.student');
         $activeIds = $snapshot->classroomTerm->enrollments()->where('status', 'active')->forVisibleStudents()->pluck('id');
@@ -144,8 +144,45 @@ class DiniyyahCombinedLedger
         $numericTahfidz = collect(self::FIELDS)->filter(fn ($field) => $field[2])->keys();
         $revisedColumns = $columns->only($setIds->all());
         $changed = false;
+        if ($tahfidzIds) {
+            $students = $snapshot->rows->whereIn('class_enrollment_id', $activeIds)->pluck('classEnrollment.student_id');
+            if (! $combined || collect($tahfidzIds)->diff($students)->isNotEmpty()) {
+                throw new DomainException('Daftar santri revisi Tahfidz tidak sesuai dengan leger.');
+            }
+            $sources = $this->sources($snapshot->classroomTerm, $students);
+            $data['tahfidz_fingerprint'] = $sources['fingerprint'];
+        }
         foreach ($snapshot->rows->sortBy('row_number') as $row) {
             $cells = $row->cells->keyBy('column_key');
+            $studentId = (int) $row->classEnrollment->student_id;
+            if (in_array($studentId, $tahfidzIds, true)) {
+                $state = app(TahfidzReportSources::class)->resolve($sources, $studentId);
+                if (! $state['ready'] || $state['status'] !== 'reviewed') {
+                    throw new DomainException("Revisi Tahfidz {$row->student_name} harus dikirim guru dan diperiksa wali kelas sebelum dikunci ulang.");
+                }
+                $data['tahfidz_sources'][$studentId] = [
+                    'report_entry_id' => $state['entry']->id, 'uas_id' => $state['uas_id'], 'recap_id' => $state['recap_id'],
+                ];
+                foreach (self::FIELDS as $key => [, , $numeric]) {
+                    $cell = $cells->get($key);
+                    if (! $cell || $cell->source_type !== 'tahfidz_snapshot') {
+                        throw new DomainException('Kolom Tahfidz tidak lengkap. Perubahan dibatalkan.');
+                    }
+                    $value = $state['values'][$key];
+                    if (! $numeric && isset($data['juz_corrections'][$row->class_enrollment_id])) {
+                        $correction = $data['juz_corrections'][$row->class_enrollment_id];
+                        if ($correction['original'] === $value && (int) $correction['student_id'] === (int) $studentId) {
+                            $value = $correction['text'];
+                        } else {
+                            unset($data['juz_corrections'][$row->class_enrollment_id]);
+                        }
+                    }
+                    $previous = $numeric ? $cell->scoreValue() : $cell->value_text;
+                    $changed = $changed || $previous != $value;
+                    $cell->update(['source_id' => $state['entry']->id, 'value_text' => (string) $value,
+                        'value_numeric' => $numeric && is_numeric($value) ? $value : null]);
+                }
+            }
             if ($activeIds->contains($row->class_enrollment_id)) {
                 foreach ($revisedColumns as $setId => $column) {
                     $score = $values->get($setId)->get($row->class_enrollment_id);
@@ -163,8 +200,11 @@ class DiniyyahCombinedLedger
             if ($scores->count() !== $columns->count() || $scores->containsStrict(null)) {
                 throw new DomainException('Baris nilai leger tidak lengkap. Perubahan dibatalkan.');
             }
-            $total = round($scores->sum(), 2);
-            $row->update(['total_diniyyah_score' => $total, 'average_diniyyah_score' => round($total / $scores->count(), 2)]);
+            $total = (float) $row->total_diniyyah_score;
+            if ($setIds->isNotEmpty()) {
+                $total = round($scores->sum(), 2);
+                $row->update(['total_diniyyah_score' => $total, 'average_diniyyah_score' => round($total / $scores->count(), 2)]);
+            }
             $combinedTotal = null;
             if ($combined) {
                 if (! $cells->has(['combined_total', 'combined_average'])) {
@@ -181,8 +221,10 @@ class DiniyyahCombinedLedger
             }
             $ranking->push(['row' => $row, 'total' => $total, 'combined' => $combinedTotal]);
         }
-        $ranking->sortByDesc('total')->values()
-            ->each(fn ($item, $index) => $item['row']->update(['rank_in_class' => $index + 1]));
+        if ($setIds->isNotEmpty()) {
+            $ranking->sortByDesc('total')->values()
+                ->each(fn ($item, $index) => $item['row']->update(['rank_in_class' => $index + 1]));
+        }
         $ranking->whereNotNull('combined')->sortByDesc('combined')->values()
             ->each(fn ($item, $index) => $item['row']->cells()->updateOrCreate(['column_key' => 'combined_rank'],
                 ['label' => 'Peringkat gabungan', 'source_type' => 'combined_summary', 'value_numeric' => $index + 1]));
@@ -195,9 +237,11 @@ class DiniyyahCombinedLedger
             }
         }
         unset($column);
-        $data['diniyyah_fingerprint'] = $this->diniyyahFingerprint($snapshot);
-        if (isset($data['diniyyah_sealed_scores'])) {
-            $data['diniyyah_sealed_scores'] = $this->diniyyahFingerprint($snapshot, gradesOnly: true);
+        if ($setIds->isNotEmpty()) {
+            $data['diniyyah_fingerprint'] = $this->diniyyahFingerprint($snapshot);
+            if (isset($data['diniyyah_sealed_scores'])) {
+                $data['diniyyah_sealed_scores'] = $this->diniyyahFingerprint($snapshot, gradesOnly: true);
+            }
         }
         $snapshot->update(['snapshot_data' => $data]);
         $snapshot->unsetRelation('rows');

@@ -74,7 +74,7 @@ class ClassGradeReadinessReport
                 : $progress['columns'];
             $this->diniyyah($columns, $subjectLabels, $students, $add);
         }
-        if (! $locked) {
+        if (! $locked || $revisions->containsStrict(null)) {
             $this->tahfidz($classroom, $progress['enrollments'], $add);
             if (! $classroom->academicTerm->report_issue_date) {
                 $add('Rapor', 'Tanggal rapor', 'Isi tanggal terbit rapor pada pengaturan semester.', owner: 'Admin');

@@ -1,6 +1,7 @@
 @php
     $ledgerPage = $ledgerPage ?? request()->boolean('ledger');
     $edited = $revisions->filter(fn ($revision) => $revision->edited_at !== null);
+    $tahfidzOpen = $revisions->whereNull('assessment_set_id')->isNotEmpty();
     $locked = $snapshot?->diniyyahIsLocked();
     $ready = $live['incomplete']->isEmpty() && $live['columns']->isNotEmpty() && $live['enrollments']->isNotEmpty();
     $lockLabel = $revisions->isNotEmpty() ? 'Kunci Ulang Leger Diniyyah' : 'Kunci Leger Diniyyah';
@@ -39,7 +40,12 @@
         @include('partials.diniyyah-grade-flow', ['steps' => ['Guru isi nilai', 'Wali kelas cek kelengkapan', 'Kunci leger', 'Siapkan rapor']])
     @endunless
 
-    @if ($edited->isNotEmpty())
+    @if ($tahfidzOpen)
+        <div class="inline-feedback inline-feedback-warning">
+            <p>Revisi terbuka untuk {{ $revisions->map->label()->unique()->join(', ') }}. Tunggu guru selesai mengirim nilai. Tandai setiap koreksi Tahfidz sebagai sudah diperiksa, lalu pilih <strong>Kunci Ulang Leger Diniyyah</strong>.</p>
+            <a class="btn btn-outline mt-2" href="{{ route('guru.tahfidz-report.monitor', $classroom) }}">Periksa nilai Tahfidz</a>
+        </div>
+    @elseif ($edited->isNotEmpty())
         <div class="inline-feedback inline-feedback-warning" role="status">
             {{ $edited->map(fn ($revision) => $revision->editor?->name ?? 'Guru pengampu')->unique()->join(', ') }} melakukan revisi nilai. Silakan kunci ulang leger rapor.
         </div>

@@ -14,6 +14,7 @@ use App\Http\Controllers\DiniyyahKkmController;
 use App\Http\Controllers\DiniyyahLedgerController;
 use App\Http\Controllers\DiniyyahMonitoringController;
 use App\Http\Controllers\GradeInputAccessController;
+use App\Http\Controllers\LedgerRevisionController;
 use App\Http\Controllers\GuardianDashboardController;
 use App\Http\Controllers\GuardianSchoolEventResponseController;
 use App\Http\Controllers\GuardianTahfidzController;
@@ -318,6 +319,11 @@ Route::middleware(['auth:admin', 'role:admin'])->prefix('admin/mapel-rapor')->na
     Route::get('/', [ReportCardSubjectSettingsController::class, 'index'])->name('index');
     Route::put('/periode/{term}/urutan', [ReportCardSubjectSettingsController::class, 'updateOrder'])->name('order');
     Route::put('/{classroom}', [ReportCardSubjectSettingsController::class, 'update'])->name('update');
+});
+
+Route::middleware(['auth:admin', 'role:admin'])->prefix('admin/leger-diniyyah')->name('admin.ledger-revisions.')->group(function () {
+    Route::get('/', [LedgerRevisionController::class, 'index'])->name('index');
+    Route::post('/{snapshot}', [LedgerRevisionController::class, 'store'])->name('store');
 });
 
 Route::middleware(['auth:admin', 'role:admin'])->prefix('admin/akses-input-nilai')->name('admin.grade-input-access.')->group(function () {

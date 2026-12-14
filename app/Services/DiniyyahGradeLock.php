@@ -10,6 +10,34 @@ use Illuminate\Validation\ValidationException;
 
 class DiniyyahGradeLock
 {
+    public function openClassRevision(DiniyyahLedgerSnapshot $ledger, User $actor, string $scope, ?string $reason): void
+    {
+        abort_unless($actor->hasRole('admin') && in_array($scope, ['diniyyah', 'tahfidz', 'all'], true), 403);
+        app(DiniyyahKkmResolver::class)->withClassLocks($ledger->classroomTerm, function () use ($ledger, $actor, $scope, $reason) {
+            $ledger = DiniyyahLedgerSnapshot::whereKey($ledger->id)->lockForUpdate()->firstOrFail();
+            if (! in_array($ledger->status, ['locked', 'published'], true)
+                || ($ledger->snapshot_data['layout_version'] ?? '') !== 'combined-v1') {
+                throw ValidationException::withMessages(['scope' => 'Pilih leger gabungan yang sudah dikunci.']);
+            }
+            $audit = ['opened_by' => $actor->id, 'reason' => $reason];
+            if ($scope !== 'tahfidz') {
+                $ids = collect($ledger->snapshot_data['columns'])->where('source_type', 'diniyyah_assessment_set')
+                    ->pluck('assessment_set_id')->filter()->unique();
+                $count = DiniyyahAssessmentSet::whereKey($ids->all())
+                    ->whereHas('classSubject', fn ($q) => $q->where('classroom_term_id', $ledger->classroom_term_id))->count();
+                if (! $count || $count !== $ids->count()) {
+                    throw ValidationException::withMessages(['scope' => 'Periksa kembali daftar mapel kelas ini.']);
+                }
+                foreach ($ids as $id) {
+                    $ledger->revisions()->whereNull('closed_at')->firstOrCreate(['assessment_set_id' => $id], $audit);
+                }
+            }
+            if ($scope !== 'diniyyah') {
+                $ledger->revisions()->whereNull('closed_at')->firstOrCreate(['assessment_set_id' => null], $audit + ['tahfidz_student_ids' => []]);
+            }
+        });
+    }
+
     public function hasPendingRevision(int $classroomId): bool
     {
         return $this->lockedLedger($classroomId)?->revisions()->whereNull('closed_at')->exists() ?? false;

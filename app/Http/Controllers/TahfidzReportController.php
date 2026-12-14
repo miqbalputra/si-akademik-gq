@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Models\AcademicTerm;
 use App\Models\ClassEnrollment;
 use App\Models\ClassroomTerm;
+use App\Models\DiniyyahLedgerSnapshot;
 use App\Models\TahfidzHalaqahMember;
 use App\Models\TahfidzReportClaim;
 use App\Models\TahfidzReportEntry;
@@ -84,9 +85,12 @@ class TahfidzReportController extends Controller
         $reportEnrollments = $semesterEnrollments->filter(fn (ClassEnrollment $enrollment) => $this->sources->hasSavedScores($states[$enrollment->id]));
         $canDownloadReport = $reportEnrollments->isNotEmpty();
         $canDownloadClassReport = $classroom && $reportEnrollments->contains('classroom_term_id', $classroom->id);
+        $revisionClasses = DiniyyahLedgerSnapshot::whereIn('classroom_term_id', array_keys($lockedClasses))
+            ->whereHas('revisions', fn ($query) => $query->whereNull('closed_at')->whereNull('assessment_set_id'))
+            ->pluck('classroom_term_id');
 
         return view('guru.tahfidz-report.index', compact(
-            'terms', 'term', 'classrooms', 'classroom', 'enrollments', 'selectedEnrollment', 'states', 'values',
+            'terms', 'term', 'classrooms', 'classroom', 'enrollments', 'selectedEnrollment', 'states', 'values', 'revisionClasses',
             'lockedClasses', 'selfSelection', 'candidates', 'candidateTeachers', 'readyToSend', 'canDownloadReport', 'canDownloadClassReport', 'gradeInputOpen'
         ));
     }
@@ -211,7 +215,8 @@ class TahfidzReportController extends Controller
                 && $entry->input_role === $inputRole && $entry->status !== TahfidzReportEntry::STATUS_CLEARED];
         });
 
-        return view('guru.tahfidz-report.monitor', compact('classroom', 'enrollments', 'states', 'users', 'locked', 'memberships', 'filledByInstructor', 'selfSelection', 'claims'));
+        $revising = ! $locked && $this->workflow->revisionLedger($classroom) !== null;
+        return view('guru.tahfidz-report.monitor', compact('classroom', 'enrollments', 'states', 'users', 'locked', 'memberships', 'filledByInstructor', 'selfSelection', 'claims', 'revising'));
     }
 
     public function review(Request $request, ClassEnrollment $enrollment): RedirectResponse

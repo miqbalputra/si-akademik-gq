@@ -19,7 +19,7 @@ class KabagDiniyyahDashboardController extends Controller
             'summary' => [
                 'submitted_kkms' => \App\Models\DiniyyahKkmRevision::where('status', 'submitted')->count(),
                 'locked_ledgers' => DiniyyahLedgerSnapshot::query()->whereNotNull('diniyyah_locked_at')->orWhereIn('status', ['locked', 'published'])->count(),
-                'revision_assessments' => DiniyyahLedgerRevision::whereNull('closed_at')->count(),
+            'revision_assessments' => DiniyyahLedgerRevision::whereNotNull('assessment_set_id')->whereNull('closed_at')->count(),
                 'active_assignments' => DiniyyahTeacherAssignment::query()->where(fn ($query) => $query->whereNull('ends_at')->orWhere('ends_at', '>=', now()->toDateString()))->count(),
                 'rpps' => Rpp::query()->count(),
             ],

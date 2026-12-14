@@ -22,6 +22,8 @@
 
         @if ($locked)
             <p class="rounded-xl border border-line bg-surface p-4 text-theme-sm text-muted">Rekap nilai atau rapor kelas ini sudah dikunci. Anda masih bisa melihat semua nilai di bawah.</p>
+        @elseif ($revising)
+            <p class="inline-feedback inline-feedback-warning">Revisi Tahfidz sedang dibuka. Periksa nilai yang dikirim guru di <strong>Siap diperiksa</strong>. Klik <strong>Tandai sudah diperiksa</strong>, lalu buka <strong>Alur Nilai &amp; Rapor</strong> untuk mengunci ulang leger setelah semua koreksi selesai.</p>
         @elseif ($enrollments->isNotEmpty())
             <p class="rounded-xl border border-brand-line bg-brand-soft/50 p-4 text-theme-sm text-body">
                 Buka daftar <strong>Siap diperiksa</strong>, lalu tandai tiap santri setelah nilainya diperiksa. Untuk memasukkan nilai ke rapor, buka <strong>Alur Nilai &amp; Rapor</strong> dan buat atau segarkan rekap nilai kelas (leger).

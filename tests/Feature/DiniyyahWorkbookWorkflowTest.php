@@ -558,6 +558,114 @@ class DiniyyahWorkbookWorkflowTest extends TestCase
             ->assertSee('Wali kelas sudah mengunci leger Diniyyah');
     }
 
+    public function test_admin_tahfidz_revision_requires_review_and_archives_published_report(): void
+    {
+        $c = $this->context();
+        $wali = $c['teachers']['wali']->user;
+        $c['teachers']['other']->update(['gender' => 'female']);
+        $teacher = $c['teachers']['other']->user;
+        $admin = User::factory()->create()->assignRole('admin');
+        $flow = app(\App\Services\TahfidzReportWorkflow::class);
+        $workflow = app(DiniyyahLedgerWorkflow::class);
+        $ledger = $workflow->sealDiniyyah($c['ct'], $wali);
+        $this->assertTrue($flow->isLocked($c['ct']));
+        $card = ReportCard::sole();
+        $before = $card->snapshots()->sole();
+        ReportCard::whereKey($card->id)->update(['status' => 'published', 'published_at' => now()]);
+        $open = route('admin.ledger-revisions.store', $ledger);
+        $this->actingAs($teacher, 'admin')->post($open, ['scope' => 'tahfidz'])->assertForbidden();
+        $this->actingAs($admin, 'admin')->get(route('admin.ledger-revisions.index'))->assertOk()
+            ->assertSee('Buka Revisi Tahfidz')->assertSee('Buka Revisi Diniyyah')->assertSee('Buka Revisi Semua');
+        $this->post($open, ['scope' => 'tahfidz'])->assertSessionHasNoErrors();
+        $this->post($open, ['scope' => 'tahfidz'])->assertSessionHasNoErrors();
+        $this->assertSame(1, $ledger->revisions()->count());
+        $this->assertFalse($flow->isLocked($c['ct']));
+        $this->assertFalse(app(\App\Services\DiniyyahGradeLock::class)->allowsInput($c['sets']['fiqih']));
+        $this->actingAs($wali, 'web')->get(route('guru.report-workflow', ['classroom_term_id' => $c['ct']->id]))
+            ->assertOk()->assertSee('Revisi terbuka untuk Tahfidz');
+        $values = ['juz_tested' => 'Juz 30', 'uas_score' => 95, 'sabaq_score' => 80, 'sabqi_score' => '-', 'manzil_score' => 90];
+        $seal = route('diniyyah.ledger.seal-diniyyah', $c['ct']);
+        $this->actingAs($teacher)->get(route('guru.tahfidz-report.index', ['classroom_term_id' => $c['ct']->id]))
+            ->assertOk()->assertSee('Revisi Tahfidz dibuka');
+        $this->post(route('guru.tahfidz-report.save', $c['enrollment']), $values + ['version' => 0])->assertSessionHasNoErrors();
+        $this->actingAs($wali);
+        $this->post($seal)->assertSessionHasErrors('ledger');
+        $this->actingAs($teacher)->post(route('guru.tahfidz-report.send', $c['term']), [
+            'classroom_term_id' => $c['ct']->id, 'drafts' => [TahfidzReportEntry::sole()->id],
+        ])->assertSessionHasNoErrors();
+        $this->actingAs($wali)->get(route('guru.tahfidz-report.monitor', $c['ct']))->assertOk()->assertSee('Revisi Tahfidz sedang dibuka');
+        $this->post($seal)->assertSessionHasErrors('ledger');
+        $this->assertSame('published', $card->fresh()->status);
+        $this->assertNull($ledger->revisions()->sole()->closed_at);
+        $flow->review($wali, $c['enrollment'], 2);
+        $workflow->sealDiniyyah($c['ct'], $wali);
+        $this->assertTrue($flow->isLocked($c['ct']));
+        $this->assertSame('draft', $card->refresh()->status);
+        $this->assertSame('505.00', $card->total_score);
+        $this->assertSame('published', $card->revisionLogs()->sole()->before_data['status']);
+        $this->assertSame($before->snapshot_data, $before->fresh()->snapshot_data);
+        $this->assertDatabaseCount('diniyyah_ledger_versions', 1);
+        $this->assertSame('Juz 30', app(ReportCardPrintService::class)->data($card)['tahfidz']['tahfidz_juz']);
+    }
+
+    public function test_both_revisions_are_applied_together_after_review(): void
+    {
+        $c = $this->context();
+        $c['teachers']['other']->update(['gender' => 'female']);
+        $wali = $c['teachers']['wali']->user;
+        $admin = User::factory()->create()->assignRole('admin');
+        $set = $c['sets']['fiqih'];
+        $workflow = app(DiniyyahLedgerWorkflow::class);
+        $ledger = $workflow->sealDiniyyah($c['ct'], $wali);
+        app(\App\Services\DiniyyahGradeLock::class)->openClassRevision($ledger, $admin, 'all', 'Koreksi nilai');
+        $this->actingAs($c['teachers']['mapel']->user)->putJson(route('guru.diniyyah-scores.autosave', $set), ['changes' => [[
+            'enrollment_id' => $c['enrollment']->id, 'component_id' => $set->components()->sole()->id,
+            'score' => 88, 'original' => null,
+        ]]])->assertOk();
+        $flow = app(\App\Services\TahfidzReportWorkflow::class);
+        $flow->save($c['teachers']['other']->user, $c['enrollment'], [
+            'juz_tested' => 'Juz 29', 'uas_score' => 95, 'sabaq_score' => 80, 'sabqi_score' => 0, 'manzil_score' => 90,
+        ], true, 0);
+        $this->actingAs($wali)->post(route('diniyyah.ledger.seal-diniyyah', $c['ct']))->assertSessionHasErrors('ledger');
+        $this->assertSame('560.00', ReportCard::sole()->total_score);
+        $this->assertDatabaseCount('diniyyah_ledger_versions', 0);
+        $flow->review($wali, $c['enrollment'], 1);
+        $workflow->sealDiniyyah($c['ct'], $wali);
+        $this->assertSame('513.00', ReportCard::sole()->total_score);
+        $this->assertSame('248.00', $ledger->rows()->sole()->total_diniyyah_score);
+        $this->assertDatabaseCount('diniyyah_ledger_versions', 1);
+        $this->assertFalse($ledger->revisions()->whereNull('closed_at')->exists());
+    }
+
+    public function test_admin_class_revision_scopes_do_not_unlock_other_classes(): void
+    {
+        $c = $this->context();
+        $admin = User::factory()->create()->assignRole('admin');
+        $workflow = app(DiniyyahLedgerWorkflow::class);
+        $ledger = $workflow->sealDiniyyah($c['ct'], $c['teachers']['wali']->user);
+        $other = $c['ct']->replicate();
+        $other->classroom_id = Classroom::create(['name' => 'Other class'])->id;
+        $other->save();
+        $copy = $ledger->replicate();
+        $copy->classroom_term_id = $other->id;
+        $copy->save();
+        $lock = app(\App\Services\DiniyyahGradeLock::class);
+        $flow = app(\App\Services\TahfidzReportWorkflow::class);
+        $lock->openClassRevision($ledger, $admin, 'diniyyah', null);
+        $this->assertTrue($flow->isLocked($c['ct']));
+        foreach ($c['sets'] as $set) {
+            $this->assertTrue($lock->allowsInput($set));
+        }
+        $lock->openClassRevision($ledger, $admin, 'all', 'Koreksi');
+        $this->assertFalse($flow->isLocked($c['ct']));
+        $this->assertTrue($flow->isLocked($other));
+        $this->assertSame(4, $ledger->revisions()->count());
+        $this->assertSame(0, $copy->revisions()->count());
+        $workflow->sealDiniyyah($c['ct'], $c['teachers']['wali']->user);
+        $this->assertFalse($lock->hasPendingRevision($c['ct']->id));
+        $this->assertDatabaseCount('report_card_revision_logs', 0);
+    }
+
     public function test_scoped_revision_relocks_and_archives_the_old_ledger_and_published_report(): void
     {
         $c = $this->context();

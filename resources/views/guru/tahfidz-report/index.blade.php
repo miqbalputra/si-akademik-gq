@@ -77,6 +77,9 @@
             @endphp
             <section id="pilih-santri" class="card-lg scroll-mt-36 space-y-3 p-4 sm:scroll-mt-24 sm:p-5" aria-labelledby="pilih-santri-heading">
                 <h2 id="pilih-santri-heading" class="ui-card-title text-heading">Pilih santri dari {{ $classroom->name }}</h2>
+                @if ($gradeInputOpen && $revisionClasses->contains($classroom->id))
+                    <p class="inline-feedback inline-feedback-warning">Revisi Tahfidz dibuka. Perbaiki nilai santri yang perlu dikoreksi, simpan, lalu kirim ke wali kelas untuk diperiksa.</p>
+                @endif
                 @if ($classLocked)
                     <p class="text-theme-sm text-muted">Rekap nilai atau rapor kelas ini sudah dikunci. Nilai yang tersimpan dapat dilihat dari daftar Anda.</p>
                 @elseif ($gradeInputOpen)
@@ -265,7 +268,7 @@
                                     aria-label="Buka nilai {{ $enrollment->student->name }}" href="{{ $rowUrl }}">
                                     {{ $locked ? 'Lihat nilai' : ($state['status'] === 'draft' ? 'Lanjutkan isi' : ($filled ? 'Lihat / ubah' : 'Isi nilai')) }}
                                 </a>
-                                @if ($selfSelection && !$locked)
+                                @if ($selfSelection && !$locked && !$revisionClasses->contains($enrollment->classroom_term_id))
                                     <div x-data>
                                         <button class="btn btn-outline" type="button" aria-haspopup="dialog" aria-controls="lepas-pilihan-{{ $enrollment->id }}"
                                             aria-label="Lepas pilihan {{ $enrollment->student->name }}" x-on:click="$refs.releaseDialog.showModal()">Lepas pilihan</button>

@@ -21,7 +21,7 @@ class ReportCardAutomation
             }
             $card = $cards->get($row->class_enrollment_id);
             if ($card) {
-                app(ReportCardWorkflow::class)->archiveAndReopen($card, 'Leger Diniyyah dikunci ulang setelah revisi nilai.', $authorizedBy);
+                app(ReportCardWorkflow::class)->archiveAndReopen($card, 'Leger kelas dikunci ulang setelah revisi nilai.', $authorizedBy);
             }
             app(ReportCardGenerator::class)->generateFromLedgerRow($snapshot, $row, $homeroom->id, preserveOtherLines: true);
         }
