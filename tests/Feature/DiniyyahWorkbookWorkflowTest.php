@@ -563,7 +563,7 @@ class DiniyyahWorkbookWorkflowTest extends TestCase
         $sealed = $snapshot->snapshot_data['diniyyah_sealed_scores'];
         $c['uas']->update(['status' => 'validated']);
         $show = route('diniyyah.ledger.show', $snapshot);
-        $this->get($show)->assertOk()->assertSee('Leger siap dikunci');
+        $this->get($show)->assertOk()->assertSee('Rekap gabungan siap dikunci')->assertSee('Nilai Diniyyah sudah terkunci');
         $this->assertSame($sealed, $snapshot->refresh()->snapshot_data['diniyyah_sealed_scores']);
         $this->assertTrue($snapshot->diniyyahIsLocked());
         $this->assertSame('draft', $snapshot->status);
@@ -655,6 +655,57 @@ class DiniyyahWorkbookWorkflowTest extends TestCase
         $this->assertSame('248.00', $ledger->rows()->sole()->total_diniyyah_score);
         $this->assertDatabaseCount('diniyyah_ledger_versions', 1);
         $this->assertFalse($ledger->revisions()->whereNull('closed_at')->exists());
+    }
+
+    #[\PHPUnit\Framework\Attributes\TestWith([false])]
+    #[\PHPUnit\Framework\Attributes\TestWith([true])]
+    public function test_admin_opens_all_then_subject_teacher_can_correct_tajwid_until_relocked(bool $partial): void
+    {
+        $c = $this->context();
+        $admin = User::factory()->create()->assignRole('admin');
+        $teacher = $c['teachers']['mapel']->user;
+        $wali = $c['teachers']['wali']->user;
+        $set = $c['sets']['fiqih'];
+        $set->classSubject->subject->update(['name' => 'Tajwid']);
+        if ($partial) {
+            $c['uas']->update(['status' => 'draft']);
+        }
+        $workflow = app(DiniyyahLedgerWorkflow::class);
+        $ledger = $workflow->sealDiniyyah($c['ct'], $wali);
+        if ($partial) {
+            $c['uas']->update(['status' => 'validated']);
+            $this->actingAs($wali)->get(route('diniyyah.ledger.show', $ledger))->assertSee('Rekap gabungan siap dikunci');
+            $this->actingAs($admin, 'admin')->get(route('admin.ledger-revisions.index'))->assertOk()
+                ->assertSee('Buka Revisi Diniyyah')->assertDontSee('Buka Revisi Tahfidz');
+        }
+        $probe = route('guru.diniyyah-scores.revision-access');
+        $this->actingAs($teacher)->getJson($probe)->assertExactJson(['editable' => []]);
+        $this->get(route('guru.diniyyah-scores.edit', $set))->assertSee('data-locked-set="'.$set->id.'"', false);
+        $this->actingAs($admin, 'admin')->post(route('admin.ledger-revisions.store', $ledger), ['scope' => $partial ? 'diniyyah' : 'all'])
+            ->assertSessionHasNoErrors();
+        $edit = route('guru.diniyyah-scores.edit', $set);
+        $this->get(route('admin.ledger-revisions.index'))->assertOk()->assertSee('Tajwid')->assertSee($edit);
+        $save = route('guru.diniyyah-scores.autosave', $set);
+        $payload = ['changes' => [['enrollment_id' => $c['enrollment']->id,
+            'component_id' => $set->components()->sole()->id, 'score' => 89, 'original' => null]]];
+        $this->actingAs($c['teachers']['other']->user, 'web')->putJson($save, $payload)->assertForbidden();
+        $this->getJson($probe)->assertExactJson(['editable' => []]);
+        $this->assertEqualsCanonicalizing([$set->id, $c['sets']['praktik_ibadah']->id],
+            $this->actingAs($teacher, 'web')->getJson($probe)->assertOk()->json('editable'));
+        $this->actingAs($teacher, 'web')->get(route('guru.diniyyah-scores.index'))->assertOk()
+            ->assertSee('Tajwid')->assertSee('Leger #'.$ledger->id)->assertSee('Perbaiki Nilai')->assertDontSee('Leger terkunci');
+        $this->get($edit)->assertOk()->assertSee('data-can-edit="1"', false)->assertDontSee('sedang ditutup oleh Admin');
+        $this->putJson($save, $payload)->assertOk();
+        $this->assertSame('89.00', $set->scores()->sole()->score);
+        $workflow->sealDiniyyah($c['ct'], $wali);
+        $this->assertSame('249.00', $ledger->rows()->sole()->total_diniyyah_score);
+        if ($partial) {
+            $this->assertSame('draft', $ledger->fresh()->status);
+            $this->assertDatabaseCount('report_cards', 0);
+        }
+        $this->putJson($save, $payload)->assertForbidden();
+        $this->getJson($probe)->assertExactJson(['editable' => []]);
+        $this->get($edit)->assertSee('data-can-edit="0"', false);
     }
 
     public function test_admin_class_revision_scopes_do_not_unlock_other_classes(): void

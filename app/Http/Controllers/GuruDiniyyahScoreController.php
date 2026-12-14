@@ -92,6 +92,8 @@ class GuruDiniyyahScoreController extends Controller
                         $q->where('status', 'active')->forVisibleStudents();
                     }]);
                 },
+                'classSubject.classroomTerm.academicTerm.academicYear',
+                'classSubject.classroomTerm.diniyyahLedgerSnapshots:id,classroom_term_id',
                 'classSubject.subject',
                 'components',
                 'results',
@@ -144,8 +146,25 @@ class GuruDiniyyahScoreController extends Controller
         }
 
         $editableSets = $gradeInputOpen ? $assessmentSets->filter(fn ($set) => $editor->editable($set))->modelKeys() : [];
+        $assessmentSets = $assessmentSets->sortByDesc(fn ($set) => in_array($set->id, $editableSets, true)
+            && ($frozenClassrooms[$set->classSubject->classroom_term_id] ?? false))->values();
 
         return view('guru.diniyyah-scores.index', compact('assessmentSets', 'summaries', 'schoolEvents', 'upcomingAlerts', 'classroomId', 'frozenClassrooms', 'editableSets', 'gradeInputOpen'));
+    }
+
+    public function revisionAccess(Request $request, GradeInputAccess $access): JsonResponse
+    {
+        $owned = app(DiniyyahAssessmentAccess::class)->classSubjects($request->user());
+        $ids = $access->isOpen() ? DiniyyahAssessmentSet::query()
+            ->whereIn('diniyyah_class_subject_id', $owned->select('id'))
+            ->whereIn('id', \App\Models\DiniyyahLedgerRevision::query()
+                ->whereNull('closed_at')->whereNotNull('assessment_set_id')->select('assessment_set_id'))
+            ->with('classSubject')->get()
+            ->filter(fn ($set) => app(DiniyyahGradeLock::class)->allowsInput($set)
+                && $this->frozen($set->classSubject->classroom_term_id))
+            ->modelKeys() : [];
+
+        return response()->json(['editable' => $ids])->header('Cache-Control', 'private, no-store');
     }
 
     public function edit(Request $request, DiniyyahAssessmentSet $assessmentSet, DiniyyahTeacherScoreEditor $editor, GradeInputAccess $access): View

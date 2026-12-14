@@ -15,9 +15,13 @@ class DiniyyahGradeLock
         abort_unless($actor->hasRole('admin') && in_array($scope, ['diniyyah', 'tahfidz', 'all'], true), 403);
         app(DiniyyahKkmResolver::class)->withClassLocks($ledger->classroomTerm, function () use ($ledger, $actor, $scope, $reason) {
             $ledger = DiniyyahLedgerSnapshot::whereKey($ledger->id)->lockForUpdate()->firstOrFail();
-            if (! in_array($ledger->status, ['locked', 'published'], true)
+            $partial = $ledger->status === 'draft' && $ledger->diniyyahIsLocked();
+            if ((! $partial && ! in_array($ledger->status, ['locked', 'published'], true))
                 || ($ledger->snapshot_data['layout_version'] ?? '') !== 'combined-v1') {
                 throw ValidationException::withMessages(['scope' => 'Pilih leger gabungan yang sudah dikunci.']);
+            }
+            if ($partial && $scope === 'tahfidz') {
+                throw ValidationException::withMessages(['scope' => 'Hanya nilai Diniyyah yang sudah dikunci.']);
             }
             $audit = ['opened_by' => $actor->id, 'reason' => $reason];
             if ($scope !== 'tahfidz') {
@@ -32,7 +36,7 @@ class DiniyyahGradeLock
                     $ledger->revisions()->whereNull('closed_at')->firstOrCreate(['assessment_set_id' => $id], $audit);
                 }
             }
-            if ($scope !== 'diniyyah') {
+            if (! $partial && $scope !== 'diniyyah') {
                 $ledger->revisions()->whereNull('closed_at')->firstOrCreate(['assessment_set_id' => null], $audit + ['tahfidz_student_ids' => []]);
             }
         });

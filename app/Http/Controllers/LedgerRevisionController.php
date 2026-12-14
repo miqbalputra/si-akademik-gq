@@ -15,7 +15,8 @@ class LedgerRevisionController extends Controller
         $terms = AcademicTerm::with('academicYear')->orderByDesc('is_active')->orderByDesc('id')->get();
         $term = $terms->find($request->integer('term')) ?? $terms->first();
         $ledgers = DiniyyahLedgerSnapshot::where('academic_term_id', $term?->id)
-            ->whereIn('status', ['locked', 'published'])
+            ->where(fn ($q) => $q->whereIn('status', ['locked', 'published'])
+                ->orWhere(fn ($q) => $q->where('status', 'draft')->whereNotNull('diniyyah_locked_at')))
             ->where('snapshot_data->layout_version', 'combined-v1')
             ->with(['classroomTerm', 'revisions' => fn ($q) => $q->whereNull('closed_at')])
             ->get()->sortBy('classroomTerm.name', SORT_NATURAL);

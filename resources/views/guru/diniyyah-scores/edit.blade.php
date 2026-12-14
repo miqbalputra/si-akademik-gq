@@ -53,6 +53,10 @@
                 <h1 class="text-heading ui-page-title">{{ $assessmentSet->title }}</h1>
                 <p class="mt-2 text-theme-sm font-normal text-muted">
                     {{ $assessmentSet->classSubject?->classroomTerm?->name }} &middot; {{ $assessmentSet->classSubject?->subject?->name }}
+                    · {{ $assessmentSet->classSubject?->classroomTerm?->academicTerm?->kkm_label }}
+                    @if ($ledgerId = $assessmentSet->classSubject?->classroomTerm?->diniyyahLedgerSnapshots->first()?->id)
+                        · Leger #{{ $ledgerId }}
+                    @endif
                 </p>
                 @if($assessmentSet->classSubject?->subject?->isSuluk())
                     <p class="mt-2 text-theme-sm text-muted">Suluk diisi wali kelas. KKM tetap 70 dari Sekolah/Kabag Diniyyah.</p>
@@ -93,8 +97,9 @@
         @endif
 
         @if ($classLocked && ! $canEdit)
-            <div class="mt-5 inline-feedback inline-feedback-warning" role="status">
+            <div class="mt-5 inline-feedback inline-feedback-warning" role="status" data-locked-set="{{ $assessmentSet->id }}" data-revision-access="{{ route('guru.diniyyah-scores.revision-access') }}">
                 Wali kelas sudah mengunci leger Diniyyah. Hubungi Kabag Diniyyah atau Admin untuk membuka akses revisi nilai.
+                <a class="underline" href="{{ route('guru.diniyyah-scores.edit', $assessmentSet) }}">Cek ulang akses</a>
             </div>
         @elseif ($canEdit)
             <p class="mt-5 text-theme-sm text-muted">{{ $classLocked ? 'Akses revisi untuk mapel ini dibuka. Nilai tersimpan otomatis dan wali kelas akan diminta mengunci ulang leger.' : 'Nilai tersimpan otomatis dan langsung terlihat di leger wali kelas.' }}</p>

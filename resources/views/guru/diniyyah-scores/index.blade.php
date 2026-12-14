@@ -75,7 +75,7 @@
     </div>
 
     <!-- Task List -->
-    <section class="space-y-4 animate-fade-in-up" style="animation-delay:250ms;">
+    <section class="space-y-4 animate-fade-in-up" style="animation-delay:250ms;" data-revision-access="{{ route('guru.diniyyah-scores.revision-access') }}">
         @forelse ($assessmentSets as $assessmentSet)
             @php
                 $summary = $summaries[$assessmentSet->id] ?? null;
@@ -88,7 +88,7 @@
                 };
             @endphp
 
-            <article class="action-card group rounded-2xl p-5 sm:p-6">
+            <article class="action-card group rounded-2xl p-5 sm:p-6" @if(!in_array($assessmentSet->id, $editableSets, true)) data-locked-set="{{ $assessmentSet->id }}" @endif>
                 <div class="flex flex-wrap items-start justify-between gap-3">
                     <div class="min-w-0">
                         <h2 class="text-heading group-hover:text-school-700 transition-colors ui-card-title">
@@ -96,6 +96,10 @@
                         </h2>
                         <p class="mt-1 text-theme-sm font-normal text-muted">
                             {{ $assessmentSet->classSubject?->classroomTerm?->name }}
+                            · {{ $assessmentSet->classSubject?->classroomTerm?->academicTerm?->kkm_label }}
+                            @if ($ledgerId = $assessmentSet->classSubject?->classroomTerm?->diniyyahLedgerSnapshots->first()?->id)
+                                · Leger #{{ $ledgerId }}
+                            @endif
                         </p>
                         @if ($task['needsExamName'] && $assessmentSet->status === 'needs_revision')
                             <p class="mt-1 text-theme-sm font-medium text-warning-ink">Nama ujian wajib diisi</p>

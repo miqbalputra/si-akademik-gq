@@ -278,6 +278,7 @@ Route::middleware(['auth:web', 'role:guru|admin|kabag_diniyyah', RequireOpenGrad
     ->name('guru.diniyyah-scores.')
     ->group(function () {
         Route::get('/', [GuruDiniyyahScoreController::class, 'index'])->name('index');
+    Route::get('/revision-access', [GuruDiniyyahScoreController::class, 'revisionAccess'])->name('revision-access');
         Route::get('/{assessmentSet}', [GuruDiniyyahScoreController::class, 'edit'])->name('edit');
         Route::put('/{assessmentSet}', [GuruDiniyyahScoreController::class, 'update'])->name('update');
         Route::put('/{assessmentSet}/exam-name', [GuruDiniyyahScoreController::class, 'updateExamName'])->name('exam-name.update');

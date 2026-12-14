@@ -1,6 +1,29 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { ScoreSaveQueue } from '../../resources/js/diniyyah-score-editor.js';
+import { initDiniyyahScoreEditor, ScoreSaveQueue } from '../../resources/js/diniyyah-score-editor.js';
+
+test('a locked teacher page reloads only when its own subject opens', async t => {
+    let check, reloads = 0, editable = [41];
+    const original = { document: globalThis.document, window: globalThis.window, fetch: globalThis.fetch };
+    t.after(() => Object.assign(globalThis, original));
+    globalThis.document = {
+        querySelector: () => ({ dataset: { revisionAccess: '/probe' } }),
+        querySelectorAll: selector => selector === '[data-locked-set]' ? [{ dataset: { lockedSet: '42' } }] : [],
+        addEventListener() {},
+    };
+    globalThis.window = {
+        addEventListener() {},
+        setInterval(callback) { check = callback; },
+        location: { reload() { reloads++; } },
+    };
+    globalThis.fetch = async () => ({ ok: true, json: async () => ({ editable }) });
+    initDiniyyahScoreEditor();
+    await check();
+    assert.equal(reloads, 0);
+    editable = [42];
+    await check();
+    assert.equal(reloads, 1);
+});
 
 const ids = { enrollment_id: 1, component_id: 2 };
 const ack = changes => ({ saved: changes.map(c => ({ ...ids, score: c.score })) });

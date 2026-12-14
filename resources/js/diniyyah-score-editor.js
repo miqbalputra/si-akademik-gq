@@ -41,6 +41,31 @@ export class ScoreSaveQueue {
 }
 
 export function initDiniyyahScoreEditor() {
+    const accessUrl = document.querySelector('[data-revision-access]')?.dataset.revisionAccess;
+    const locked = new Set([...document.querySelectorAll('[data-locked-set]')].map(el => el.dataset.lockedSet));
+    if (accessUrl && locked.size) {
+        let checking = false;
+        const check = async () => {
+            if (checking || document.hidden) return;
+            checking = true;
+            try {
+                const response = await fetch(accessUrl, {
+                    cache: 'no-store', headers: { Accept: 'application/json' }, signal: AbortSignal.timeout(10000),
+                });
+                if (!response.ok) return;
+                const { editable } = await response.json();
+                if (editable.some(id => locked.has(String(id)))) window.location.reload();
+            } catch {
+                // Keep the read-only page usable while offline.
+            } finally {
+                checking = false;
+            }
+        };
+        document.addEventListener('visibilitychange', check);
+        window.addEventListener('pageshow', event => { if (event.persisted) check(); });
+        window.setInterval(check, 20000);
+    }
+
     document.querySelectorAll('[data-score-editor]').forEach(root => {
         const form = root.querySelector('[data-score-form]');
         const rows = [...root.querySelectorAll('[data-student]')];

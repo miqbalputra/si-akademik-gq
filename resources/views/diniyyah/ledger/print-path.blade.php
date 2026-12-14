@@ -7,6 +7,9 @@
 <section class="card-lg space-y-4 p-4 sm:p-5" aria-labelledby="print-path-title">
     <h2 id="print-path-title" class="ui-card-title">Alur cetak rapor</h2>
     @include('partials.report-print-steps')
+    @if (!$frozen && !$revisionPending && $snapshot->diniyyahIsLocked())
+        <p class="inline-feedback inline-feedback-warning">Nilai Diniyyah sudah terkunci. Jika ada nilai yang salah, minta Admin membuka revisi Diniyyah untuk leger #{{ $snapshot->id }} sebelum mengunci rekap gabungan.</p>
+    @endif
     @unless ($frozen || $revisionPending)
         @if ($syncError)
             <p role="alert" class="text-warning-ink">Sinkronisasi gagal. Draf sebelumnya tetap tersimpan. Periksa kendala di bawah.</p>
@@ -32,7 +35,7 @@
             </div>
             <a href="{{ route('report-cards.classroom', $snapshot) }}" class="btn btn-primary">Lanjut ke rapor kelas</a>
         @elseif ($step === 2)
-            <div><strong>Leger siap dikunci</strong>
+            <div><strong>{{ $snapshot->diniyyahIsLocked() ? 'Rekap gabungan siap dikunci' : 'Leger siap dikunci' }}</strong>
                 <p class="text-theme-sm text-muted">Cek <a class="underline" href="#ledger-table-heading">nilai dan presensi</a> untuk terakhir kali. Setelah dikunci, perubahan nilai perlu melalui revisi.</p>
                 @if ($combined)<p class="text-theme-sm text-muted">Tombol ini mengunci rekap Diniyyah dan Tahfidz sekaligus membuat rapor yang belum ada. Rapor lama tetap tersimpan.</p>@endif
             </div>
