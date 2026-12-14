@@ -45,6 +45,9 @@ class ReportCardPrintService
         }
 
         if ($data) {
+            if (isset($data['tahfidz'])) {
+                $data['tahfidz'] = \App\Models\TahfidzReportEntry::normalizeDaily($data['tahfidz']);
+            }
             // Preserve the archived period. Never substitute the currently active term.
             $data['semester'] = ReportCardTemplateData::semester($data['semester'] ?? null)
                 ?? ReportCardTemplateData::semester($card->academicTerm?->semester)

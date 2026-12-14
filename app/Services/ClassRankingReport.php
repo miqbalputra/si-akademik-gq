@@ -21,7 +21,7 @@ class ClassRankingReport
                 ->map(function ($row) use ($combined) {
                     $cells = $row->cells->keyBy('column_key');
                     $total = $combined ? $cells->get('combined_total')?->value_numeric : $row->total_diniyyah_score;
-                    $average = $combined ? $cells->get('combined_average')?->value_numeric : $row->average_diniyyah_score;
+                    $average = $combined ? \App\Models\DiniyyahLedgerCell::combinedAverage($cells) : $row->average_diniyyah_score;
                     $rank = $combined ? $cells->get('combined_rank')?->value_numeric : $row->rank_in_class;
                     $rank = $rank !== null && (int) $rank > 0 ? (int) $rank : null;
                     $tahfidz = collect(['tahfidz_uas', 'tahfidz_sabaq', 'tahfidz_sabqi', 'tahfidz_manzil'])->map(fn ($key) => $cells->get($key)?->scoreValue());

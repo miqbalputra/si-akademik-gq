@@ -656,7 +656,7 @@ class TahfidzReportInputTest extends TestCase
             'tiga ujian tidak diadakan' => [AcademicTerm::TAHFIDZ_HALAQAH, 'guru_halaqah',
                 ['sabaq_score' => '-', 'sabqi_score' => '-', 'manzil_score' => '-'], ['-', '-', '-'], '42.50', '85'],
             'ujian campuran' => [AcademicTerm::TAHFIDZ_TEACHER_SELECTION, 'guru_pilih_santri',
-                ['sabaq_score' => 0, 'sabqi_score' => '-', 'manzil_score' => '82,5'], [0.0, '-', 82.5], '41.88', '167,5'],
+                ['sabaq_score' => 0, 'sabqi_score' => '-', 'manzil_score' => '82,5'], ['-', '-', 82.5], '55.83', '167,5'],
         ];
     }
 

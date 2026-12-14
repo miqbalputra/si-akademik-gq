@@ -41,6 +41,7 @@ class DiniyyahLedgerPresentation
             $values = $columns->mapWithKeys(function ($column) use ($stored, $row) {
                 $cell = $stored->get($column['key']);
                 $raw = match ($column['key']) {
+                    'combined_average' => \App\Models\DiniyyahLedgerCell::combinedAverage($stored),
                     'legacy_total' => $row->total_diniyyah_score,
                     'legacy_average' => $row->average_diniyyah_score,
                     'legacy_rank' => $row->rank_in_class,

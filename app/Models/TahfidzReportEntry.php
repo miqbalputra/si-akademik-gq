@@ -12,6 +12,26 @@ class TahfidzReportEntry extends Model
 
     public const NOT_ASSESSED = '-';
 
+    public const DAILY_KEYS = ['tahfidz_sabaq', 'tahfidz_sabqi', 'tahfidz_manzil'];
+
+    public static function dailyZero(string $key, mixed $value): bool
+    {
+        return in_array($key, self::DAILY_KEYS, true)
+            && (is_numeric($value) && (float) $value === 0.0
+                || is_string($value) && preg_match('/^0+,0+$/', trim($value)));
+    }
+
+    public static function normalizeDaily(array $values): array
+    {
+        foreach (self::DAILY_KEYS as $key) {
+            if (self::dailyZero($key, $values[$key] ?? null)) {
+                $values[$key] = self::NOT_ASSESSED;
+            }
+        }
+
+        return $values;
+    }
+
     protected $guarded = ['id'];
 
     protected function casts(): array
@@ -22,7 +42,12 @@ class TahfidzReportEntry extends Model
 
     public function reportValue(string $field): ?string
     {
-        return in_array($field, $this->not_assessed_components ?? [], true) ? self::NOT_ASSESSED : $this->$field;
+        $key = 'tahfidz_'.str_replace('_score', '', $field);
+        if (in_array($field, $this->not_assessed_components ?? [], true) || self::dailyZero($key, $this->$field)) {
+            return self::NOT_ASSESSED;
+        }
+
+        return $this->$field;
     }
 
     protected static function booted(): void

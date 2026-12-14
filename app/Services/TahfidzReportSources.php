@@ -62,6 +62,7 @@ class TahfidzReportSources
             'tahfidz_juz' => $result?->juz_tested, 'tahfidz_uas' => $result?->final_score,
             'tahfidz_sabaq' => $recap?->sabaq_semester_score, 'tahfidz_sabqi' => $recap?->sabqi_score, 'tahfidz_manzil' => $recap?->manzil_average_score,
         ];
+        $values = TahfidzReportEntry::normalizeDaily($values);
         $complete = collect($values)->every(fn ($v) => $v !== null && $v !== '');
         $ready = $entry ? $entry->status === 'reviewed' : ($result?->is_complete && in_array($result?->status, ['validated', 'locked', 'published'], true) && in_array($recap?->status, ['validated', 'locked', 'published'], true));
 

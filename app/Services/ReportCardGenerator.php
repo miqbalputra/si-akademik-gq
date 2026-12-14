@@ -109,7 +109,7 @@ class ReportCardGenerator
             'classroom_term_id' => $snapshot->classroom_term_id,
             'student_id' => $row->classEnrollment->student_id,
             'total_score' => $savedCells->get('combined_total')?->value_numeric ?? $row->total_diniyyah_score,
-            'average_score' => $savedCells->get('combined_average')?->value_numeric ?? $row->average_diniyyah_score,
+            'average_score' => \App\Models\DiniyyahLedgerCell::combinedAverage($savedCells) ?? $row->average_diniyyah_score,
             // PostgreSQL integer columns reject ledger decimal strings such as "1.00".
             'rank_in_class' => (int) ($savedCells->get('combined_rank')?->value_numeric ?? $row->rank_in_class),
         ];

@@ -118,7 +118,7 @@
                     <label class="ui-field"><span>Tampilkan nilai</span><select x-model="group" class="form-input"><option value="all">Semua kelompok</option>@foreach($ledger['groups'] as $group)@if($group['id'] !== 'summary')<option value="{{ $group['id'] }}">{{ $group['label'] }}</option>@endif@endforeach</select></label>
                     <label class="ui-field"><span>Kondisi nilai</span><select x-model="state" class="form-input"><option value="all">Semua santri</option><option value="complete">Nilai lengkap</option><option value="incomplete">Belum lengkap</option><option value="below">Ada nilai di bawah KKM</option></select></label>
                 </div>
-                <div class="flex flex-wrap items-center gap-x-5 gap-y-2 text-theme-xs text-muted"><span><strong class="text-warning-ink">—</strong> Nilai belum ada</span>@if($combined)<span><strong>-</strong> Ujian Tahfidz tidak diadakan</span>@endif<span><span class="inline-block h-2 w-2 rounded-full bg-amber-500"></span> Nilai di bawah KKM</span><span>Geser tabel untuk melihat semua nilai.</span></div>
+                <div class="flex flex-wrap items-center gap-x-5 gap-y-2 text-theme-xs text-muted"><span><strong class="text-warning-ink">—</strong> Nilai belum ada</span>@if($combined)<span><strong>-</strong> Tidak diadakan. Nilai 0 pada Sabaq, Sabqi, dan Manzil otomatis tampil sebagai strip dan tidak dihitung dalam rata-rata.</span>@endif<span><span class="inline-block h-2 w-2 rounded-full bg-amber-500"></span> Nilai di bawah KKM</span><span>Geser tabel untuk melihat semua nilai.</span></div>
             </div>
             @if ($canCorrectJuz)
                 <div class="flex flex-wrap items-center gap-3 border-b border-line px-5 py-3 text-theme-sm">

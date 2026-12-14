@@ -253,6 +253,26 @@ class DiniyyahWorkbookWorkflowTest extends TestCase
         $this->assertSame('80.00', $c['sets']['suluk']->results()->sole()->final_score);
     }
 
+    public function test_daily_zeros_in_legacy_recap_and_saved_ledger_do_not_count_toward_average(): void
+    {
+        $c = $this->context();
+        $c['recap']->update(['sabaq_semester_score' => 0, 'sabqi_score' => 0, 'manzil_average_score' => 0]);
+        $ledger = app(DiniyyahLedgerGenerator::class)->generate($c['ct'], null, true);
+        $cells = $ledger->rows()->sole()->cells()->get()->keyBy('column_key');
+        $this->assertSame('77.50', $cells['combined_average']->value_numeric);
+        foreach (['tahfidz_sabaq', 'tahfidz_sabqi', 'tahfidz_manzil'] as $key) {
+            $this->assertSame('-', $cells[$key]->scoreValue());
+            $cells[$key]->update(['value_numeric' => 0, 'value_text' => '0']);
+        }
+        $cells['combined_average']->update(['value_numeric' => 44.29]);
+        $view = app(\App\Services\DiniyyahLedgerPresentation::class)->build($ledger->fresh());
+        $values = $view['rows'][0]['values'];
+        $this->assertSame('77.50', $values['combined_average']['raw']);
+        $this->assertSame('-', $values['tahfidz_sabaq']['display']);
+        $this->assertSame('0.00', $cells['tahfidz_sabaq']->fresh()->value_numeric);
+        $this->assertSame('44.29', $cells['combined_average']->fresh()->value_numeric);
+    }
+
     public function test_homeroom_lock_sends_integer_rank_to_the_report_card_database(): void
     {
         $c = $this->context();

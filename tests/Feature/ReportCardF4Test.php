@@ -180,6 +180,28 @@ class ReportCardF4Test extends TestCase
         $this->get($print)->assertOk()->assertDontSee('Ustadzah Dani Prayitno')->assertSee('Dani Prayitno');
     }
 
+    public function test_daily_zeros_render_as_dashes_without_rewriting_archived_reports(): void
+    {
+        [$ledger, $wali] = $this->context();
+        app(ReportCardAutomation::class)->createMissing($ledger, $wali->id);
+        $card = ReportCard::sole();
+        $snapshot = $card->snapshots()->latest('id')->firstOrFail();
+        $old = $snapshot->snapshot_data;
+        $old['print']['tahfidz'] = array_replace($old['print']['tahfidz'], [
+            'tahfidz_sabaq' => 0, 'tahfidz_sabqi' => '0.00', 'tahfidz_manzil' => '0,00', 'tahfidz_uas' => 0,
+        ]);
+        $snapshot->update(['snapshot_data' => $old]);
+        foreach (['lock', 'publish'] as $action) {
+            app(ReportCardWorkflow::class)->$action($card, $wali);
+            $cells = collect(app(ReportCardPrintService::class)->page($card->fresh())['cells'])->keyBy('address');
+            foreach (['J28', 'J29', 'J30'] as $address) {
+                $this->assertSame('-', $cells[$address]['text']);
+            }
+            $this->assertSame('0', $cells['J26']['text']);
+            $this->assertSame($old, $snapshot->fresh()->snapshot_data);
+        }
+    }
+
     public function test_locked_and_published_reports_follow_original_teacher_profile_without_writing_history(): void
     {
         [$ledger, $wali] = $this->context();

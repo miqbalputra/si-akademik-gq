@@ -23,7 +23,25 @@ class DiniyyahLedgerCell extends Model
             return TahfidzReportEntry::NOT_ASSESSED;
         }
 
-        return $this->value_numeric;
+        return TahfidzReportEntry::dailyZero($this->column_key, $this->value_numeric)
+            ? TahfidzReportEntry::NOT_ASSESSED : $this->value_numeric;
+    }
+
+    // Historical ledgers counted daily zeros in the divisor. Keep the archived total intact.
+    public static function combinedAverage(\Illuminate\Support\Collection $cells): ?string
+    {
+        $saved = $cells->get('combined_average')?->value_numeric;
+        $total = $cells->get('combined_total')?->value_numeric;
+        $keys = TahfidzReportEntry::DAILY_KEYS;
+        if ($saved === null || $total === null || ! $cells->has([...$keys, 'tahfidz_uas'])
+            || ! collect($keys)->contains(fn ($key) => TahfidzReportEntry::dailyZero($key, $cells->get($key)->value_numeric))) {
+            return $saved;
+        }
+
+        $subjects = $cells->where('source_type', 'diniyyah_assessment_set')->count();
+        $scores = collect([...$keys, 'tahfidz_uas'])->filter(fn ($key) => is_numeric($cells->get($key)->scoreValue()));
+
+        return $subjects ? number_format($total / ($subjects + $scores->count()), 2, '.', '') : $saved;
     }
 
     public function row(): BelongsTo
