@@ -5,10 +5,10 @@
     </button>
 
     @if($videoUrl ?? null)
-        <a class="btn kkm-video-action" href="{{ $videoUrl }}" target="_blank" rel="noopener noreferrer" aria-label="Lihat Video panduan KKM di YouTube (tab baru)">
+        <a class="btn kkm-video-action" href="{{ $videoUrl }}" target="_blank" rel="noopener noreferrer" aria-label="Lihat Video panduan KKM (tab baru)">
             <svg class="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="4" /><path stroke-linecap="round" stroke-linejoin="round" d="m10 9 5 3-5 3V9Z" /></svg>
             Lihat Video
-            <span class="sr-only">(YouTube, tab baru)</span>
+            <span class="sr-only">(tab baru)</span>
         </a>
     @endif
 

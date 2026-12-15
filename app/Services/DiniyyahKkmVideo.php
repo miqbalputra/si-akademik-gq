@@ -21,12 +21,12 @@ class DiniyyahKkmVideo
         $validated = Validator::make(['youtube_url' => $url], [
             'youtube_url' => ['bail', 'nullable', 'string', 'max:2048', function (string $attribute, mixed $value, Closure $fail): void {
                 if ($this->normalize($value) === null) {
-                    $fail('Masukkan link video YouTube yang valid, misalnya https://www.youtube.com/watch?v=VIDEO_ID.');
+                    $fail('Masukkan link video Google Drive atau YouTube yang valid.');
                 }
             }],
         ], [
-            'youtube_url.string' => 'Link video YouTube harus berupa teks.',
-            'youtube_url.max' => 'Link video YouTube maksimal 2048 karakter.',
+            'youtube_url.string' => 'Link video harus berupa teks.',
+            'youtube_url.max' => 'Link video maksimal 2048 karakter.',
         ])->validate();
         $normalized = $this->normalize($validated['youtube_url'] ?? null);
         DB::transaction(function () use ($normalized, $actor): void {
@@ -41,6 +41,10 @@ class DiniyyahKkmVideo
 
     private function normalize(?string $url): ?string
     {
+        if ($drive = \App\Support\DriveVideo::normalize($url ?? '')) {
+            return $drive;
+        }
+
         $parts = parse_url(trim($url ?? ''));
         if (! is_array($parts) || ! in_array(strtolower($parts['scheme'] ?? ''), ['https', 'http'], true)
             || isset($parts['user']) || isset($parts['pass']) || isset($parts['port'])) {

@@ -88,6 +88,7 @@ class AdminNavigation
         }
 
         return $definitions + [
+            'tutorials' => ['group' => 'Khusus Admin', 'label' => 'Pusat Tutorial Guru', 'route' => 'admin.tutorials.index', 'roles' => ['admin'], 'icon' => 'heroicon-o-play-circle'],
             'live-users' => ['group' => 'Khusus Admin', 'label' => 'Live User', 'route' => 'admin.live-users.index', 'roles' => ['admin'], 'icon' => 'heroicon-o-signal'],
             'ledger-revisions' => ['group' => 'Rapor', 'label' => 'Leger Diniyyah', 'route' => 'admin.ledger-revisions.index', 'roles' => ['admin'], 'icon' => 'heroicon-o-lock-open'],
             'grade-input-access' => ['group' => 'Rapor', 'label' => 'Akses Input Nilai', 'route' => 'admin.grade-input-access.index', 'roles' => ['admin'], 'icon' => 'heroicon-o-lock-closed'],

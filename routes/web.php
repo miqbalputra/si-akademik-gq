@@ -3,6 +3,7 @@
 use App\Http\Controllers\AdminClassRankingController;
 use App\Http\Controllers\AdminMonthlyJpReportController;
 use App\Http\Controllers\AttendanceController;
+use App\Http\Controllers\TeacherTutorialController;
 use App\Http\Controllers\Auth\AuthenticatedSessionController;
 use App\Http\Controllers\Auth\GoogleController;
 use App\Http\Controllers\Auth\PasswordResetController;
@@ -101,6 +102,13 @@ Route::post('/logout', [AuthenticatedSessionController::class, 'destroy'])
 
 Route::post('/presence/heartbeat', [LiveUserController::class, 'heartbeat'])
     ->middleware(['auth:web', 'throttle:60,1,portal-presence'])->name('presence.heartbeat');
+Route::middleware(['auth:admin', 'role:admin'])->prefix('admin/tutorial')->name('admin.tutorials.')->group(function (): void {
+    Route::get('/', [TeacherTutorialController::class, 'index'])->name('index');
+    Route::post('/', [TeacherTutorialController::class, 'save'])->name('store');
+    Route::put('/{id}', [TeacherTutorialController::class, 'save'])->whereNumber('id')->name('update');
+    Route::delete('/{id}', [TeacherTutorialController::class, 'destroy'])->whereNumber('id')->name('destroy');
+});
+
 Route::middleware(['auth:admin', 'role:admin'])->prefix('admin/live-users')->name('admin.live-users.')->group(function (): void {
     Route::get('/', [LiveUserController::class, 'index'])->name('index');
     Route::put('/', [LiveUserController::class, 'update'])->name('update');
@@ -191,6 +199,7 @@ Route::middleware(['auth:web', 'role:guru'])->prefix('guru')->name('guru.')->gro
     Route::post('/journal-reminder/snooze', [GuruJournalReminderController::class, 'snooze'])
         ->name('journal-reminder.snooze');
     Route::get('/jadwal/riwayat', [GuruJadwalController::class, 'riwayat'])->name('jadwal.riwayat');
+    Route::get('/tutorial', [TeacherTutorialController::class, 'index'])->name('tutorials.index');
     Route::get('/calendar', [SchoolCalendarController::class, 'guru'])->name('calendar');
     Route::get('/tahfidz', [GuruTahfidzController::class, 'index'])->name('tahfidz.index');
     Route::get('/tahfidz/{halaqah}', [GuruTahfidzController::class, 'show'])->name('tahfidz.show');

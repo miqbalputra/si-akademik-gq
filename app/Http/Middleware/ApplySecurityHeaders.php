@@ -30,7 +30,8 @@ class ApplySecurityHeaders
             "default-src 'self'; base-uri 'self'; object-src 'none'; frame-ancestors 'self'; form-action 'self' https://accounts.google.com; ".
             "img-src 'self' data: blob: https:; font-src 'self' data: https://fonts.bunny.net; ".
             "style-src 'self' 'unsafe-inline' https://fonts.bunny.net; script-src 'self' 'unsafe-inline' 'unsafe-eval'; ".
-            "connect-src 'self' https: wss:; frame-src 'self' https://accounts.google.com"
+            "connect-src 'self' https: wss:; frame-src 'self' https://accounts.google.com".
+            ($request->routeIs('admin.tutorials.index', 'guru.tutorials.index') ? ' https://drive.google.com' : '')
         );
         $headers->remove('X-Powered-By');
 

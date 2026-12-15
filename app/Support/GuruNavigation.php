@@ -33,6 +33,7 @@ class GuruNavigation
         if ($user->canAccessAttendance()) {
             $teaching[] = $item('Presensi Santri', 'attendance.index', ['attendance.*'], 'Absensi kehadiran siswa peserta didik');
         }
+        $teaching[] = $item('Pusat Tutorial Guru', 'guru.tutorials.index', ['guru.tutorials.*'], 'Video panduan');
         $teaching[] = $item('Kalender Akademik', 'guru.calendar', ['guru.calendar']);
 
         $reports = [

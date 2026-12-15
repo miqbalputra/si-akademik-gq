@@ -55,7 +55,7 @@ class GuruNavigationTest extends TestCase
         $expectedRoutes = [
             'guru.diniyyah-journals.index', 'guru.diniyyah-substitute-journals.index',
             'guru.diniyyah-tafsir-journals.index', 'guru.diniyyah-substitute-tafsir-journals.index',
-            'attendance.index', 'guru.diniyyah-scores.index', 'guru.kkm.index', 'guru.calendar',
+            'attendance.index', 'guru.diniyyah-scores.index', 'guru.kkm.index', 'guru.calendar', 'guru.tutorials.index',
             'guru.report-workflow', 'guru.tahfidz-report.index', 'diniyyah.ledger.index', 'report-cards.index',
             'guru.tahfidz.index', 'guru.tasmi.index', 'guru.tasmi-wali.index',
             'wali.diniyyah-journals.index', 'wali.jp-recap.index', 'guru.rpp.index',
