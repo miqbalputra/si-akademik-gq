@@ -123,7 +123,7 @@
             @if ($canCorrectJuz)
                 <div class="flex flex-wrap items-center gap-3 border-b border-line px-5 py-3 text-theme-sm">
                     <button type="button" class="btn btn-outline" @click="group='tahfidz_exam'; $nextTick(() => $el.closest('section').querySelector('.ledger-scroll').scrollLeft = 0)">Tampilkan Juz UAS Tahfidz</button>
-                    <span class="text-muted">Pilih Edit di samping juz santri sebelum mengunci rekap.</span>
+                    <span class="text-muted">{{ $frozen ? 'Pilih Edit di samping juz santri. Koreksi diterapkan ke leger dan rapor setelah Kunci Ulang Leger Diniyyah.' : 'Pilih Edit di samping juz santri sebelum mengunci rekap.' }}</span>
                     <span role="status" data-juz-status class="text-success-ink"></span>
                 </div>
                 @include('diniyyah.ledger.juz-editor')
@@ -146,11 +146,15 @@
                                         $value = $row['values'][$column['key']];
                                     @endphp
                                     <td x-show="showGroup('{{ $column['group'] }}')" class="ledger-score {{ $column['key'] === 'tahfidz_juz' ? 'ledger-juz' : '' }} {{ $column['group'] === 'summary' ? 'ledger-result' : '' }} {{ $value['missing'] ? 'ledger-missing' : ($value['below'] ? 'ledger-below' : '') }}" @if($value['below'])title="Di bawah KKM {{ (float)$column['kkm'] }}"@elseif($value['missing'])title="Nilai belum ada"@endif>@if ($canCorrectJuz && $column['key'] === 'tahfidz_juz' && !$value['missing'])
-                                            <span data-juz-text>{{ $value['display'] }}</span>
+                                            @php
+                                                $juz = $snapshot->snapshot_data['pending_juz'][$row['enrollment_id']]['text'] ?? $value['display'];
+                                                $original = $snapshot->snapshot_data['juz_corrections'][$row['enrollment_id']]['original'] ?? $value['raw'];
+                                            @endphp
+                                            <span data-juz-text>{{ $juz }}</span>
                                             <button type="button" class="rounded-lg border border-line px-3 py-2 text-theme-sm text-brand-ink"
                                                 aria-label="Edit Juz UAS Tahfidz {{ $row['name'] }}" aria-haspopup="dialog"
                                                 data-juz-edit="{{ $row['enrollment_id'] }}" data-student="{{ $row['name'] }} · {{ $row['nis'] }}"
-                                                data-original="{{ $snapshot->snapshot_data['juz_corrections'][$row['enrollment_id']]['original'] ?? $value['raw'] }}">{{ isset($snapshot->snapshot_data['juz_corrections'][$row['enrollment_id']]) ? 'Edit ✓' : 'Edit' }}</button>
+                                                data-original="{{ $original }}">{{ $juz !== $original ? 'Edit ✓' : 'Edit' }}</button>
                                         @else{{ $value['display'] }}@endif</td>
                                 @endforeach
                             </tr>

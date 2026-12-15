@@ -27,7 +27,13 @@
     <div class="flex flex-wrap items-center justify-between gap-4 border-t border-line pt-4" id="ledger-next">
         @if ($revisionPending)
             <div><strong>Revisi nilai masih dibuka</strong>
-                <p class="text-theme-sm text-muted">Tunggu guru selesai memperbaiki nilai. Periksa hasilnya di bawah, lalu pilih Kunci Ulang Leger Diniyyah.</p>
+                @if ($canCorrectJuz)
+                    <p class="text-theme-sm text-muted">Anda bisa mengedit Juz UAS Tahfidz di tabel santri. Setelah semua revisi selesai, pilih Kunci Ulang Leger Diniyyah.</p>
+                @elseif ($frozen && $revisions->whereNull('assessment_set_id')->isNotEmpty() && !app(\App\Services\GradeInputAccess::class)->isOpen())
+                    <p class="text-theme-sm text-muted">Revisi Tahfidz sudah dibuka untuk kelas ini. Admin masih menutup input nilai secara umum sehingga Juz UAS Tahfidz belum bisa diedit.</p>
+                @else
+                    <p class="text-theme-sm text-muted">Tunggu guru selesai memperbaiki nilai. Periksa hasilnya di bawah, lalu pilih Kunci Ulang Leger Diniyyah.</p>
+                @endif
             </div>
         @elseif ($frozen)
             <div><strong>Rekap sudah dikunci</strong>

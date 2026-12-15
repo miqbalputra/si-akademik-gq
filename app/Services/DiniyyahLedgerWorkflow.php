@@ -53,27 +53,75 @@ class DiniyyahLedgerWorkflow
     private function relockDiniyyah(DiniyyahLedgerSnapshot $snapshot, Collection $revisions, User $user): void
     {
         $edited = $revisions->whereNotNull('edited_at');
+        $pending = $snapshot->snapshot_data['pending_juz'] ?? [];
+        $tahfidz = $revisions->whereNull('assessment_set_id')->first();
+        if ($pending && ! $tahfidz) {
+            throw new DomainException('Buka revisi Tahfidz sebelum menerapkan koreksi juz.');
+        }
         $changed = false;
-        if ($edited->isNotEmpty()) {
+        if ($edited->isNotEmpty() || $pending) {
             $snapshot->load('rows.cells');
+            $archive = $snapshot->toArray();
+            unset($archive['snapshot_data']['pending_juz']);
             DB::table('diniyyah_ledger_versions')->insert([
                 'ledger_id' => $snapshot->id,
-                'ledger_data' => json_encode($snapshot->toArray(), JSON_THROW_ON_ERROR),
+                'ledger_data' => json_encode($archive, JSON_THROW_ON_ERROR),
                 'archived_at' => now(),
             ]);
+        }
+        if ($edited->isNotEmpty()) {
             $changed = app(DiniyyahCombinedLedger::class)->applyDiniyyahRevisions(
                 $snapshot, $edited->pluck('assessment_set_id')->filter(),
                 $edited->whereNull('assessment_set_id')->first()?->tahfidz_student_ids ?? []
             );
         }
+        if ($pending) {
+            $this->applyJuzCorrections($snapshot, $pending);
+            if (! $tahfidz->edited_at) {
+                $tahfidz->update(['edited_at' => now(), 'edited_by' => $user->id]);
+            }
+        }
         $snapshot->update(['diniyyah_locked_at' => now()]);
         $snapshot->revisions()->whereIn('id', $revisions->modelKeys())->update(['closed_at' => now()]);
-        if ($changed && in_array($snapshot->status, ['locked', 'published'], true)) {
+        if (($changed || $pending) && in_array($snapshot->status, ['locked', 'published'], true)) {
             $snapshot->update(['locked_at' => now(), 'locked_by' => $user->id]);
-            app(ReportCardAutomation::class)->refreshAfterLedgerRevision($snapshot, $user, $edited->first()->opened_by);
+            app(ReportCardAutomation::class)->refreshAfterLedgerRevision(
+                $snapshot, $user, $changed ? $edited->first()->opened_by : $tahfidz->opened_by,
+                juzOnly: $changed ? [] : $pending,
+            );
         }
         activity('academic-data')->performedOn($snapshot)->causedBy($user)
             ->withProperties(['revision_ids' => $revisions->modelKeys()])->log('diniyyah_ledger_scores_relocked');
+    }
+
+    private function applyJuzCorrections(DiniyyahLedgerSnapshot $snapshot, array $pending): void
+    {
+        $data = $snapshot->snapshot_data;
+        $rows = $snapshot->rows()->whereIn('class_enrollment_id', array_keys($pending))
+            ->with('cells')->get()->keyBy('class_enrollment_id');
+        $students = $snapshot->classroomTerm->enrollments()->where('status', 'active')
+            ->forVisibleStudents()->pluck('student_id', 'id');
+        foreach ($pending as $id => $correction) {
+            $cell = $rows->get($id)?->cells->firstWhere('column_key', 'tahfidz_juz');
+            if ($cell?->source_type !== 'tahfidz_snapshot' || (int) $students->get($id) !== (int) $correction['student_id']) {
+                throw new DomainException('Data santri atau kolom juz berubah. Penguncian ulang dibatalkan.');
+            }
+            $original = $data['juz_corrections'][$id]['original'] ?? $cell->value_text;
+            if ($original !== $correction['original']) {
+                if (in_array($correction['text'], [$original, $correction['original']], true)) {
+                    continue;
+                }
+                throw new DomainException("Juz {$rows->get($id)->student_name} juga diubah guru Tahfidz. Kembalikan koreksi ke teks asli sebelum mengunci ulang untuk memakai revisi guru.");
+            }
+            if ($correction['text'] === $original) {
+                unset($data['juz_corrections'][$id]);
+            } else {
+                $data['juz_corrections'][$id] = $correction;
+            }
+            $cell->update(['value_text' => $correction['text']]);
+        }
+        unset($data['pending_juz']);
+        $snapshot->update(['snapshot_data' => $data]);
     }
 
     public function lock(DiniyyahLedgerSnapshot $snapshot, User $user, ?string $reviewVersion = null): void

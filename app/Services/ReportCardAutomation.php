@@ -9,19 +9,34 @@ use DomainException;
 
 class ReportCardAutomation
 {
-    public function refreshAfterLedgerRevision(DiniyyahLedgerSnapshot $snapshot, User $homeroom, ?int $authorizedBy): void
+    public function refreshAfterLedgerRevision(DiniyyahLedgerSnapshot $snapshot, User $homeroom, ?int $authorizedBy, array $juzOnly = []): void
     {
         $snapshot->load('rows.cells', 'rows.classEnrollment.student');
         $cards = ReportCard::where('classroom_term_id', $snapshot->classroom_term_id)
             ->where('academic_term_id', $snapshot->academic_term_id)->where('report_type', 'diniyyah')
             ->orderBy('id')->lockForUpdate()->get()->keyBy('class_enrollment_id');
         foreach ($snapshot->rows as $row) {
+            if ($juzOnly && ! isset($juzOnly[$row->class_enrollment_id])) {
+                continue;
+            }
             if ($row->classEnrollment?->student?->status !== 'active') {
                 continue;
             }
             $card = $cards->get($row->class_enrollment_id);
             if ($card) {
                 app(ReportCardWorkflow::class)->archiveAndReopen($card, 'Leger kelas dikunci ulang setelah revisi nilai.', $authorizedBy);
+                if ($juzOnly) {
+                    $previous = $card->snapshots()->latest('id')->first();
+                    $data = $previous?->snapshot_data;
+                    if (isset($data['print']['tahfidz']['tahfidz_juz'])) {
+                        $data['print']['tahfidz']['tahfidz_juz'] = $row->cells->firstWhere('column_key', 'tahfidz_juz')->value_text;
+                        $card->snapshots()->create([
+                            'layout_version' => $previous->layout_version, 'snapshot_data' => $data,
+                            'generated_at' => now(), 'generated_by' => $homeroom->id,
+                        ]);
+                        continue;
+                    }
+                }
             }
             app(ReportCardGenerator::class)->generateFromLedgerRow($snapshot, $row, $homeroom->id, preserveOtherLines: true);
         }

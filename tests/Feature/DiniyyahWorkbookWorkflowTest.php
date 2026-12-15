@@ -578,6 +578,85 @@ class DiniyyahWorkbookWorkflowTest extends TestCase
             ->assertSee('Wali kelas sudah mengunci leger Diniyyah');
     }
 
+    public function test_homeroom_can_stage_juz_during_tahfidz_revision_and_relock_without_changing_scores(): void
+    {
+        $c = $this->context();
+        $wali = $c['teachers']['wali']->user;
+        $admin = User::factory()->create()->assignRole('admin');
+        $workflow = app(DiniyyahLedgerWorkflow::class);
+        $ledger = $workflow->sealDiniyyah($c['ct'], $wali);
+        $card = ReportCard::sole();
+        $old = $card->snapshots()->sole();
+        ReportCard::whereKey($card->id)->update(['status' => 'published', 'published_at' => now()]);
+        $show = route('diniyyah.ledger.show', $ledger);
+        $edit = route('diniyyah.ledger.juz', $ledger);
+        $values = fn () => $ledger->rows()->sole()->cells()->orderBy('column_key')->pluck('value_numeric', 'column_key')->all();
+        $before = $values();
+        $input = ['enrollment_id' => $c['enrollment']->id, 'review_version' => $ledger->reviewVersion(), 'text' => 'Juz 29 & 30'];
+        $lock = app(\App\Services\DiniyyahGradeLock::class);
+        $lock->openClassRevision($ledger, $admin, 'diniyyah', null);
+        $this->actingAs($wali)->get($show)->assertOk()->assertDontSee('data-juz-edit');
+        $this->putJson($edit, $input)->assertStatus(409);
+        $lock->openClassRevision($ledger, $admin, 'all', null);
+        app(\App\Services\GradeInputAccess::class)->change(false, $admin);
+        $this->get($show)->assertOk()->assertDontSee('data-juz-edit')->assertSee('Admin masih menutup input nilai');
+        $this->putJson($edit, $input)->assertJsonValidationErrors('grade_input');
+        app(\App\Services\GradeInputAccess::class)->change(true, $admin);
+        $this->actingAs($c['teachers']['mapel']->user)->putJson($edit, $input)->assertForbidden();
+        $this->actingAs($wali)->get($show)->assertOk()->assertSee('data-juz-edit');
+        $this->putJson($edit, $input)->assertOk();
+        $this->putJson($edit, $input)->assertStatus(409);
+        $this->get($show)->assertOk()->assertSee($input['text']);
+        $this->assertSame('published', $card->fresh()->status);
+        $this->assertSame('Juz 28–30', $ledger->rows()->sole()->cells()->where('column_key', 'tahfidz_juz')->sole()->value_text);
+        $this->assertSame(1, $card->snapshots()->count());
+        $workflow->sealDiniyyah($c['ct'], $wali);
+        $archive = json_decode(\Illuminate\Support\Facades\DB::table('diniyyah_ledger_versions')->sole()->ledger_data, true);
+        $this->assertSame('Juz 28–30', collect($archive['rows'][0]['cells'])->firstWhere('column_key', 'tahfidz_juz')['value_text']);
+        $this->assertArrayNotHasKey('pending_juz', $archive['snapshot_data']);
+        $this->assertSame($old->snapshot_data, $old->fresh()->snapshot_data);
+        $expected = $old->snapshot_data;
+        $expected['print']['tahfidz']['tahfidz_juz'] = $input['text'];
+        $this->assertSame($expected, $card->snapshots()->latest('id')->first()->snapshot_data);
+        $this->assertSame('published', $card->revisionLogs()->sole()->before_data['status']);
+        $this->assertSame($before, $values());
+        $this->assertSame('Juz 28–30', $c['uas']->fresh()->juz_tested);
+        $this->get($show)->assertOk()->assertDontSee('data-juz-edit')->assertSee($input['text']);
+        $this->putJson($edit, ['review_version' => $ledger->refresh()->reviewVersion()] + $input)->assertStatus(409);
+
+        $lock->openClassRevision($ledger, $admin, 'tahfidz', null);
+        $this->putJson($edit, ['restore' => '1', 'review_version' => $ledger->reviewVersion()] + $input)->assertOk();
+        $workflow->sealDiniyyah($c['ct'], $wali);
+        $this->assertSame('Juz 28–30', app(ReportCardPrintService::class)->data($card)['tahfidz']['tahfidz_juz']);
+    }
+
+    public function test_conflicting_juz_edits_roll_back_relock_until_homeroom_resolves_them(): void
+    {
+        $c = $this->context();
+        $c['teachers']['other']->update(['gender' => 'female']);
+        $wali = $c['teachers']['wali']->user;
+        $admin = User::factory()->create()->assignRole('admin');
+        $ledger = app(DiniyyahLedgerWorkflow::class)->sealDiniyyah($c['ct'], $wali);
+        app(\App\Services\DiniyyahGradeLock::class)->openClassRevision($ledger, $admin, 'tahfidz', null);
+        $edit = route('diniyyah.ledger.juz', $ledger);
+        $seal = route('diniyyah.ledger.seal-diniyyah', $c['ct']);
+        $input = ['enrollment_id' => $c['enrollment']->id, 'review_version' => $ledger->reviewVersion(), 'text' => 'Juz 30'];
+        $this->actingAs($wali)->putJson($edit, $input)->assertOk();
+        $flow = app(\App\Services\TahfidzReportWorkflow::class);
+        $flow->save($c['teachers']['other']->user, $c['enrollment'], [
+            'juz_tested' => 'Juz 29', 'uas_score' => 95, 'sabaq_score' => 80, 'sabqi_score' => 0, 'manzil_score' => 90,
+        ], true, 0);
+        $flow->review($wali, $c['enrollment'], 1);
+        $this->post($seal)->assertSessionHasErrors('ledger');
+        $this->assertDatabaseCount('diniyyah_ledger_versions', 0);
+        $this->assertDatabaseCount('report_card_revision_logs', 0);
+        $this->assertNull($ledger->revisions()->sole()->closed_at);
+        $this->assertSame('Juz 28–30', $ledger->rows()->sole()->cells()->where('column_key', 'tahfidz_juz')->sole()->value_text);
+        $this->putJson($edit, ['restore' => '1', 'review_version' => $ledger->refresh()->reviewVersion()] + $input)->assertOk();
+        $this->post($seal)->assertSessionHasNoErrors();
+        $this->assertSame('Juz 29', app(ReportCardPrintService::class)->data(ReportCard::sole())['tahfidz']['tahfidz_juz']);
+    }
+
     public function test_admin_tahfidz_revision_requires_review_and_archives_published_report(): void
     {
         $c = $this->context();

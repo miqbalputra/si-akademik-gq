@@ -42,7 +42,7 @@
 
     @if ($tahfidzOpen)
         <div class="inline-feedback inline-feedback-warning">
-            <p>Revisi terbuka untuk {{ $revisions->map->label()->unique()->join(', ') }}. Tunggu guru selesai mengirim nilai. Tandai setiap koreksi Tahfidz sebagai sudah diperiksa, lalu pilih <strong>Kunci Ulang Leger Diniyyah</strong>.</p>
+            <p>Revisi terbuka untuk {{ $revisions->map->label()->unique()->join(', ') }}. Jika guru mengubah nilai Tahfidz, periksa dahulu kirimannya. Jika hanya mengoreksi teks juz di leger, langsung pilih <strong>Kunci Ulang Leger Diniyyah</strong> setelah semua koreksi tersimpan.</p>
             <a class="btn btn-outline mt-2" href="{{ route('guru.tahfidz-report.monitor', $classroom) }}">Periksa nilai Tahfidz</a>
         </div>
     @elseif ($edited->isNotEmpty())

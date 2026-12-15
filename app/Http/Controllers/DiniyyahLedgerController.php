@@ -106,8 +106,8 @@ class DiniyyahLedgerController extends Controller
         $live = ! $snapshot->diniyyahIsLocked() || $revisions->isNotEmpty()
             ? app(DiniyyahInputProgressService::class)->forClassroom($snapshot->classroomTerm) : null;
 
-        $canCorrectJuz = $snapshot->status === 'draft' && ($snapshot->snapshot_data['layout_version'] ?? '') === 'combined-v1'
-            && $revisions->isEmpty() && !$syncError && app(GradeInputAccess::class)->isOpen();
+        $canCorrectJuz = ! $syncError && $this->allowsJuzCorrection($snapshot, $revisions)
+            && app(GradeInputAccess::class)->isOpen();
 
         return view('diniyyah.ledger.show', compact('canCorrectJuz', 'snapshot', 'columns', 'summary', 'issues', 'exports', 'ledger', 'frozen', 'blockingReason', 'readiness', 'revisions', 'live', 'syncError'));
     }
@@ -157,6 +157,13 @@ class DiniyyahLedgerController extends Controller
         ]);
     }
 
+    private function allowsJuzCorrection(DiniyyahLedgerSnapshot $ledger, \Illuminate\Support\Collection $open): bool
+    {
+        return ($ledger->snapshot_data['layout_version'] ?? '') === 'combined-v1'
+            && (($ledger->status === 'draft' && $open->isEmpty())
+                || (in_array($ledger->status, ['locked', 'published'], true) && $open->whereNull('assessment_set_id')->isNotEmpty()));
+    }
+
     public function correctJuz(Request $request, DiniyyahLedgerSnapshot $snapshot, DiniyyahKkmResolver $locks): JsonResponse
     {
         $user = $request->user();
@@ -177,9 +184,9 @@ class DiniyyahLedgerController extends Controller
             $ledger = DiniyyahLedgerSnapshot::whereKey($snapshot->id)->lockForUpdate()->firstOrFail();
             abort_unless($this->access->allows($user, $ledger->classroom_term_id), 403);
             $data = $ledger->snapshot_data;
-            if ($ledger->status !== 'draft' || ($data['layout_version'] ?? '') !== 'combined-v1'
-                || $ledger->revisions()->whereNull('closed_at')->exists()) {
-                abort(409, 'Koreksi hanya tersedia pada draf leger tanpa revisi terbuka.');
+            $open = $ledger->revisions()->whereNull('closed_at')->get();
+            if (! $this->allowsJuzCorrection($ledger, $open)) {
+                abort(409, 'Koreksi juz tidak tersedia. Periksa akses revisi Tahfidz dan muat ulang leger.');
             }
             if (! hash_equals($ledger->reviewVersion(), $input['review_version'])
                 || app(DiniyyahLedgerSyncService::class)->needsRefresh($ledger)) {
@@ -191,16 +198,29 @@ class DiniyyahLedgerController extends Controller
             $enrollment = $ledger->classroomTerm->enrollments()->where('status', 'active')->forVisibleStudents()->findOrFail($id);
             $cell = $row->cells()->where('column_key', 'tahfidz_juz')->where('source_type', 'tahfidz_snapshot')->firstOrFail();
             abort_if(blank($cell->value_text), 409, 'Tunggu sampai data juz dari guru Tahfidz tersedia.');
-            $before = $cell->value_text;
-            $original = $data['juz_corrections'][$id]['original'] ?? $before;
+            $before = $data['pending_juz'][$id]['text'] ?? $cell->value_text;
+            $original = $data['juz_corrections'][$id]['original'] ?? $cell->value_text;
             $text = ($input['restore'] ?? false) ? $original : $input['text'];
             if ($before !== $text) {
-                if ($text === $original) {
-                    unset($data['juz_corrections'][$id]);
+                $correction = ['student_id' => $enrollment->student_id, 'original' => $original, 'text' => $text];
+                if ($open->isNotEmpty()) {
+                    // Keep the locked cells intact until the previous version has been archived.
+                    if ($text === $cell->value_text) {
+                        unset($data['pending_juz'][$id]);
+                        if (empty($data['pending_juz'])) {
+                            unset($data['pending_juz']);
+                        }
+                    } else {
+                        $data['pending_juz'][$id] = $correction;
+                    }
                 } else {
-                    $data['juz_corrections'][$id] = ['student_id' => $enrollment->student_id, 'original' => $original, 'text' => $text];
+                    if ($text === $original) {
+                        unset($data['juz_corrections'][$id]);
+                    } else {
+                        $data['juz_corrections'][$id] = $correction;
+                    }
+                    $cell->update(['value_text' => $text]);
                 }
-                $cell->update(['value_text' => $text]);
                 $ledger->update(['snapshot_data' => $data]);
                 activity('academic-data')->performedOn($ledger)->causedBy($user)
                     ->withProperties(['enrollment_id' => $id, 'before' => $before, 'after' => $text])
