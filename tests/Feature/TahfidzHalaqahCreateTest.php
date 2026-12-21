@@ -47,12 +47,20 @@ class TahfidzHalaqahCreateTest extends TestCase
     {
         $term = $this->makePrerequisites();
 
-        $resp = $this->actingAs($this->admin(), 'admin')->get('/admin/tahfidz-halaqahs/create');
+        $resp = $this->actingAs($admin = $this->admin(), 'admin')->get('/admin/tahfidz-halaqahs/create');
 
         $resp->assertOk();
         $resp->assertSee('Periode Akademik');
         $resp->assertSee('Nama Halaqah');
-        $resp->assertSee('Semester Ganjil'); // pilihan dropdown dari academic_terms
+        // Filament memuat pilihan relasi saat dropdown dibuka.
+        \Livewire\Livewire::actingAs($admin, 'admin')
+            ->test(CreateTahfidzHalaqah::class)
+            ->assertFormFieldExists('academic_term_id', function (\Filament\Forms\Components\Select $field) use ($term): bool {
+                return collect($field->getOptionsForJs())->contains(
+                    fn (array $option): bool => (string) $option['value'] === (string) $term->id
+                        && $option['label'] === 'Semester Ganjil',
+                );
+            });
     }
 
     public function test_admin_sees_create_button_on_halaqah_list_page(): void

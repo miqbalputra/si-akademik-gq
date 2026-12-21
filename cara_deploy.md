@@ -1,8 +1,8 @@
 # Panduan Deploy ke Coolify
 
 Aplikasi: **SI Akademik GQ** (Laravel 13 + Filament 5 + Octane/FrankenPHP).
-Image dibangun dari `Dockerfile` (base `dunglas/frankenphp:1.13.2-php8.4.27-alpine`,
-PHP 8.4.27). Server
+Image dibangun dari `Dockerfile` (base `dunglas/frankenphp:1.14.2-php8.4.29-alpine`,
+PHP 8.4.29). Server
 `octane:start --server=frankenphp` dipakai sebagai entrypoint runtime via
 `docker-entrypoint.sh`.
 
@@ -271,7 +271,7 @@ Tanpa persistent volume, isi `/app/storage` hilang setiap rebuild container.
 - **`composer install` gagal: "your lock file does not contain a compatible set
   of packages" / "requires php >=8.4 -> your php version does not satisfy"**:
   `composer.lock` dibuat dengan PHP 8.4, tapi image Docker memakai PHP 8.3. Pastikan
-  Dockerfile memakai base `dunglas/frankenphp:1.13.2-php8.4.27-alpine` (sesuai
+  Dockerfile memakai base `dunglas/frankenphp:1.14.2-php8.4.29-alpine` (sesuai
   `composer.lock` dan rilis keamanan PHP terbaru) — **bukan** `php8.3-alpine`.
   Setelah ganti, commit+push lalu rebuild di Coolify.
 - **Peringatan `SecretsUsedInArgOrEnv` di log build**: secret ter-bake sebagai
@@ -289,9 +289,12 @@ Tanpa persistent volume, isi `/app/storage` hilang setiap rebuild container.
 
 ## 7. Catatan operasional
 
-- **Migrasi otomatis**: entry point menjalankan `php artisan migrate --force` tiap
-  start. Aman untuk app ini. Bila ingin migrasi manual, edit `docker-entrypoint.sh`
-  dan hapus baris tersebut (atau ganti dengan command terpisah via job Coolify).
+- **Pembaruan PHP tanpa migrasi**. Pastikan cadangan database dan volume storage
+  dapat dipulihkan. Untuk rilis yang hanya memperbarui PHP, set variabel runtime
+  `SKIP_MIGRATIONS=true` di Coolify sebelum rebuild. Periksa `php -v` di container
+  baru. Hapus variabel ini saat rilis berikutnya membutuhkan migrasi. Secara
+  default setiap start menjalankan `php artisan migrate --force`. Opsi ini
+  tidak menghentikan penulisan oleh pengguna, worker, atau scheduler.
 - **Storage & persistensi**: file upload disimpan di `/app/storage/app`; gunakan
   persistent volume Coolify yang di-mount ke `/app/storage` (lihat langkah 3 di atas)
   agar data bertahan antar rebuild.

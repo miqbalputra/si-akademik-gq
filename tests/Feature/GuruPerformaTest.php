@@ -66,7 +66,7 @@ class GuruPerformaTest extends TestCase
 
         $response->assertOk()
             ->assertDontSee('Performa Mengajar Saya')
-            ->assertSee('Jurnal guru pengganti')
+            ->assertSee('Jurnal Guru Pengganti')
             ->assertSee(route('guru.diniyyah-substitute-journals.index'), false);
 
         $this->actingAs($guru['user'])

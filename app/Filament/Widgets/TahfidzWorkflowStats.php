@@ -19,7 +19,7 @@ class TahfidzWorkflowStats extends StatsOverviewWidget
 
     public static function canView(): bool
     {
-        return auth()->user()?->hasAnyRole(['admin', 'kabag_tahfidz']) ?? false;
+        return auth('admin')->user()?->hasAnyRole(['admin', 'kabag_tahfidz']) ?? false;
     }
 
     protected function getStats(): array

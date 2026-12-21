@@ -62,7 +62,7 @@ Ganti password sebelum digunakan di lingkungan selain lokal.
 
 ## Command Penting
 
-Pastikan `php -v` menunjukkan PHP 8.4.27 atau versi patch 8.4 yang lebih baru. Jalankan command lokal melalui `php` dari PATH:
+Pastikan `php -v` menunjukkan PHP 8.4.29 atau versi patch 8.4 yang lebih baru. Jalankan command lokal melalui `php` dari PATH:
 
 ```powershell
 php artisan serve

@@ -307,6 +307,7 @@ class StudentDepartureWorkflowTest extends TestCase
             'gender' => 'male',
             'status' => 'active',
         ]);
+        $halaqah->update(['teacher_id' => $teacher->id]);
         HomeroomAssignment::create([
             'classroom_term_id' => $classroomTerm->id,
             'teacher_id' => $teacher->id,

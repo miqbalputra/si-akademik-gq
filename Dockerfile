@@ -1,4 +1,4 @@
-FROM dunglas/frankenphp:1.13.2-php8.4.27-alpine
+FROM dunglas/frankenphp:1.14.2-php8.4.29-alpine
 
 # Set working directory
 WORKDIR /app
@@ -37,10 +37,10 @@ COPY . /app
 COPY docker/php-security.ini /usr/local/etc/php/conf.d/99-security.ini
 
 # Install PHP dependencies (production, no dev tools)
-RUN composer install --optimize-autoloader --no-dev --no-interaction
+RUN composer install --no-cache --optimize-autoloader --no-dev --no-interaction
 
 # Install Node dependencies and build frontend assets
-RUN npm ci && npm run build
+RUN npm ci && npm run build && npm cache clean --force
 
 # Publish Filament panel assets (Alpine components, JS, CSS) into public/.
 # Filament serves these as static files from public/ (no route fallback). If this
@@ -50,8 +50,7 @@ RUN php artisan filament:assets
 
 # Set appropriate permissions for directories the runtime must write to.
 # Run as non-root where possible; storage & bootstrap/cache stay group-writable.
-RUN chown -R root:root /app && \
-    chmod -R 775 /app/storage /app/bootstrap/cache && \
+RUN chmod -R 775 /app/storage /app/bootstrap/cache && \
     chmod +x /app/docker-entrypoint.sh
 
 # Expose port (Coolify maps this). PORT env can override at runtime.

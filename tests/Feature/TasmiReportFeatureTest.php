@@ -198,6 +198,7 @@ class TasmiReportFeatureTest extends TestCase
     public function test_overdue_journal_does_not_block_wali_from_opening_and_approving_tasmi(): void
     {
         $ctx = $this->context();
+        \App\Models\GuruJournalReminderSetting::updateOrCreate(['id' => 1], ['enabled' => true]);
         $student = Student::create(['name' => 'Santri Tasmi Lama', 'gender' => 'male', 'nis' => '203', 'status' => 'active']);
         $record = $this->record($ctx, $student, ['notes' => 'Catatan hasil lama']);
         DB::table('tasmi_records')->where('id', $record->id)->update(['review_status' => null]);

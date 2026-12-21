@@ -22,6 +22,7 @@ use App\Services\GuruPerformaService;
 use App\Support\SessionTimetable;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\Http;
 use Spatie\Permission\Models\Role;
 use Tests\Concerns\WithPresentJournalAttendance;
 use Tests\TestCase;
@@ -34,6 +35,16 @@ class GuruJournalOverdueReminderTest extends TestCase
     private const TODAY = '2026-08-10';
 
     private const OVERDUE_DATE = '2026-08-04';
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+        \App\Models\GuruJournalReminderSetting::updateOrCreate(['id' => 1], ['enabled' => true]);
+        Http::fake([
+            'https://geo.example.test/api/v1/integrations/journal/attendance*' => Http::response(['success' => true, 'data' => []]),
+            'https://geo.example.test/api/v1/integrations/journal/teachers*' => Http::response(['success' => true, 'data' => []]),
+        ]);
+    }
 
     protected function tearDown(): void
     {

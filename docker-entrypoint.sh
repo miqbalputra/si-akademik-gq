@@ -12,9 +12,10 @@ set -e
 # Ensure the storage symlink exists (idempotent; safe to re-run).
 php artisan storage:link --force || true
 
-# Run pending migrations (force = no confirmation prompt in production).
-# Safe to remove if your deploy pipeline runs migrations separately.
-php artisan migrate --force
+# Allow runtime-only upgrades to leave the database schema untouched.
+if [ "${SKIP_MIGRATIONS:-false}" != "true" ]; then
+    php artisan migrate --force
+fi
 
 # Cache config/routes/views/events using the REAL runtime env.
 php artisan config:cache
