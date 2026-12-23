@@ -52,6 +52,17 @@ class TasmiRecord extends Model
         'exam_day_label', 'exam_date', 'hijri_date', 'predicate', 'notes',
     ];
 
+    public function canPrintCertificate(): bool
+    {
+        return $this->review_status === self::REVIEW_APPROVED
+            && isset(self::passingOptions()[$this->predicate])
+            && in_array($this->student?->gender, ['male', 'female'], true)
+            && isset(self::examTypeOptions()[$this->exam_type])
+            && min($this->juz_start, $this->juz_end) >= 1
+            && max($this->juz_start, $this->juz_end) <= 30
+            && abs($this->juz_end - $this->juz_start) === ($this->exam_type === self::EXAM_TYPE_ONE_JUZ ? 0 : 4);
+    }
+
     public static function reviewStatusOptions(): array
     {
         return [
@@ -74,6 +85,9 @@ class TasmiRecord extends Model
     public const EXAM_TYPE_ONE_JUZ = '1_juz';
 
     public const EXAM_TYPE_FIVE_JUZ = '5_juz';
+
+    // Existing reports and review history use the non-null result column.
+    public const FAILED = 'tidak_lulus';
 
     public const PREDICATE_MAQBUL = 'maqbul';
 
@@ -106,6 +120,11 @@ class TasmiRecord extends Model
     }
 
     public static function predicateOptions(): array
+    {
+        return self::passingOptions() + [self::FAILED => 'Tidak Lulus'];
+    }
+
+    public static function passingOptions(): array
     {
         return [
             self::PREDICATE_MAQBUL => 'Maqbul',

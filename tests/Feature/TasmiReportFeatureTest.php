@@ -103,6 +103,33 @@ class TasmiReportFeatureTest extends TestCase
         ]);
     }
 
+    public function test_certificates_require_visible_approved_passes_and_preserve_history(): void
+    {
+        $ctx = $this->context();
+        $student = Student::create(['name' => 'Zaki X. Fadhil', 'gender' => 'male', 'nis' => '078', 'status' => 'active']);
+        $one = $this->record($ctx, $student);
+        $five = $this->record($ctx, $student, ['exam_type' => '5_juz', 'juz_start' => 30, 'juz_end' => 26]);
+        $fail = $this->record($ctx, $student, ['exam_date' => '2026-08-16', 'predicate' => TasmiRecord::FAILED]);
+        $route = route('guru.tasmi.certificates');
+        $input = ['records' => [$one->id], 'issue_date' => '2026-12-12'];
+        $this->actingAs($ctx['pjUser'])->post($route, $input)->assertForbidden();
+        DB::table('tasmi_records')->update(['review_status' => 'approved']);
+        $before = DB::table('tasmi_records')->get()->toJson();
+        $this->post($route, ['records' => [$fail->id]] + $input)->assertForbidden();
+        $this->post($route, ['issue_date' => '2026-01-01'] + $input)->assertSessionHasErrors('issue_date');
+        $this->get(route('guru.tasmi.records'))->assertOk()->assertSee('Unduh piagam PDF');
+        $single = $this->post($route, $input)->assertOk()->assertHeader('content-type', 'application/pdf');
+        $this->assertStringStartsWith('%PDF-', $single->getContent());
+        $batch = $this->post($route, ['records' => [$one->id, $five->id]] + $input)->assertOk();
+        $reader = new \setasign\Fpdi\Fpdi();
+        $this->assertSame(2, $reader->setSourceFile(\setasign\Fpdi\PdfParser\StreamReader::createByString($batch->getContent())));
+        $this->assertStringContainsString('/MediaBox [0 0 595.32001 841.92004]', $batch->getContent());
+        $this->actingAs($ctx['otherPjUser'])->post($route, $input)->assertForbidden();
+        $this->actingAs($ctx['waliUser'])->post(route('guru.tasmi-wali.certificates'), $input)->assertOk();
+        $this->actingAs($ctx['kabag'], 'admin')->post(route('admin.tasmi-report.certificates'), $input)->assertOk();
+        $this->assertSame($before, DB::table('tasmi_records')->get()->toJson());
+    }
+
     public function test_juz_filter_includes_ascending_and_descending_ranges_in_pages_and_exports(): void
     {
         $ctx = $this->context();
@@ -265,11 +292,16 @@ class TasmiReportFeatureTest extends TestCase
     {
         $ctx = $this->context();
         $student = Student::create(['name' => 'Santri Persetujuan', 'gender' => 'male', 'nis' => '401', 'status' => 'active']);
-        ClassEnrollment::create(['academic_term_id' => $ctx['term']->id, 'classroom_term_id' => $ctx['classroomTerm']->id, 'student_id' => $student->id, 'status' => 'active']);
+        $enrollment = ClassEnrollment::create(['academic_term_id' => $ctx['term']->id, 'classroom_term_id' => $ctx['classroomTerm']->id, 'student_id' => $student->id, 'status' => 'active']);
         $payload = ['classroom_term_id' => $ctx['classroomTerm']->id, 'student_id' => $student->id,
             'exam_type' => $type, 'juz_start' => $start, 'juz_end' => $end, 'exam_date' => '2026-08-15', 'predicate' => 'jayyid',
             'review_status' => 'approved', 'reviewed_by' => $ctx['pjUser']->id];
-        $this->actingAs($ctx['pjUser'])->post(route('guru.tasmi.store'), $payload)->assertRedirect(route('guru.tasmi.records'));
+        $submission = \App\Models\TasmiSubmission::create([
+            'teacher_id' => $ctx['wali']->id, 'class_enrollment_id' => $enrollment->id,
+            'exam_type' => $type, 'juz_start' => $start, 'juz_end' => $end,
+        ]);
+        $this->actingAs($ctx['pjUser'])->post(route('guru.tasmi.finish', $submission), ['result' => 'pass'] + $payload)
+            ->assertRedirect(route('guru.tasmi.index'));
         $record = TasmiRecord::sole();
         $this->assertSame('pending', $record->review_status);
         $this->assertNull($record->reviewed_by);

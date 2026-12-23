@@ -55,6 +55,11 @@ class GuruNavigation
         if ($teacher?->status === 'active') {
             $tahfidz[] = $item('Nilai Tahfidz Rapor', 'guru.tahfidz-report.index', ['guru.tahfidz-report.index']);
         }
+        if ($teacher?->status === 'active' && \App\Models\TahfidzHalaqah::where('status', 'active')
+            ->whereHas('academicTerm', fn ($q) => $q->where('is_active', true))
+            ->where(fn ($q) => $q->where('teacher_id', $teacher->id)->orWhere('assistant_teacher_id', $teacher->id))->exists()) {
+            $tahfidz[] = $item("Pengajuan Tasmi'", 'guru.pengajuan-tasmi.index', ['guru.pengajuan-tasmi.*']);
+        }
         if ($user->isTasmiExaminer()) {
             $tahfidz[] = $item('Ujian Tasmi', 'guru.tasmi.index', ['guru.tasmi.*'], 'PJ Tasmi riwayat tasmi');
         }

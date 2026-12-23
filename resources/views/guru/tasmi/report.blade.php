@@ -2,6 +2,11 @@
     $isManagement = $scope === 'management';
     $portalLabel = $portalLabel ?? ($isManagement ? 'Portal Kabag Tahfidz' : 'Portal Guru');
     $breadcrumb = $isManagement ? 'Laporan Tasmi\'' : ($scope === 'homeroom' ? "Tasmi' Kelas Saya" : "Riwayat Tasmi'");
+    $certificateRoute = match ($scope) {
+        'management' => 'admin.tasmi-report.certificates',
+        'homeroom' => 'guru.tasmi-wali.certificates',
+        default => 'guru.tasmi.certificates',
+    };
     $summary = $report['summary'];
     $records = $report['records'];
 @endphp
@@ -18,9 +23,6 @@
                 <p class="mt-2 max-w-2xl text-theme-sm font-normal text-muted">{{ $pageDescription }}</p>
             </div>
             <div class="flex flex-wrap gap-2">
-                @if($canEdit)
-                    <a href="{{ route('guru.tasmi.create') }}" class="btn btn-primary text-theme-sm font-medium">Input Tasmi' baru</a>
-                @endif
                 @if($isManagement)
                     <a href="{{ route($exportRoute, ['format' => 'xlsx']) }}" class="btn btn-outline text-theme-sm font-medium">Unduh semua (Excel)</a>
                     <a href="{{ route($exportRoute, ['format' => 'pdf']) }}" class="btn btn-outline text-theme-sm font-medium">Unduh semua (PDF)</a>
@@ -83,16 +85,39 @@
 
         <section class="ui-card overflow-hidden">
             <div class="flex items-center justify-between gap-3 border-b border-line px-5 py-4 sm:px-6"><div><p class="text-theme-xs font-normal uppercase text-soft">Rincian hasil</p><h2 class="mt-1 text-heading ui-card-title">{{ $records->total() }} setoran ditemukan</h2></div></div>
+            @foreach($errors->all() as $error)
+                <p class="px-5 py-3 text-danger-ink" role="alert">{{ $error }}</p>
+            @endforeach
+            @if($records->contains(fn ($row) => $row->canPrintCertificate()))
+                <form id="certificates" method="POST" action="{{ route($certificateRoute) }}" class="flex flex-wrap items-end gap-4 border-b border-line p-5">
+                    @csrf
+                    <label class="ui-field ui-form-label">Tanggal piagam
+                        <input type="date" name="issue_date" required value="{{ old('issue_date', now('Asia/Jakarta')->toDateString()) }}">
+                    </label>
+                    <label class="py-2"><input type="checkbox" onchange="document.querySelectorAll('[form=certificates]').forEach(row => row.checked = this.checked)"> Pilih semua di halaman ini</label>
+                    <button class="btn btn-primary">Unduh piagam PDF</button>
+                </form>
+            @else
+                <p class="px-5 py-3 text-theme-sm text-muted">Piagam tersedia untuk hasil lulus yang sudah disetujui wali kelas.</p>
+            @endif
             @if($records->isEmpty())
                 <div class="p-10 text-center"><p class="text-theme-sm font-normal text-muted">Belum ada hasil Tasmi' yang sesuai dengan filter ini.</p></div>
             @else
                 <div class="overflow-x-auto">
                     <table class="w-full min-w-[960px] text-left text-theme-sm">
-                        <thead class="bg-surface-subtle text-muted text-theme-xs font-medium"><tr><th class="px-5 py-3 text-theme-xs font-medium">Tanggal</th><th class="px-5 py-3 text-theme-xs font-medium">Santri</th><th class="px-5 py-3 text-theme-xs font-medium">Kelas</th><th class="px-5 py-3 text-theme-xs font-medium">Jenis / Juz</th><th class="px-5 py-3 text-theme-xs font-medium">Predikat</th><th class="px-5 py-3 text-theme-xs font-medium">PJ Tasmi'</th><th class="px-5 py-3 text-right text-theme-xs font-medium">Aksi</th></tr></thead>
+                        <thead class="bg-surface-subtle text-muted text-theme-xs font-medium"><tr><th class="px-5 py-3">Piagam</th><th class="px-5 py-3 text-theme-xs font-medium">Tanggal</th><th class="px-5 py-3 text-theme-xs font-medium">Santri</th><th class="px-5 py-3 text-theme-xs font-medium">Kelas</th><th class="px-5 py-3 text-theme-xs font-medium">Jenis / Juz</th><th class="px-5 py-3 text-theme-xs font-medium">Predikat</th><th class="px-5 py-3 text-theme-xs font-medium">PJ Tasmi'</th><th class="px-5 py-3 text-right text-theme-xs font-medium">Aksi</th></tr></thead>
                         <tbody class="divide-y divide-line">
                             @foreach($records as $record)
                                 @php($detailRoute = $scope === 'management' ? 'admin.tasmi-report.show' : ($scope === 'homeroom' ? 'guru.tasmi-wali.show' : 'guru.tasmi.edit'))
-                                <tr class="transition hover:bg-success-soft/40"><td class="px-5 py-4 font-medium text-body">{{ $record->exam_date?->locale('id')->translatedFormat('d M Y') }}<span class="mt-0.5 block text-theme-xs font-normal text-soft">{{ $record->hijri_date ?: '' }}</span></td><td class="px-5 py-4"><p class="font-medium text-heading">{{ $record->student?->name ?? '-' }}</p><p class="mt-0.5 text-theme-xs font-normal text-soft">{{ $record->student?->nis ? 'NIS '.$record->student->nis : '' }}</p></td><td class="px-5 py-4 font-medium text-body">{{ $record->classroomTerm?->classroom?->name ?? $record->classroomTerm?->name ?? '-' }}</td><td class="px-5 py-4"><p class="font-medium text-heading">{{ \App\Models\TasmiRecord::examTypeOptions()[$record->exam_type] ?? $record->exam_type }}</p><p class="mt-0.5 text-theme-xs font-normal text-muted">{{ $record->juz_range_label }}</p></td><td class="px-5 py-4"><span class="rounded-full bg-success-soft px-2.5 py-1 text-success-ink text-theme-xs font-medium">{{ \App\Models\TasmiRecord::predicateLabel($record->predicate) }}</span><p class="mt-2 text-theme-xs text-muted">{{ $record->review_status_label }}</p></td><td class="px-5 py-4 font-medium text-body">{{ $record->examinerTeacher?->name ?? '-' }}</td><td class="px-5 py-4 text-right"><a href="{{ route($detailRoute, $record) }}" class="text-theme-sm font-medium text-success-ink underline decoration-success-300 decoration-2 underline-offset-4">{{ $canEdit ? 'Kelola' : 'Detail' }}</a></td></tr>
+                                <tr class="transition hover:bg-success-soft/40">
+                                    <td class="px-5 py-4">
+                                        @if($record->canPrintCertificate())
+                                            <input type="checkbox" form="certificates" name="records[]" value="{{ $record->id }}" aria-label="Piagam {{ $record->student->name }} {{ $record->juz_range_label }}">
+                                        @else
+                                            <span class="text-muted">—</span>
+                                        @endif
+                                    </td>
+                                    <td class="px-5 py-4 font-medium text-body">{{ $record->exam_date?->locale('id')->translatedFormat('d M Y') }}<span class="mt-0.5 block text-theme-xs font-normal text-soft">{{ $record->hijri_date ?: '' }}</span></td><td class="px-5 py-4"><p class="font-medium text-heading">{{ $record->student?->name ?? '-' }}</p><p class="mt-0.5 text-theme-xs font-normal text-soft">{{ $record->student?->nis ? 'NIS '.$record->student->nis : '' }}</p></td><td class="px-5 py-4 font-medium text-body">{{ $record->classroomTerm?->classroom?->name ?? $record->classroomTerm?->name ?? '-' }}</td><td class="px-5 py-4"><p class="font-medium text-heading">{{ \App\Models\TasmiRecord::examTypeOptions()[$record->exam_type] ?? $record->exam_type }}</p><p class="mt-0.5 text-theme-xs font-normal text-muted">{{ $record->juz_range_label }}</p></td><td class="px-5 py-4"><span class="rounded-full bg-success-soft px-2.5 py-1 text-success-ink text-theme-xs font-medium">{{ \App\Models\TasmiRecord::predicateLabel($record->predicate) }}</span><p class="mt-2 text-theme-xs text-muted">{{ $record->review_status_label }}</p></td><td class="px-5 py-4 font-medium text-body">{{ $record->examinerTeacher?->name ?? '-' }}</td><td class="px-5 py-4 text-right"><a href="{{ route($detailRoute, $record) }}" class="text-theme-sm font-medium text-success-ink underline decoration-success-300 decoration-2 underline-offset-4">{{ $canEdit ? 'Kelola' : 'Detail' }}</a></td></tr>
                             @endforeach
                         </tbody>
                     </table>

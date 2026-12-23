@@ -335,6 +335,7 @@
                                 @endif
                             </div>
 
+                            <a href="{{ route('guru.pengajuan-tasmi.index') }}" class="mt-5 inline-flex w-full rounded-xl bg-success-700 px-4 py-3 text-white">Pengajuan Tasmi'</a>
                             <a href="{{ route('guru.tahfidz.index') }}" class="mt-5 inline-flex w-full items-center justify-between rounded-xl bg-brand-700 px-4 py-3 text-white transition-colors hover:bg-brand-800 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-700 text-theme-sm font-medium">
                                 Buka jurnal Tahfidz
                                 <svg class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke-width="2.5" stroke="currentColor" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M13.5 4.5 21 12m0 0-7.5 7.5M21 12H3" /></svg>
@@ -361,7 +362,7 @@
                                                 <span class="badge badge-pink text-theme-xs font-medium" style="background:var(--ui-brand-soft-strong);color:var(--ui-brand-ink);">Akwat</span>
                                             @endif
                                         </div>
-                                        <p class="mt-1 text-theme-sm text-muted">Catat setoran ujian tasmi&#039; santri (1 juz / 5 juz).</p>
+                                        <p class="mt-1 text-theme-sm text-muted">Pilih santri dari antrean pengajuan guru halaqah untuk mengisi hasil ujian.</p>
                                     </div>
                                 </div>
                             </div>
@@ -377,24 +378,9 @@
                                 </div>
                             </div>
 
-                            @if($tasmiEligibleClassrooms->isNotEmpty())
-                                <div class="mt-5 space-y-2">
-                                    <div class="flex flex-wrap gap-1.5">
-                                        @foreach($tasmiEligibleClassrooms->take(5) as $ct)
-                                            <a href="{{ route('guru.tasmi.create', ['classroom_term_id' => $ct->id]) }}" class="rounded-lg border border-line bg-surface px-2.5 py-1 text-theme-sm font-medium text-body transition-colors hover:border-success-line hover:bg-success-soft hover:text-success-ink">
-                                                {{ $ct->classroom->name ?? $ct->name }}
-                                            </a>
-                                        @endforeach
-                                        @if($tasmiEligibleClassrooms->count() > 5)
-                                            <span class="self-center px-1 text-theme-xs font-normal text-soft">+ {{ $tasmiEligibleClassrooms->count() - 5 }} kelas</span>
-                                        @endif
-                                    </div>
-                                </div>
-                            @endif
-
                             <div class="mt-5 space-y-2">
-                                <a href="{{ route('guru.tasmi.create') }}" class="group flex items-center justify-between rounded-xl bg-success-700 px-4 py-3 text-theme-sm font-medium text-white transition-colors hover:bg-success-800 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-success-700">
-                                    Input tasmi&#039; baru
+                                <a href="{{ route('guru.tasmi.index') }}" class="group flex items-center justify-between rounded-xl bg-success-700 px-4 py-3 text-theme-sm font-medium text-white transition-colors hover:bg-success-800 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-success-700">
+                                    Buka antrean Tasmi&#039;
                                     <svg class="h-4 w-4 transition-transform group-hover:translate-x-0.5" fill="none" viewBox="0 0 24 24" stroke-width="2.5" stroke="currentColor" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M12 4.5v15m7.5-7.5h-15" /></svg>
                                 </a>
                                 <a href="{{ route('guru.tasmi.records') }}" class="flex items-center justify-between rounded-xl border border-line bg-surface px-4 py-3 text-theme-sm font-medium text-body transition-colors hover:border-success-line hover:bg-success-soft hover:text-success-ink focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-success-700">

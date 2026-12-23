@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Models\ScoreChangeLog;
 use App\Models\TasmiRecord;
 use App\Services\TasmiReportDownloadService;
+use App\Services\TasmiCertificateService;
 use App\Services\TasmiReportService;
 use Illuminate\Contracts\View\View;
 use Illuminate\Http\Request;
@@ -16,6 +17,13 @@ class ManagementTasmiReportController extends Controller
         private readonly TasmiReportService $reportService,
         private readonly TasmiReportDownloadService $downloadService,
     ) {}
+
+    public function certificates(Request $request, TasmiCertificateService $certificates)
+    {
+        $this->authorizeManagement($request);
+
+        return $certificates->download($request, $this->reportService->forManagement());
+    }
 
     public function index(Request $request): View
     {

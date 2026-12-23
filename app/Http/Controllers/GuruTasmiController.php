@@ -5,9 +5,11 @@ namespace App\Http\Controllers;
 use App\Models\ClassEnrollment;
 use App\Models\TasmiExaminerAssignment;
 use App\Models\TasmiRecord;
+use App\Models\TasmiSubmission;
 use App\Models\Teacher;
 use App\Models\User;
 use App\Services\TasmiReportDownloadService;
+use App\Services\TasmiCertificateService;
 use App\Services\TasmiReportService;
 use App\Services\TasmiService;
 use Illuminate\Contracts\View\View;
@@ -27,6 +29,11 @@ class GuruTasmiController extends Controller
         private readonly TasmiReportService $reportService,
         private readonly TasmiReportDownloadService $downloadService,
     ) {}
+
+    public function certificates(Request $request, TasmiCertificateService $certificates)
+    {
+        return $certificates->download($request, $this->reportService->forExaminer($this->reporterTeacher($request)));
+    }
 
     public function index(Request $request): View
     {
@@ -58,52 +65,8 @@ class GuruTasmiController extends Controller
             'classroomTerms' => $classroomTerms,
             'genderScope' => $genderScope,
             'recentRecords' => $recentRecords,
-        ]);
-    }
-
-    public function create(Request $request): View
-    {
-        $user = $request->user();
-        $teacher = $user->teacher;
-        abort_unless($teacher, 403);
-        abort_unless($user->isTasmiExaminer(), 403, 'Anda tidak ditugaskan sebagai PJ Tasmi\'.');
-
-        $assignment = $this->tasmiService->activeExaminerAssignment($teacher);
-        $classroomTerms = $this->tasmiService->eligibleClassroomTerms($teacher);
-
-        // Pemilihan kelas dilakukan lewat GET agar dropdown tidak pernah
-        // mengirim form penyimpanan Tasmi' yang belum lengkap. Fallback old()
-        // mempertahankan kelas dan daftar santri bila validasi simpan gagal.
-        $classroomTermId = $request->query('classroom_term_id', $request->old('classroom_term_id'));
-        $selectedClassroomTerm = $classroomTerms->firstWhere('id', $classroomTermId);
-
-        // Daftar santri aktif di kelas yang dipilih, urut by roll_number.
-        $students = collect();
-        if ($selectedClassroomTerm) {
-            $students = ClassEnrollment::query()
-                ->with('student')
-                ->where('classroom_term_id', $selectedClassroomTerm->id)
-                ->where('status', 'active')
-                ->forVisibleStudents()
-                ->orderBy('roll_number')
-                ->orderBy('student_id')
-                ->get()
-                ->map(fn (ClassEnrollment $e) => $e->student);
-        }
-
-        $studentId = $request->query('student_id', $request->old('student_id'));
-
-        return view('guru.tasmi.create', [
-            'teacher' => $teacher,
-            'assignment' => $assignment,
-            'classroomTerms' => $classroomTerms,
-            'selectedClassroomTerm' => $selectedClassroomTerm,
-            'students' => $students,
-            'selectedStudent' => $students->firstWhere('id', $studentId),
-            'genderScope' => $this->tasmiService->expectedGenderScope($teacher),
-            'dayOptions' => TasmiRecord::examDayOptions(),
-            'examTypeOptions' => TasmiRecord::examTypeOptions(),
-            'predicateOptions' => TasmiRecord::predicateOptions(),
+            'queue' => $assignment ? TasmiSubmission::waitingFor($teacher, $assignment->academic_term_id)
+                ->with(['enrollment.student', 'enrollment.classroomTerm', 'teacher'])->get() : collect(),
         ]);
     }
 
@@ -120,7 +83,18 @@ class GuruTasmiController extends Controller
         ]);
     }
 
-    public function store(Request $request): RedirectResponse
+    public function result(Request $request, int $submission): View
+    {
+        $teacher = $request->user()->teacher;
+        abort_unless($teacher && $request->user()->isTasmiExaminer(), 403);
+        $assignment = $this->tasmiService->activeExaminerAssignment($teacher);
+        abort_unless($assignment, 403);
+        $item = TasmiSubmission::waitingFor($teacher, $assignment->academic_term_id)->findOrFail($submission);
+
+        return view('guru.tasmi.result', compact('item'));
+    }
+
+    public function store(Request $request, int $submission): RedirectResponse
     {
         $user = $request->user();
         $teacher = $user->teacher;
@@ -130,54 +104,52 @@ class GuruTasmiController extends Controller
         $assignment = $this->tasmiService->activeExaminerAssignment($teacher);
         abort_unless($assignment, 403, 'Penugasan PJ Tasmi\' tidak ditemukan untuk periode aktif.');
 
-        $validated = $this->validateStore($request);
-        $validated['hijri_date'] = $this->tasmiService->hijriDateFor($validated['exam_date'])
-            ?? ($validated['hijri_date'] ?? null);
-
-        // Verifikasi kelas sesuai gender guru.
-        $eligibleClassroomTerms = $this->tasmiService->eligibleClassroomTerms($teacher);
-        $classroomTerm = $eligibleClassroomTerms->firstWhere('id', $validated['classroom_term_id']);
-        abort_unless($classroomTerm, 403, 'Kelas yang dipilih tidak sesuai gender Anda (ustadz hanya menguji ikhwan, ustadzah hanya menguji akhwat).');
-
-        // Verifikasi santri terdaftar aktif di kelas tersebut.
-        $enrollment = ClassEnrollment::query()
-            ->where('classroom_term_id', $classroomTerm->id)
-            ->where('student_id', $validated['student_id'])
-            ->where('status', 'active')
-            ->forVisibleStudents()
-            ->first();
-        abort_unless($enrollment, 403, 'Santri tidak terdaftar aktif di kelas yang dipilih.');
-
-        // Validasi rentang juz sesuai tipe ujian.
-        $this->assertValidJuzRange($validated);
+        $queue = TasmiSubmission::waitingFor($teacher, $assignment->academic_term_id);
+        (clone $queue)->findOrFail($submission);
+        $validated = $request->validate([
+            'result' => ['required', 'in:pass,fail'],
+            'predicate' => ['exclude_if:result,fail', 'required', Rule::in(array_keys(TasmiRecord::passingOptions()))],
+            'exam_date' => ['required', 'date_format:Y-m-d'],
+            'notes' => ['nullable', 'string', 'max:1000'],
+        ]);
 
         try {
-            $record = DB::transaction(fn () => TasmiRecord::create([
-                'academic_term_id' => $assignment->academic_term_id,
-                'classroom_term_id' => $validated['classroom_term_id'],
-                'class_enrollment_id' => $enrollment->id,
-                'student_id' => $validated['student_id'],
-                'examiner_teacher_id' => $teacher->id,
-                'tasmi_examiner_assignment_id' => $assignment->id,
-                'exam_type' => $validated['exam_type'],
-                'juz_start' => $validated['juz_start'],
-                'juz_end' => $validated['juz_end'],
-                'exam_day_label' => $validated['exam_day_label'] ?? null,
-                'exam_date' => $validated['exam_date'],
-                'hijri_date' => $validated['hijri_date'] ?? null,
-                'predicate' => $validated['predicate'],
-                'notes' => $validated['notes'] ?? null,
-                'input_by' => $user->id,
-                'input_at' => now(),
-                'last_updated_by' => $user->id,
-            ]));
+            $record = DB::transaction(function () use ($queue, $submission, $assignment, $validated, $teacher, $user) {
+                $item = $queue->lockForUpdate()->findOrFail($submission);
+                $enrollment = $item->enrollment;
+                $this->assertValidJuzRange($item->only(['exam_type', 'juz_start', 'juz_end']));
+
+                $record = TasmiRecord::create([
+                    'academic_term_id' => $assignment->academic_term_id,
+                    'classroom_term_id' => $enrollment->classroom_term_id,
+                    'class_enrollment_id' => $enrollment->id,
+                    'student_id' => $enrollment->student_id,
+                    'examiner_teacher_id' => $teacher->id,
+                    'tasmi_examiner_assignment_id' => $assignment->id,
+                    'exam_type' => $item->exam_type,
+                    'juz_start' => $item->juz_start,
+                    'juz_end' => $item->juz_end,
+                    'exam_date' => $validated['exam_date'],
+                    'hijri_date' => $this->tasmiService->hijriDateFor($validated['exam_date']),
+                    'predicate' => $validated['result'] === 'fail' ? TasmiRecord::FAILED : $validated['predicate'],
+                    'notes' => $validated['notes'] ?? null,
+                    'input_by' => $user->id,
+                    'input_at' => now(),
+                    'last_updated_by' => $user->id,
+                ]);
+                $item->tasmi_record_id = $record->id;
+                $item->pending_key = null;
+                $item->save();
+
+                return $record;
+            });
         } catch (UniqueConstraintViolationException) {
             return back()->withInput()
                 ->withErrors(['exam_date' => 'Record tasmi\' untuk santri ini pada tanggal dan tipe ujian yang sama sudah ada. Gunakan menu edit bila ingin memperbarui.']);
         }
 
         return redirect()
-            ->route('guru.tasmi.records')
+            ->route('guru.tasmi.index')
             ->with('status', "Data tasmi' {$record->student->name} berhasil disimpan.");
     }
 
@@ -317,43 +289,6 @@ class GuruTasmiController extends Controller
         return redirect()
             ->route('guru.tasmi.records')
             ->with('status', 'Record tasmi\' dihapus (soft delete). Tercatat di audit log.');
-    }
-
-    private function validateStore(Request $request): array
-    {
-        // Form 1 juz mengirim satu pilihan (juz_single). Ubah menjadi rentang
-        // satu juz sebelum validasi agar server tetap menjadi sumber kebenaran.
-        if ($request->input('exam_type') === TasmiRecord::EXAM_TYPE_ONE_JUZ && $request->filled('juz_single')) {
-            $request->merge([
-                'juz_start' => $request->input('juz_single'),
-                'juz_end' => $request->input('juz_single'),
-            ]);
-        }
-
-        return $request->validate([
-            'classroom_term_id' => ['required', 'exists:classroom_terms,id'],
-            'student_id' => ['required', 'exists:students,id'],
-            'exam_type' => ['required', Rule::in(array_keys(TasmiRecord::examTypeOptions()))],
-            'juz_single' => ['nullable', 'integer', 'min:1', 'max:30'],
-            'juz_start' => ['required', 'integer', 'min:1', 'max:30'],
-            'juz_end' => ['required', 'integer', 'min:1', 'max:30'],
-            'exam_day_label' => ['nullable', 'string', 'max:50'],
-            'exam_date' => ['required', 'date'],
-            'hijri_date' => ['nullable', 'string', 'max:50'],
-            'predicate' => ['required', Rule::in(array_keys(TasmiRecord::predicateOptions()))],
-            'notes' => ['nullable', 'string', 'max:1000'],
-        ], [
-            'classroom_term_id.required' => 'Pilih kelas terlebih dahulu.',
-            'student_id.required' => 'Pilih nama santri terlebih dahulu.',
-            'exam_type.required' => 'Pilih jenis ujian Tasmi\'.',
-            'juz_single.integer' => 'Pilihan juz harus berupa angka.',
-            'juz_single.min' => 'Juz yang dipilih minimal Juz 1.',
-            'juz_single.max' => 'Juz yang dipilih maksimal Juz 30.',
-            'juz_start.required' => 'Pilih juz awal.',
-            'juz_end.required' => 'Pilih juz akhir.',
-            'exam_date.required' => 'Pilih tanggal ujian.',
-            'predicate.required' => 'Pilih predikat hasil Tasmi\'.',
-        ]);
     }
 
     private function validateUpdate(Request $request, TasmiRecord $record): array

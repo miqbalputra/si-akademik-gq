@@ -306,6 +306,9 @@
 
             <main class="school-main mx-auto w-full max-w-[1600px] px-4 py-6 sm:px-6 sm:py-8 xl:px-8">
                 @if($isGuruPortal)
+                    @if($portalUser?->isTasmiExaminer() && !request()->routeIs('guru.tasmi.index', 'guru.tasmi.result'))
+                        @include('guru.tasmi.notice')
+                    @endif
                     <x-tasmi-wali-reminder :tasmi-wali-reminder="$tasmiWaliReminder ?? null" />
                     <x-tasmi-correction-reminder :reminder="$tasmiCorrectionReminder ?? null" />
                 @endif

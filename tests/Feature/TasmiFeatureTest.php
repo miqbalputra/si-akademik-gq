@@ -88,6 +88,46 @@ class TasmiFeatureTest extends TestCase
         return compact('school', 'year', 'term', 'user', 'teacher', 'classroom', 'classroomTerm', 'student', 'enrollment');
     }
 
+    public function test_submission_queue_and_results(): void
+    {
+        $ctx = $this->makeContext();
+        $teacher = $ctx['teacher'];
+        $term = $ctx['term']->id;
+        TasmiExaminerAssignment::create(['academic_term_id' => $term, 'teacher_id' => $teacher->id, 'status' => 'active']);
+        $group = \App\Models\TahfidzHalaqah::create(['academic_term_id' => $term, 'teacher_id' => $teacher->id, 'name' => 'A', 'status' => 'active']);
+        $this->actingAs($ctx['user']);
+        $url = route('guru.pengajuan-tasmi.store');
+        $data = ['student_id' => $ctx['student']->id, 'exam_type' => '5_juz', 'juz_start' => 30, 'juz_end' => 26];
+        $this->post($url, $data)->assertForbidden();
+        $group->members()->create(['student_id' => $ctx['student']->id, 'status' => 'active']);
+        $this->get($url)->assertOk()->assertSee('Santri Contoh');
+        $this->post($url, ['juz_end' => 27] + $data)->assertSessionHasErrors('juz_end');
+        $this->post($url, $data)->assertSessionHasNoErrors();
+        $this->post($url, $data)->assertSessionHasErrors('student_id');
+        $this->post($url, ['student_id' => $ctx['student']->id, 'exam_type' => '1_juz', 'juz_start' => 4])->assertSessionHasNoErrors();
+        $this->getJson(route('guru.tasmi.notice'))->assertJsonPath('count', 2);
+        $this->get(route('guru.tasmi.index'))->assertSeeInOrder(['Prioritas #1', 'Juz 30', 'Prioritas #2', 'Juz 4']);
+        $ids = DB::table('tasmi_submissions')->orderBy('id')->pluck('id');
+        $other = User::factory()->create();
+        $other->assignRole('guru');
+        $examiner = Teacher::create(['user_id' => $other->id, 'name' => 'Ustadzah', 'gender' => 'female', 'niy' => 'N002', 'status' => 'active']);
+        TasmiExaminerAssignment::create(['academic_term_id' => $term, 'teacher_id' => $examiner->id, 'status' => 'active']);
+        $this->actingAs($other)->getJson(route('guru.tasmi.notice'))->assertJsonPath('count', 0);
+        $this->get(route('guru.tasmi.result', $ids[0]))->assertNotFound();
+        $this->post(route('guru.tasmi.finish', $ids[0]), ['result' => 'fail', 'exam_date' => '2026-08-15'])->assertNotFound();
+        $this->actingAs($ctx['user']);
+        $finish = route('guru.tasmi.finish', $ids[1]);
+        $this->get($finish)->assertOk();
+        $date = ['exam_date' => '2026-08-15'];
+        $this->post($finish, ['result' => 'pass'] + $date)->assertSessionHasErrors('predicate');
+        $this->post($finish, ['result' => 'fail', 'predicate' => 'mumtaz'] + $date)->assertSessionHasNoErrors();
+        $this->post($finish, ['result' => 'fail'] + $date)->assertNotFound();
+        $this->getJson(route('guru.tasmi.notice'))->assertJsonPath('count', 1);
+        $this->post(route('guru.tasmi.finish', $ids[0]), ['result' => 'pass', 'predicate' => 'maqbul'] + $date)->assertSessionHasNoErrors();
+        $this->assertDatabaseHas('tasmi_records', ['juz_start' => 4, 'predicate' => 'tidak_lulus']);
+        $this->assertDatabaseHas('tasmi_records', ['juz_start' => 30, 'predicate' => 'maqbul']);
+    }
+
     public static function examinerGenders(): array
     {
         return ['ustadz' => ['male'], 'ustadzah' => ['female']];
@@ -105,12 +145,14 @@ class TasmiFeatureTest extends TestCase
               OR (NEW.new_score IS NOT NULL AND typeof(NEW.new_score) NOT IN ('integer', 'real'))
             BEGIN SELECT RAISE(ABORT, 'audit scores must be numeric'); END");
 
-        $this->actingAs($ctx['user'])->get(route('guru.tasmi.create', ['classroom_term_id' => $ctx['classroomTerm']->id]))
+        $url = $this->queuedUrl($ctx);
+        $this->actingAs($ctx['user'])->get($url)
             ->assertOk()->assertSee($ctx['student']->name);
-        $this->post(route('guru.tasmi.store'), [
+        $this->post($url, [
+            'result' => 'pass',
             'classroom_term_id' => $ctx['classroomTerm']->id, 'student_id' => $ctx['student']->id,
             'exam_type' => '1_juz', 'juz_single' => 30, 'exam_date' => '2026-08-15', 'predicate' => 'jayyid',
-        ])->assertRedirect(route('guru.tasmi.records'));
+        ])->assertRedirect(route('guru.tasmi.index'));
 
         $record = TasmiRecord::sole();
         $this->assertDatabaseHas('activity_log', ['subject_id' => $record->id, 'subject_type' => TasmiRecord::class, 'description' => 'created_tasmi_record']);
@@ -155,10 +197,11 @@ class TasmiFeatureTest extends TestCase
         TasmiExaminerAssignment::create(['academic_term_id' => $ctx['term']->id, 'teacher_id' => $ctx['teacher']->id, 'status' => 'active']);
         $this->partialMock(TasmiService::class)->shouldReceive('hijriDateFor')->andReturnNull();
 
-        $this->actingAs($ctx['user'])->post(route('guru.tasmi.store'), [
+        $this->actingAs($ctx['user'])->post($this->queuedUrl($ctx), [
+            'result' => 'pass',
             'classroom_term_id' => $ctx['classroomTerm']->id, 'student_id' => $ctx['student']->id,
             'exam_type' => '1_juz', 'juz_single' => 30, 'exam_date' => '2026-08-15', 'predicate' => 'jayyid',
-        ])->assertRedirect(route('guru.tasmi.records'));
+        ])->assertRedirect(route('guru.tasmi.index'));
         $record = TasmiRecord::sole();
         $this->put(route('guru.tasmi.update', $record), [
             'exam_type' => '1_juz', 'juz_start' => 30, 'juz_end' => 30, 'exam_date' => '2026-08-15', 'predicate' => 'mumtaz',
@@ -170,11 +213,13 @@ class TasmiFeatureTest extends TestCase
     {
         $ctx = $this->makeContext();
         TasmiExaminerAssignment::create(['academic_term_id' => $ctx['term']->id, 'teacher_id' => $ctx['teacher']->id, 'status' => 'active']);
+        $url = $this->queuedUrl($ctx);
         DB::unprepared("CREATE TRIGGER fail_tasmi_audit BEFORE INSERT ON score_change_logs
             WHEN NEW.score_table = 'tasmi_records'
             BEGIN SELECT RAISE(ABORT, 'forced audit failure'); END");
 
-        $this->actingAs($ctx['user'])->post(route('guru.tasmi.store'), [
+        $this->actingAs($ctx['user'])->post($url, [
+            'result' => 'pass',
             'classroom_term_id' => $ctx['classroomTerm']->id, 'student_id' => $ctx['student']->id,
             'exam_type' => '1_juz', 'juz_single' => 30, 'exam_date' => '2026-08-15', 'predicate' => 'jayyid',
         ])->assertServerError();
@@ -183,10 +228,11 @@ class TasmiFeatureTest extends TestCase
         $this->assertDatabaseCount('score_change_logs', 0);
 
         DB::unprepared('DROP TRIGGER fail_tasmi_audit');
-        $this->post(route('guru.tasmi.store'), [
+        $this->post($url, [
+            'result' => 'pass',
             'classroom_term_id' => $ctx['classroomTerm']->id, 'student_id' => $ctx['student']->id,
             'exam_type' => '1_juz', 'juz_single' => 30, 'exam_date' => '2026-08-15', 'predicate' => 'jayyid',
-        ])->assertRedirect(route('guru.tasmi.records'));
+        ])->assertRedirect(route('guru.tasmi.index'));
         $record = TasmiRecord::sole();
         $tables = ['tasmi_records', 'score_change_logs', 'activity_log', 'panel_notifications'];
         $before = collect($tables)->mapWithKeys(fn (string $table) => [$table => DB::table($table)->orderBy('id')->get()->toJson()]);
@@ -226,7 +272,7 @@ class TasmiFeatureTest extends TestCase
         // Apostrof di Blade di-escape menjadi &#039; — cari tanpa apostrof.
         $resp->assertSee('Ujian Tasmi', false);
         $resp->assertSee('Mustawa 1 Ikhwan'); // kelas sesuai gender
-        $resp->assertSee('Input Tasmi', false);
+        $resp->assertDontSee('Input Tasmi', false);
     }
 
     public function test_ustadzah_only_sees_akhwat_classes(): void
@@ -249,52 +295,51 @@ class TasmiFeatureTest extends TestCase
         $resp->assertDontSee('Mustawa 1 Ikhwan');
     }
 
-    public function test_examiner_can_open_create_page_and_sees_students(): void
+    private function queuedUrl(array $ctx, string $type = '1_juz', int $start = 30, int $end = 30): string
     {
-        $ctx = $this->makeContext('male');
-        TasmiExaminerAssignment::create([
-            'academic_term_id' => $ctx['term']->id,
+        $submission = \App\Models\TasmiSubmission::create([
             'teacher_id' => $ctx['teacher']->id,
-            'status' => 'active',
+            'class_enrollment_id' => $ctx['enrollment']->id,
+            'exam_type' => $type, 'juz_start' => $start, 'juz_end' => $end,
         ]);
 
-        $resp = $this->actingAs($ctx['user'])
-            ->get(route('guru.tasmi.create', ['classroom_term_id' => $ctx['classroomTerm']->id]));
-
-        $resp->assertOk();
-        $resp->assertSee('Santri Contoh');
-        $resp->assertSee('NIS 12345');
-        $resp->assertSee('Tasmi\' 1 Juz');
-        $resp->assertSee('Tasmi\' 5 Juz');
-        $resp->assertSee('Juz 30 → 26');
-        $resp->assertSee('id="juz-five-feedback"', false);
-        $resp->assertSee('Pilih 5 juz berurutan. Boleh dari depan');
-        $resp->assertSee('Maqbul');
-        $resp->assertSee('Mumtaz');
-        $resp->assertSee('>Senin</option>', false);
-        $resp->assertSee('>Ahad</option>', false);
-        $resp->assertSee('data-hijri-auto', false);
-        $resp->assertSee('data-hijri-url="'.route('guru.tasmi.hijri-date').'"', false);
-        $resp->assertSee('fetch(hijriInput.dataset.hijriUrl', false);
-        $resp->assertSee('method="GET" action="'.route('guru.tasmi.create').'"', false);
-        $resp->assertSee('name="classroom_term_id" value="'.$ctx['classroomTerm']->id.'"', false);
+        return route('guru.tasmi.finish', $submission);
     }
 
-    public function test_class_picker_does_not_submit_incomplete_tasmi_record(): void
+    public function test_manual_entry_is_closed_and_history_is_unchanged(): void
     {
-        $ctx = $this->makeContext('male');
-        TasmiExaminerAssignment::create([
-            'academic_term_id' => $ctx['term']->id,
-            'teacher_id' => $ctx['teacher']->id,
-            'status' => 'active',
+        $ctx = $this->makeContext();
+        TasmiExaminerAssignment::create(['academic_term_id' => $ctx['term']->id, 'teacher_id' => $ctx['teacher']->id, 'status' => 'active']);
+        $payload = [
+            'academic_term_id' => $ctx['term']->id, 'classroom_term_id' => $ctx['classroomTerm']->id,
+            'class_enrollment_id' => $ctx['enrollment']->id, 'student_id' => $ctx['student']->id,
+            'examiner_teacher_id' => $ctx['teacher']->id, 'input_by' => $ctx['user']->id,
+            'exam_type' => '1_juz', 'juz_start' => 1, 'juz_end' => 1,
+            'exam_date' => '2026-08-15', 'predicate' => 'mumtaz',
+        ];
+        TasmiRecord::create($payload);
+        $before = DB::table('tasmi_records')->get()->toJson();
+        $this->actingAs($ctx['user']);
+        $base = route('guru.tasmi.index');
+        $this->get($base.'/create')->assertNotFound();
+        $this->post($base, ['exam_date' => '2026-08-16'] + $payload)->assertStatus(405);
+        $this->post($base.'/antrean/999', ['result' => 'pass'] + $payload)->assertNotFound();
+        $this->get(route('guru.tasmi.records'))->assertOk()->assertSee('Santri Contoh')->assertDontSee('/tasmi/create', false);
+        $this->assertSame($before, DB::table('tasmi_records')->get()->toJson());
+    }
+
+    public function test_exam_identity_is_taken_only_from_the_queue(): void
+    {
+        $ctx = $this->makeContext();
+        TasmiExaminerAssignment::create(['academic_term_id' => $ctx['term']->id, 'teacher_id' => $ctx['teacher']->id, 'status' => 'active']);
+        $this->actingAs($ctx['user'])->post($this->queuedUrl($ctx), [
+            'student_id' => 999, 'classroom_term_id' => 999, 'exam_type' => '5_juz',
+            'juz_start' => 1, 'juz_end' => 5, 'result' => 'pass', 'predicate' => 'maqbul', 'exam_date' => '2026-08-16',
+        ])->assertRedirect(route('guru.tasmi.index'));
+        $this->assertDatabaseHas('tasmi_records', [
+            'student_id' => $ctx['student']->id, 'classroom_term_id' => $ctx['classroomTerm']->id,
+            'exam_type' => '1_juz', 'juz_start' => 30, 'juz_end' => 30,
         ]);
-
-        $resp = $this->actingAs($ctx['user'])->get(route('guru.tasmi.create'));
-
-        $resp->assertOk()
-            ->assertSee('method="GET" action="'.route('guru.tasmi.create').'"', false)
-            ->assertDontSee('validation.required')
-            ->assertDontSee('Simpan Data Tasmi\'');
     }
 
     public function test_hijri_date_is_calculated_from_gregorian_date_in_wib(): void
@@ -352,7 +397,8 @@ class TasmiFeatureTest extends TestCase
             'status' => 'active',
         ]);
 
-        $resp = $this->actingAs($ctx['user'])->post(route('guru.tasmi.store'), [
+        $resp = $this->actingAs($ctx['user'])->post($this->queuedUrl($ctx), [
+            'result' => 'pass',
             'classroom_term_id' => $ctx['classroomTerm']->id,
             'student_id' => $ctx['student']->id,
             'exam_type' => TasmiRecord::EXAM_TYPE_ONE_JUZ,
@@ -366,7 +412,7 @@ class TasmiFeatureTest extends TestCase
             'notes' => 'Lancar',
         ]);
 
-        $resp->assertRedirect(route('guru.tasmi.records'));
+        $resp->assertRedirect(route('guru.tasmi.index'));
         $this->assertDatabaseHas('tasmi_records', [
             'student_id' => $ctx['student']->id,
             'exam_type' => '1_juz',
@@ -395,7 +441,8 @@ class TasmiFeatureTest extends TestCase
             'status' => 'active',
         ]);
 
-        $resp = $this->actingAs($ctx['user'])->post(route('guru.tasmi.store'), [
+        $resp = $this->actingAs($ctx['user'])->post($this->queuedUrl($ctx, '1_juz', 1, 5), [
+            'result' => 'pass',
             'classroom_term_id' => $ctx['classroomTerm']->id,
             'student_id' => $ctx['student']->id,
             'exam_type' => TasmiRecord::EXAM_TYPE_ONE_JUZ,
@@ -418,7 +465,8 @@ class TasmiFeatureTest extends TestCase
             'status' => 'active',
         ]);
 
-        $resp = $this->actingAs($ctx['user'])->post(route('guru.tasmi.store'), [
+        $resp = $this->actingAs($ctx['user'])->post($this->queuedUrl($ctx, '5_juz', 26, 30), [
+            'result' => 'pass',
             'classroom_term_id' => $ctx['classroomTerm']->id,
             'student_id' => $ctx['student']->id,
             'exam_type' => TasmiRecord::EXAM_TYPE_FIVE_JUZ,
@@ -446,7 +494,8 @@ class TasmiFeatureTest extends TestCase
             'status' => 'active',
         ]);
 
-        $resp = $this->actingAs($ctx['user'])->post(route('guru.tasmi.store'), [
+        $resp = $this->actingAs($ctx['user'])->post($this->queuedUrl($ctx, '5_juz', 1, 5), [
+            'result' => 'pass',
             'classroom_term_id' => $ctx['classroomTerm']->id,
             'student_id' => $ctx['student']->id,
             'exam_type' => TasmiRecord::EXAM_TYPE_FIVE_JUZ,
@@ -479,7 +528,8 @@ class TasmiFeatureTest extends TestCase
             'status' => 'active',
         ]);
 
-        $resp = $this->actingAs($ctx['user'])->post(route('guru.tasmi.store'), [
+        $resp = $this->actingAs($ctx['user'])->post($this->queuedUrl($ctx, '5_juz', 30, 26), [
+            'result' => 'pass',
             'classroom_term_id' => $ctx['classroomTerm']->id,
             'student_id' => $ctx['student']->id,
             'exam_type' => TasmiRecord::EXAM_TYPE_FIVE_JUZ,
@@ -512,7 +562,8 @@ class TasmiFeatureTest extends TestCase
             'status' => 'active',
         ]);
 
-        $resp = $this->actingAs($ctx['user'])->post(route('guru.tasmi.store'), [
+        $resp = $this->actingAs($ctx['user'])->post($this->queuedUrl($ctx, '5_juz', 1, 4), [
+            'result' => 'pass',
             'classroom_term_id' => $ctx['classroomTerm']->id,
             'student_id' => $ctx['student']->id,
             'exam_type' => TasmiRecord::EXAM_TYPE_FIVE_JUZ,
@@ -550,7 +601,8 @@ class TasmiFeatureTest extends TestCase
             'input_at' => now(),
         ]);
 
-        $resp = $this->actingAs($ctx['user'])->post(route('guru.tasmi.store'), [
+        $resp = $this->actingAs($ctx['user'])->post($this->queuedUrl($ctx), [
+            'result' => 'pass',
             'classroom_term_id' => $ctx['classroomTerm']->id,
             'student_id' => $ctx['student']->id,
             'exam_type' => '1_juz',

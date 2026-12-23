@@ -33,10 +33,6 @@
                 <h1 style="color:var(--ui-heading);margin:0 0 4px;letter-spacing:normal;font-size:20px;font-weight:600;line-height:28px;">Riwayat &amp; Laporan Tasmi'</h1>
                 <p style="font-size:14px;color:var(--ui-muted);margin:0;line-height:20px;font-weight:400;">Semua record tasmi' yang Anda input. Klik baris untuk edit.</p>
             </div>
-            <a href="{{ route('guru.tasmi.create') }}" class="btn btn-primary text-theme-sm font-medium">
-                <svg style="width:14px;height:14px;" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" d="M12 4.5v15m7.5-7.5h-15" /></svg>
-                Input Baru
-            </a>
         </div>
     </header>
 

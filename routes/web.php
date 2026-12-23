@@ -32,6 +32,7 @@ use App\Http\Controllers\GuruJournalReminderController;
 use App\Http\Controllers\GuruRppController;
 use App\Http\Controllers\GuruTahfidzController;
 use App\Http\Controllers\GuruTasmiController;
+use App\Http\Controllers\TasmiSubmissionController;
 use App\Http\Controllers\JournalReminderReportController;
 use App\Http\Controllers\KabagDiniyyahDashboardController;
 use App\Http\Controllers\KabagTahfidzDashboardController;
@@ -233,21 +234,27 @@ Route::middleware(['auth:web', 'role:guru'])->prefix('guru')->name('guru.')->gro
     Route::get('/diniyyah-tafsir-journals', [GuruDiniyyahTafsirJournalController::class, 'index'])->name('diniyyah-tafsir-journals.index');
     Route::post('/diniyyah-tafsir-journals', [GuruDiniyyahTafsirJournalController::class, 'store'])->name('diniyyah-tafsir-journals.store');
 
+    Route::get('/pengajuan-tasmi', [TasmiSubmissionController::class, 'index'])->name('pengajuan-tasmi.index');
+    Route::post('/pengajuan-tasmi', [TasmiSubmissionController::class, 'store'])->name('pengajuan-tasmi.store');
+    Route::get('/tasmi/notice', [TasmiSubmissionController::class, 'notice'])->name('tasmi.notice');
+    Route::get('/tasmi/antrean/{submission}', [GuruTasmiController::class, 'result'])->whereNumber('submission')->name('tasmi.result');
+    Route::post('/tasmi/antrean/{submission}', [GuruTasmiController::class, 'store'])->whereNumber('submission')->name('tasmi.finish');
+
     // Menu "Tasmi'" — khusus guru yang ditugaskan sebagai PJ Tasmi' (tasmi_examiner_assignments).
     // Ustadz hanya melihat kelas ikhwan, ustadzah hanya melihat kelas akhwat.
     Route::get('/tasmi', [GuruTasmiController::class, 'index'])->name('tasmi.index');
     Route::get('/tasmi/hijri-date', [GuruTasmiController::class, 'hijriDate'])->name('tasmi.hijri-date');
-    Route::get('/tasmi/create', [GuruTasmiController::class, 'create'])->name('tasmi.create');
-    Route::post('/tasmi', [GuruTasmiController::class, 'store'])->name('tasmi.store');
+    Route::post('/tasmi/piagam', [GuruTasmiController::class, 'certificates'])->name('tasmi.certificates');
     Route::get('/tasmi/records', [GuruTasmiController::class, 'records'])->name('tasmi.records');
     Route::get('/tasmi/records/export/{format}', [GuruTasmiController::class, 'export'])
         ->whereIn('format', ['xlsx', 'pdf'])
         ->name('tasmi.export');
     Route::get('/tasmi/{tasmi_record}/edit', [GuruTasmiController::class, 'edit'])->name('tasmi.edit');
-    Route::put('/tasmi/{tasmi_record}', [GuruTasmiController::class, 'update'])->name('tasmi.update');
-    Route::delete('/tasmi/{tasmi_record}', [GuruTasmiController::class, 'destroy'])->name('tasmi.destroy');
+    Route::put('/tasmi/{tasmi_record}', [GuruTasmiController::class, 'update'])->whereNumber('tasmi_record')->name('tasmi.update');
+    Route::delete('/tasmi/{tasmi_record}', [GuruTasmiController::class, 'destroy'])->whereNumber('tasmi_record')->name('tasmi.destroy');
 
     // Menu "Tasmi' Kelas Saya" — wali kelas (homeroom teacher) lihat data tasmi' santri di kelasnya (read-only).
+    Route::post('/tasmi-wali/piagam', [WaliKelasTasmiController::class, 'certificates'])->name('tasmi-wali.certificates');
     Route::get('/tasmi-wali', [WaliKelasTasmiController::class, 'index'])->name('tasmi-wali.index');
     Route::get('/tasmi-wali/export/{format}', [WaliKelasTasmiController::class, 'export'])
         ->whereIn('format', ['xlsx', 'pdf'])
@@ -302,6 +309,7 @@ Route::get('/rpp/shared/{export}', [GuruRppController::class, 'sharedDownload'])
 
 // Laporan pengawasan Tasmi' lintas PJ untuk Kabag Tahfidz dan admin.
 Route::middleware('auth:admin')->prefix('admin/tasmi-report')->name('admin.tasmi-report.')->group(function () {
+    Route::post('/piagam', [ManagementTasmiReportController::class, 'certificates'])->name('certificates');
     Route::get('/', [ManagementTasmiReportController::class, 'index'])->name('index');
     Route::get('/export/{format}', [ManagementTasmiReportController::class, 'export'])
         ->whereIn('format', ['xlsx', 'pdf'])

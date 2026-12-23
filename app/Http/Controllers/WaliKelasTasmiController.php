@@ -8,6 +8,7 @@ use App\Models\ScoreChangeLog;
 use App\Models\TasmiRecord;
 use App\Models\Teacher;
 use App\Services\TasmiReportDownloadService;
+use App\Services\TasmiCertificateService;
 use App\Services\TasmiReportService;
 use App\Services\TasmiReviewService;
 use Illuminate\Contracts\View\View;
@@ -26,6 +27,11 @@ class WaliKelasTasmiController extends Controller
      * Tampilkan data tasmi' untuk santri di kelas yang diwalikan guru ini.
      * Wali kelas memeriksa hasil tanpa mengubah nilai yang diinput PJ.
      */
+    public function certificates(Request $request, TasmiCertificateService $certificates)
+    {
+        return $certificates->download($request, $this->reportService->forHomeroom($this->waliTeacher($request)));
+    }
+
     public function index(Request $request): View
     {
         $teacher = $this->waliTeacher($request);

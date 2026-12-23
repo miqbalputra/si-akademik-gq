@@ -38,20 +38,28 @@
         </div>
     @endif
 
+    <section class="card p-5 mb-6">
+        <h2 class="ui-card-title">Antrean Tasmi' ({{ $queue->count() }})</h2>
+        <p class="text-theme-sm text-muted mb-4">Pengajuan paling awal tampil di atas. Pilih santri yang siap diuji.</p>
+        @forelse($queue as $item)
+            <div class="flex flex-wrap items-center gap-4 border-t border-line py-4">
+                <span class="badge badge-green">Prioritas #{{ $loop->iteration }}</span>
+                <div class="flex-1">
+                    <strong>{{ $item->enrollment->student->name }}</strong> · {{ $item->range_label }}
+                    <p class="text-theme-sm text-muted">{{ $item->enrollment->classroomTerm->name }} · {{ $item->teacher->name }} · {{ $item->created_at->format('d/m/Y H:i') }}</p>
+                </div>
+                <a class="rounded-xl bg-success-700 text-white px-4 py-2" href="{{ route('guru.tasmi.result', $item) }}">Isi hasil</a>
+            </div>
+        @empty
+            <p class="text-muted">Belum ada pengajuan yang menunggu ujian.</p>
+        @endforelse
+    </section>
+
+    @include('guru.tasmi.notice', ['portalUser' => auth()->user(), 'seenThrough' => $queue->max('id') ?? 0])
+
     {{-- Aksi cepat --}}
     <section style="margin-bottom:28px;" class="fade-up delay-1">
         <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%, 220px),1fr));gap:14px;">
-            <a href="{{ route('guru.tasmi.create') }}" class="card hover-card" style="padding:20px 22px;text-decoration:none;">
-                <div style="display:flex;align-items:center;gap:14px;">
-                    <div style="width:42px;height:42px;background:linear-gradient(135deg,var(--ui-brand-soft),var(--ui-brand-soft-strong);border-radius:12px;display:flex;align-items:center;justify-content:center;flex-shrink:0;">
-                        <svg style="width:20px;height:20px;color:var(--ui-brand-ink);" fill="none" viewBox="0 0 24 24" stroke-width="1.75" stroke="var(--ui-brand-ink)"><path stroke-linecap="round" stroke-linejoin="round" d="M12 4.5v15m7.5-7.5h-15" /></svg>
-                    </div>
-                    <div>
-                        <p style="font-size:14px;color:var(--ui-heading);margin:0;line-height:20px;font-weight:400;">Input Tasmi' Baru</p>
-                        <p style="font-size:12px;color:var(--ui-muted);margin:2px 0 0;line-height:18px;font-weight:400;">Catat setoran ujian tasmi' santri.</p>
-                    </div>
-                </div>
-            </a>
             <a href="{{ route('guru.tasmi.records') }}" class="card hover-card" style="padding:20px 22px;text-decoration:none;">
                 <div style="display:flex;align-items:center;gap:14px;">
                     <div style="width:42px;height:42px;background:linear-gradient(135deg,var(--ui-warning-soft-strong),var(--ui-warning-line);border-radius:12px;display:flex;align-items:center;justify-content:center;flex-shrink:0;">
@@ -80,11 +88,10 @@
         @else
             <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%, 200px),1fr));gap:12px;">
                 @foreach($classroomTerms as $ct)
-                    <a href="{{ route('guru.tasmi.create', ['classroom_term_id' => $ct->id]) }}" class="card hover-card" style="padding:16px 18px;text-decoration:none;">
+                    <div class="card" style="padding:16px 18px;">
                         <p style="font-size:14px;color:var(--ui-heading);margin:0;line-height:20px;font-weight:400;">{{ $ct->classroom->name ?? $ct->name }}</p>
                         <p style="font-size:12px;color:var(--ui-muted);margin:4px 0 0;line-height:18px;font-weight:400;">{{ $ct->classroom->gender_group === 'male' ? 'Ikhwan' : 'Akwat' }}</p>
-                        <span class="badge badge-amber text-theme-xs font-medium" style="margin-top:10px;">Input tasmi' →</span>
-                    </a>
+                    </div>
                 @endforeach
             </div>
         @endif
