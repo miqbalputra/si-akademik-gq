@@ -73,15 +73,16 @@ dan simpan tag image lama atau commit terakhir yang sudah terbukti bekerja.
 
 | Pemicu | Hasil |
 |---|---|
-| PR ke main, push main, atau Run workflow → verify | Build dan tes, tanpa publikasi GHCR atau webhook |
-| Run workflow → publish dari main | Build, tes, lalu unggah satu tag rilis unik ke GHCR. Tag coolify tetap sama |
+| PR ke main atau Run workflow → verify | Build dan tes, tanpa publikasi GHCR atau webhook |
+| Push ke main atau Run workflow → publish dari main | Build, tes, lalu unggah satu tag rilis unik ke GHCR. Tag coolify tetap sama |
 | Run workflow → deploy dari main | Hanya bila sakelar aktif. Build, tes, publikasi, persetujuan environment bila dikonfigurasi, promosi ke tag coolify, lalu permintaan rollout |
 
 Build memakai cache GitHub Actions. Job verifikasi menjalankan tes di kontainer
 terpisah tanpa jaringan dengan SQLite dalam memori dan APP_KEY sekali pakai.
-Image produksi yang sama dikirim sebagai artefak internal selama satu hari untuk
-rilis manual. Pastikan hanya pihak tepercaya yang dapat membaca repo, artefak,
-cache dan package karena image memuat kode serta aset sekolah. Jangan simpan data
+Runner yang sama mengunggah image setelah semua tes berhasil, tanpa artefak
+tar. Push tidak memanggil webhook. Untuk Coolify di LAN gunakan Docker Image
+dengan tag unik dari ringkasan run dan lakukan rollout manual setelah verifikasi.
+Pertahankan port runtime yang sedang digunakan. Jangan simpan data
 produksi atau secret di Git. Kredensial DB dan APP_KEY asli tidak diperlukan di CI.
 
 ### Konfigurasi sebelum mengizinkan CD
@@ -94,7 +95,7 @@ produksi atau secret di Git. Kredensial DB dan APP_KEY asli tidak diperlukan di 
    baca package saja, tag rilis unik, port 8000 dan health check `/up`.
    Gunakan DB dan storage terisolasi. Matikan integrasi eksternal produksi.
    Uji login, antrean, scheduler, rapor, Tasmi’, ekspor Excel dan rollback.
-3. Untuk produksi, siapkan sumber Docker Image yang mengikuti tag `coolify`.
+3. Khusus mode deploy via webhook, siapkan sumber Docker Image yang mengikuti tag `coolify`.
    Tag itu baru dibuat pada promosi pertama. Hindari auto-update registry atau
    pemicu kedua. Pertahankan APP_KEY, konfigurasi runtime, volume, domain, DB,
    jaringan dan bucket asli. Jangan override CMD/entrypoint. Gunakan
