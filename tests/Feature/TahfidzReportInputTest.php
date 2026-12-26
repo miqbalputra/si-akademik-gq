@@ -158,20 +158,31 @@ class TahfidzReportInputTest extends TestCase
         $this->assertSame($original, $first->fresh()->toArray());
         $next = $workflow->save($user, $enrollment, $this->values(), true, 3);
         $this->assertNull($next->reviewed_by);
+        $sources = app(\App\Services\TahfidzReportSources::class)
+            ->loadForTerm($enrollment->academic_term_id, collect([$enrollment->student_id]));
+        $this->assertSame($next->id, $sources['entries']->sole()->id);
+        $this->assertSame($original, $first->fresh()->toArray());
         $this->assertDatabaseCount('tahfidz_report_entries', 4);
     }
 
     public function test_final_requires_all_values_and_score_bounds_are_validated(): void
     {
         [$user, $enrollment, $term] = $this->context();
+        $form = route('guru.tahfidz-report.index', ['academic_term_id' => $term->id, 'enrollment_id' => $enrollment->id]);
         $save = route('guru.tahfidz-report.save', $enrollment);
-        $this->actingAs($user)->post($save, array_replace($this->values(), ['uas_score' => 101, 'version' => 0]))->assertSessionHasErrors('uas_score');
+        $this->actingAs($user)->from($form)->post($save, [
+            'version' => 0, 'juz_tested' => 'Juz 30',
+            'uas_score' => 101, 'sabaq_score' => 1000, 'sabqi_score' => 100.01, 'manzil_score' => -1,
+        ])->assertRedirect($form)->assertSessionHasErrors(['uas_score', 'sabaq_score', 'sabqi_score', 'manzil_score']);
         $this->post($save, array_replace($this->values(), ['version' => 0, 'uas_score' => '-']))
             ->assertSessionHasErrors('uas_score');
         $this->assertDatabaseCount('tahfidz_report_entries', 0);
+        $this->get($form)->assertOk()->assertSee('Masukkan nilai 0–100, maksimal 2 angka desimal.');
 
-        $this->post($save, ['juz_tested' => 'Juz 30', 'version' => 0])->assertSessionHasNoErrors();
+        $this->post($save, ['juz_tested' => 'Juz 30', 'version' => 0, 'uas_score' => 100, 'sabaq_score' => 0, 'sabqi_score' => 99.99])
+            ->assertSessionHasNoErrors();
         $draft = TahfidzReportEntry::sole();
+        $this->assertSame(['100.00', '0.00', '99.99'], [$draft->uas_score, $draft->sabaq_score, $draft->sabqi_score]);
         $this->post(route('guru.tahfidz-report.send', $term), ['drafts' => [$draft->id]])->assertSessionHasErrors('drafts');
         $this->assertDatabaseCount('tahfidz_report_entries', 1);
         $this->assertSame('draft', $draft->fresh()->status);

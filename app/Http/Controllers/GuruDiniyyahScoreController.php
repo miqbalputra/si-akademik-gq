@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Models\ClassEnrollment;
 use App\Models\ClassroomTerm;
 use App\Models\DiniyyahAssessmentSet;
+use App\Models\DiniyyahClassSubject;
 use App\Models\DiniyyahScore;
 use App\Models\SchoolEvent;
 use App\Models\SchoolHoliday;
@@ -44,14 +45,15 @@ class GuruDiniyyahScoreController extends Controller
         }
         $frozenClassrooms = [];
         if ($teacher) {
-            $subjects = (clone $ownedSubjects)->with('subject')->get();
+            $subjects = (clone $ownedSubjects)->with('subject')->withExists('assessmentSets')->get();
 
             $builder = new DiniyyahAssessmentComponentBuilder;
 
             foreach ($subjects as $classSubject) {
                 $classroomTermId = $classSubject->classroom_term_id;
-                $frozenClassrooms[$classroomTermId] = $this->frozen($classroomTermId);
-                if ($gradeInputOpen && ! $frozenClassrooms[$classroomTermId]) {
+                $frozenClassrooms[$classroomTermId] ??= $this->frozen($classroomTermId);
+                // Only missing sets need a transaction. Recheck locks and existence inside it.
+                if (! $classSubject->assessment_sets_exists && $gradeInputOpen && ! $frozenClassrooms[$classroomTermId]) {
                     DB::transaction(function () use ($classSubject, $request, $builder, $access): void {
                         if (! $access->lockIsOpen()) {
                             return;
@@ -95,8 +97,16 @@ class GuruDiniyyahScoreController extends Controller
                 'classSubject.classroomTerm.academicTerm.academicYear',
                 'classSubject.classroomTerm.diniyyahLedgerSnapshots:id,classroom_term_id',
                 'classSubject.subject',
+                'classSubject.teacherAssignments.teacher',
                 'components',
-                'results',
+            ])
+            ->withCount([
+                'results as complete_students_count' => fn ($results) => $results
+                    ->where('is_complete', true)->whereNotNull('final_score')
+                    ->whereHas('classEnrollment', fn ($enrollment) => $enrollment
+                        ->where('status', 'active')->forVisibleStudents()
+                        ->whereIn('classroom_term_id', DiniyyahClassSubject::select('classroom_term_id')
+                            ->whereColumn('id', 'diniyyah_assessment_sets.diniyyah_class_subject_id'))),
             ])
             ->latest()
             ->get();

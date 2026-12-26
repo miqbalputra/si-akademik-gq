@@ -9,12 +9,129 @@ PHP 8.4.29). Server
 > Prinsip penting: secret & konfigurasi lingkungan **tidak** di-bake ke image. Semua
 > di-injeksi Coolify sebagai environment variable saat container start. Entry point
 > otomatis menjalankan `config:cache`, `route:cache`, `view:cache`, `event:cache`,
-> `migrate --force`, dan `storage:link` setiap container up, menggunakan env yang
-> baru saja diinjeksi.
+> dan `storage:link` setiap container up. Migrasi otomatis **nonaktif secara default**.
+
+## Rilis optimasi pada instalasi yang sudah berjalan
+
+1. Pertahankan resource PostgreSQL, APP_KEY, volume dan path storage, serta bucket lama.
+   Jangan membuat ulang resource di langkah 0. Catat image/commit sebelumnya.
+   Pastikan backup database dan file terbaru berhasil dipulihkan di lingkungan terpisah.
+2. Periksa perubahan kode dan migrasi tertunda sebelum rilis. Jika ada migrasi yang
+   dibutuhkan aplikasi, hentikan rilis optimasi dan tinjau perubahan skema secara terpisah.
+   Gunakan `RUN_MIGRATIONS=false` dan `SKIP_MIGRATIONS=true`. Periksa juga perintah
+   pre/post-deploy Coolify agar tidak menjalankan migrasi, seeder atau reset.
+3. Uji di staging dengan database dan storage terpisah, tanpa kredensial produksi.
+   Gunakan build cache. Bandingkan build pertama dan kedua setelah perubahan kecil
+   pada controller. Layer `composer install` dan `npm ci` seharusnya tetap tersimpan
+   bila builder dan input dependensi sama. Build Vite masih memindai PHP dan Blade.
+4. Biarkan `OCTANE_WORKERS=auto` untuk baseline. Bila RAM terbatas dan jumlah worker
+   aktual lebih dari dua, uji `OCTANE_WORKERS=2` di staging. Bandingkan RAM puncak,
+   latensi dan error saat login, input nilai, ekspor Excel, PDF Arab dan antrean RPP.
+   Kembalikan ke `auto` jika latensi memburuk. Pastikan upload lama dapat dibaca.
+5. Saat rollback gunakan image lama dengan volume, APP_KEY dan database yang sama.
+   Pertahankan `SKIP_MIGRATIONS=true` karena entrypoint lama otomatis bermigrasi.
+   Jangan me-restore backup di atas data aktif hanya untuk rollback aplikasi.
 
 ---
 
-## 0. Siapkan resource database di Coolify (WAJIB sebelum deploy)
+### Kapasitas ekspor PDF dan Excel
+
+Setiap kontainer secara default menerima dua pembuatan dokumen HTTP bersamaan
+(`EXPORT_HTTP_SLOTS=2`, rentang 1–16). Saat penuh, permintaan menunggu maksimal
+`EXPORT_HTTP_WAIT_MS=2000` (rentang 0–5000 ms), lalu menerima HTTP 503 dengan
+`Retry-After: 5`. Pengguna perlu mencoba lagi. Permintaan tersebut tidak masuk
+antrean dan tidak mengulang perubahan data secara otomatis.
+
+- Batas berlaku bersama untuk rute yang memakai `LimitDocumentExports`. Worker
+  antrean tetap berjalan terpisah. Hitung kebutuhan RAM worker dan PostgreSQL
+  saat menentukan kapasitas. Beberapa replika dengan penyimpanan lokal masing-masing
+  memiliki batas sendiri.
+- Pastikan `bootstrap/cache` lokal dan dapat ditulis. Berkas `export-*.lock`
+  kosong dan boleh tetap ada setelah ekspor. Jangan hapus selama proses berjalan.
+  Kunci dilepas saat handle ditutup atau proses berakhir.
+- Uji di staging dengan cetak satu kelas, ekspor Excel dan akses halaman biasa
+  bersamaan. Pantau puncak RAM kontainer, durasi dan banyaknya 503. Jika RAM
+  terbatas, uji satu slot. Jaga agar worker web masih tersedia untuk halaman biasa.
+  Setel waktu tunggu ke 0 jika permintaan yang menunggu menghambat navigasi.
+
+## GitHub Actions dan image siap pakai
+
+Alur ini disiapkan untuk Linux **amd64**. Untuk VPS ARM64, sesuaikan platform
+build dan runner pengujian sebelum menggunakan image. Langkah 0–4 di bawah
+menjelaskan instalasi baru dari Git. Untuk pindah dari aplikasi yang sudah ada,
+gunakan panduan ini dan pertahankan resource data yang lama.
+
+### Sebelum push pertama
+
+Periksa dan nonaktifkan auto-deploy Git pada aplikasi lama di Coolify, termasuk
+webhook lama. Workflow baru tidak dapat mencegah Coolify bereaksi sendiri pada push.
+Jangan sambungkan dua aplikasi aktif ke antrean, database atau volume produksi.
+Periksa backup PostgreSQL, file, APP_KEY dan akses bucket. Uji restore terpisah
+dan simpan tag image lama atau commit terakhir yang sudah terbukti bekerja.
+
+### Pilihan workflow `.github/workflows/coolify.yml`
+
+| Pemicu | Hasil |
+|---|---|
+| PR ke main, push main, atau Run workflow → verify | Build dan tes, tanpa publikasi GHCR atau webhook |
+| Run workflow → publish dari main | Build, tes, lalu unggah satu tag rilis unik ke GHCR. Tag coolify tetap sama |
+| Run workflow → deploy dari main | Hanya bila sakelar aktif. Build, tes, publikasi, persetujuan environment bila dikonfigurasi, promosi ke tag coolify, lalu permintaan rollout |
+
+Build memakai cache GitHub Actions. Job verifikasi menjalankan tes di kontainer
+terpisah tanpa jaringan dengan SQLite dalam memori dan APP_KEY sekali pakai.
+Image produksi yang sama dikirim sebagai artefak internal selama satu hari untuk
+rilis manual. Pastikan hanya pihak tepercaya yang dapat membaca repo, artefak,
+cache dan package karena image memuat kode serta aset sekolah. Jangan simpan data
+produksi atau secret di Git. Kredensial DB dan APP_KEY asli tidak diperlukan di CI.
+
+### Konfigurasi sebelum mengizinkan CD
+
+1. Pilih **publish** saat sudah siap menguji registry. Pastikan package
+   `ghcr.io/<pemilik>/<repo>` privat, terhubung dengan repo dan mengizinkan
+   GitHub Actions menulis package. Nama image huruf kecil. Catat tag lengkap
+   `sha-<commit>-<run>-<attempt>` dari ringkasan workflow.
+2. Di staging gunakan sumber **Docker Image**, registry GHCR dengan token
+   baca package saja, tag rilis unik, port 8000 dan health check `/up`.
+   Gunakan DB dan storage terisolasi. Matikan integrasi eksternal produksi.
+   Uji login, antrean, scheduler, rapor, Tasmi’, ekspor Excel dan rollback.
+3. Untuk produksi, siapkan sumber Docker Image yang mengikuti tag `coolify`.
+   Tag itu baru dibuat pada promosi pertama. Hindari auto-update registry atau
+   pemicu kedua. Pertahankan APP_KEY, konfigurasi runtime, volume, domain, DB,
+   jaringan dan bucket asli. Jangan override CMD/entrypoint. Gunakan
+   `RUN_MIGRATIONS=false` dan `SKIP_MIGRATIONS=true`. Periksa perintah pre/post-deploy.
+4. Batasi environment GitHub `production` ke main dan pasang required reviewer
+   bila tersedia. Simpan secret environment `COOLIFY_WEBHOOK` berupa URL HTTPS
+   authenticated deploy webhook **satu aplikasi** dan `COOLIFY_TOKEN` dengan
+   izin deploy minimum. Jangan gunakan webhook berbasis tag untuk banyak aplikasi.
+   Biarkan variable **repository** `ENABLE_COOLIFY_DEPLOY` kosong atau false
+   selama persiapan. Nilai persis `true` membuka opsi deploy manual.
+5. Sesudah promosi, periksa rollout di Coolify sampai sehat. Respons webhook
+   hanya mengonfirmasi penerimaan permintaan. Jangan mulai promosi berikutnya
+   sebelum selesai. Bila webhook gagal setelah tag berpindah, periksa status
+   dan tag terlebih dahulu. Rollback dengan memilih tag rilis unik sebelumnya
+   di Coolify, tanpa mengganti DB atau volume. Jangan lupa bahwa tag `coolify`
+   tetap menunjuk ke rilis baru sampai dipromosikan ulang.
+
+### Worker dan scheduler
+
+- Setiap kontainer menjalankan satu scheduler dan satu worker antrean.
+  `QUEUE_CONNECTION=sync` tidak membutuhkan worker. Untuk instalasi satu VPS,
+  jangan tambahkan worker/scheduler kedua tanpa meninjau pekerjaan terjadwal.
+- Worker memeriksa batas 128 MiB setelah pekerjaan selesai dan didaur ulang
+  setelah 50 tugas atau satu jam. Ini bukan batas RAM seluruh kontainer.
+  Timeout default 120 detik, sedangkan job dapat menentukan timeout sendiri.
+  Periksa log bila worker terus dimulai ulang. Pastikan hanya satu scheduler
+  mengerjakan backup dan sinkronisasi selama pergantian versi.
+- Database dan Redis memakai `retry_after` minimal 360 detik, di atas timeout
+  terpanjang 300 detik. Setelah crash, pekerjaan bisa menunggu lebih lama sebelum
+  tersedia kembali. Samakan konfigurasi semua konsumen. Untuk SQS, periksa
+  visibility timeout secara terpisah. Redis menunggu maksimal tiga detik saat kosong.
+- Beri waktu penghentian kontainer lebih panjang dari tugas terlama, misalnya
+  360 detik bila didukung. Jika tidak bisa, jadwalkan pergantian ketika antrean
+  sepi dan tidak ada tugas aktif. Jangan mengosongkan antrean untuk mempercepat
+  deploy. Pastikan log menunjukkan tugas selesai dan coba ekspor sesudah rollout.
+
+## 0. Siapkan resource database di Coolify (instalasi baru)
 
 Repo **tidak menyertakan `docker-compose.yml`**, jadi Coolify tidak otomatis
 membuat database. Anda harus membuatnya dulu sebagai resource Coolify terpisah.
@@ -142,8 +259,8 @@ OCTANE_SERVER=frankenphp
 | `DB_PASSWORD` | password (set sebagai secret/encrypted var di Coolify) |
 
 > Image sudah terpasang ekstensi `pdo_pgsql` dan `pdo_sqlite`. SQLite hanya untuk
-> dev; di prod gunakan PostgreSQL/MySQL. Entry point menjalankan `migrate --force`
-> otomatis saat container up. Ambil semua nilai `DB_*` dari halaman resource
+> dev; di prod gunakan PostgreSQL/MySQL. Untuk database baru yang kosong, siapkan
+> skema sesuai bagian 7. Ambil semua nilai `DB_*` dari halaman resource
 > PostgreSQL yang dibuat di langkah 0 — Coolify menampilkannya di bagian
 > **Connection** resource tersebut.
 
@@ -252,7 +369,7 @@ Tanpa persistent volume, isi `/app/storage` hilang setiap rebuild container.
    Karena `.dockerignore` memblokir `.env`, `vendor/`, `node_modules/`, sqlite, log,
    dan file scratch/debug, image tetap ringan & tanpa secret ter-embed.
 3. Saat container up, `docker-entrypoint.sh` otomatis: `storage:link`,
-   `migrate --force`, lalu cache config/route/view/event, lalu start Octane.
+   cache config/route/view/event, lalu start worker, scheduler dan Octane.
 
 ---
 
@@ -289,12 +406,12 @@ Tanpa persistent volume, isi `/app/storage` hilang setiap rebuild container.
 
 ## 7. Catatan operasional
 
-- **Pembaruan PHP tanpa migrasi**. Pastikan cadangan database dan volume storage
-  dapat dipulihkan. Untuk rilis yang hanya memperbarui PHP, set variabel runtime
-  `SKIP_MIGRATIONS=true` di Coolify sebelum rebuild. Periksa `php -v` di container
-  baru. Hapus variabel ini saat rilis berikutnya membutuhkan migrasi. Secara
-  default setiap start menjalankan `php artisan migrate --force`. Opsi ini
-  tidak menghentikan penulisan oleh pengguna, worker, atau scheduler.
+- **Migrasi skema**. Hanya untuk instalasi baru dengan database kosong atau rilis
+  skema yang telah ditinjau dan dicadangkan. Untuk satu container, aktifkan
+  `RUN_MIGRATIONS=true` dan `SKIP_MIGRATIONS=false` agar startup menjalankan
+  `php artisan migrate --force`. Setelah sukses kembalikan ke `RUN_MIGRATIONS=false`
+  dan `SKIP_MIGRATIONS=true`. Menonaktifkan migrasi tidak menghentikan penulisan
+  oleh pengguna, worker atau scheduler.
 - **Storage & persistensi**: file upload disimpan di `/app/storage/app`; gunakan
   persistent volume Coolify yang di-mount ke `/app/storage` (lihat langkah 3 di atas)
   agar data bertahan antar rebuild.

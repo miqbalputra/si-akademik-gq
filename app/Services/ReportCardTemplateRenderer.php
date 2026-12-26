@@ -17,7 +17,11 @@ class ReportCardTemplateRenderer
         if (preg_match('~\b(\d{4})\s*[/–—-]\s*(\d{4})\b~u', $year, $years)) {
             $year = $years[1].'/'.$years[2];
         }
-        $layout = json_decode(file_get_contents(resource_path('report-cards/layout-v1.json')), true, flags: JSON_THROW_ON_ERROR)[$semester];
+        // Only immutable template geometry is shared. All student edits stay on local copies.
+        static $layouts = null;
+        $layouts ??= json_decode(file_get_contents(resource_path('report-cards/layout-v1.json')), true, flags: JSON_THROW_ON_ERROR);
+        $layout = $layouts[$semester];
+        $positions = array_column($layout['cells'], 'x', 'address');
         $adviceOpeningAddress = $semester === 1 ? 'A43' : 'A45';
         $adviceBodyAddress = $semester === 1 ? 'A44' : 'A46';
         $adviceBody = collect($layout['cells'])->firstWhere('address', $adviceBodyAddress);
@@ -133,13 +137,13 @@ class ReportCardTemplateRenderer
                 };
             }
             if (in_array($cell['address'], ['D8', 'D9', 'D10'])) {
-                $cell['width'] = $this->x($layout, 'N8') - $cell['x'];
+                $cell['width'] = $positions['N8'] - $cell['x'];
             }
             if (in_array($cell['address'], ['A8', 'A9', 'A10'])) {
-                $cell['width'] = $this->x($layout, 'C8') - $cell['x'];
+                $cell['width'] = $positions['C8'] - $cell['x'];
             }
             if (in_array($cell['address'], ['N8', 'N9'])) {
-                $cell['width'] = $this->x($layout, 'P8') - $cell['x'];
+                $cell['width'] = $positions['P8'] - $cell['x'];
             }
         }
         unset($cell);
@@ -226,11 +230,6 @@ class ReportCardTemplateRenderer
 
         return ['sheet' => $layout['sheet'], 'cells' => $cells, 'images' => $images, 'scale' => $scale, 'width' => $layout['width'], 'height' => $height,
             'paper' => $paper, 'student_name' => $data['student_name'], 'missing' => $words->missing($data)];
-    }
-
-    private function x(array $layout, string $address): float
-    {
-        return collect($layout['cells'])->firstWhere('address', $address)['x'];
     }
 
     private function number(mixed $value, int $precision = 1): string

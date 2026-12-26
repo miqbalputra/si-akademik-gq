@@ -101,7 +101,10 @@ class ReportCardPrintService
             throw new DomainException('Belum ada rapor untuk dicetak.');
         }
 
-        return $this->renderPdf(view('report-cards.template-print', ['pages' => $pages, 'isPdf' => true])->render());
+        $html = view('report-cards.template-print', ['pages' => $pages, 'isPdf' => true])->render();
+        unset($pages, $page);
+
+        return $this->renderPdf($html);
     }
 
     public function renderPdf(string $html): string

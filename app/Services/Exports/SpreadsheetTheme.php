@@ -103,10 +103,16 @@ class SpreadsheetTheme
         }
 
         try {
-            $writer = new Xlsx($workbook);
-            $writer->setPreCalculateFormulas(false);
-            $writer->setRestrictMaxColumnWidth(true);
-            $writer->save($path);
+            try {
+                $writer = new Xlsx($workbook);
+                $writer->setPreCalculateFormulas(false);
+                $writer->setRestrictMaxColumnWidth(true);
+                $writer->save($path);
+            } finally {
+                // Release the cell collections before allocating the download buffer.
+                unset($writer);
+                $workbook->disconnectWorksheets();
+            }
             $content = file_get_contents($path);
             if ($content === false) {
                 throw new \RuntimeException('Tidak dapat membaca hasil ekspor Excel.');
@@ -115,7 +121,6 @@ class SpreadsheetTheme
             return $content;
         } finally {
             @unlink($path);
-            $workbook->disconnectWorksheets();
         }
     }
 

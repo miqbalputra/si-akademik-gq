@@ -181,7 +181,7 @@
                             $juzInvalid = $errors->has('juz_tested') || TahfidzReportWorkflow::hasInvalidJuzFormat($juzValue);
                         @endphp
                         <form class="space-y-4" method="POST" action="{{ route('guru.tahfidz-report.save', $selectedEnrollment) }}"
-                            x-data="{ juzInvalid: @js($juzInvalid) }">
+                            x-data="{ juzInvalid: @js($juzInvalid), invalidScores: {} }">
                             @csrf
                             <input type="hidden" name="version" value="{{ old('version', $entry?->version ?? 0) }}">
                             <div class="grid items-start gap-3 lg:grid-cols-2">
@@ -211,26 +211,39 @@
                                 </div>
                             </div>
                             <p class="text-theme-sm text-muted">Gunakan nilai 0–100. Isi tanda <strong>-</strong> pada Sabaq, Sabqi, atau Manzil jika ujiannya tidak diadakan. Simpan dulu, lalu periksa draf yang sudah lengkap di bagian bawah daftar sebelum dikirim ke wali kelas.</p>
-                            <div class="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+                            <div class="grid items-start gap-3 sm:grid-cols-2 xl:grid-cols-4">
                                 @foreach (\Illuminate\Support\Arr::except($fields, ['juz_tested']) as $field => $label)
                                     @php
                                         $score = old($field, $values[$field]);
+                                        $scoreInvalid = $errors->has($field);
                                         $allowsDash = in_array($field, TahfidzReportWorkflow::OPTIONAL_EXAMS, true);
                                     @endphp
-                                    <label class="ui-field">
-                                        <span>{{ $label }}</span>
-                                        <input class="form-input" name="{{ $field }}" value="{{ is_scalar($score) ? $score : '' }}"
-                                            @if($allowsDash)
-                                                type="text" pattern="{{ TahfidzReportWorkflow::OPTIONAL_SCORE_PATTERN }}" autocomplete="off"
-                                                title="{{ TahfidzReportWorkflow::OPTIONAL_SCORE_ERROR }}"
-                                            @else
-                                                type="number" min="0" max="100" step="0.01" inputmode="decimal"
-                                            @endif>
-                                    </label>
+                                    <div class="min-w-0 space-y-2">
+                                        <label class="ui-field" for="{{ $field }}">
+                                            <span>{{ $label }}</span>
+                                            <input class="form-input aria-invalid:border-danger-500" id="{{ $field }}" name="{{ $field }}"
+                                                value="{{ is_scalar($score) ? $score : '' }}"
+                                                @if($allowsDash)
+                                                    type="text" pattern="{{ TahfidzReportWorkflow::OPTIONAL_SCORE_PATTERN }}" autocomplete="off"
+                                                @else
+                                                    type="number" min="0" max="100" step="0.01" inputmode="decimal"
+                                                @endif
+                                                aria-invalid="{{ $scoreInvalid ? 'true' : 'false' }}" @if($scoreInvalid) aria-describedby="{{ $field }}-error" @endif
+                                                x-bind:aria-invalid="String(Boolean(invalidScores[$el.name]))"
+                                                x-bind:aria-describedby="invalidScores[$el.name] ? $el.name + '-error' : null"
+                                                x-init="invalidScores[$el.name] = @js($scoreInvalid) || !$el.validity.valid"
+                                                x-on:input="invalidScores[$el.name] = !$el.validity.valid"
+                                                x-on:invalid="invalidScores[$el.name] = true">
+                                        </label>
+                                        <p id="{{ $field }}-error" class="text-theme-xs text-danger-ink" role="alert"
+                                            x-bind:hidden="invalidScores['{{ $field }}'] ? null : ''" @unless($scoreInvalid) hidden @endunless>
+                                            {{ $allowsDash ? TahfidzReportWorkflow::OPTIONAL_SCORE_ERROR : 'Masukkan nilai 0–100, maksimal 2 angka desimal.' }}
+                                        </p>
+                                    </div>
                                 @endforeach
                             </div>
                             <div class="flex flex-wrap gap-2">
-                                <button class="btn btn-primary" type="submit" x-bind:disabled="juzInvalid">Simpan sementara</button>
+                                <button class="btn btn-primary" type="submit" x-bind:disabled="juzInvalid || Object.values(invalidScores).some(Boolean)">Simpan sementara</button>
                             </div>
                         </form>
                     @endif

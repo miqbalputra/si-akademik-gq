@@ -1,0 +1,7 @@
+**
+!tests/
+!tests/**
+!phpunit.xml
+**/.env*
+**/*.sqlite*
+**/*.log

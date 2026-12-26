@@ -327,7 +327,7 @@
                                 @foreach($tahfidzHalaqahs->take(3) as $halaqah)
                                     <div class="flex items-center justify-between rounded-xl border border-line bg-surface-subtle px-3 py-2.5">
                                         <p class="text-theme-sm font-medium text-heading">{{ $halaqah->name ?: 'Halaqah Tahfidz' }}</p>
-                                        <span class="text-theme-xs font-normal text-soft">{{ $halaqah->activeMembers->count() }} santri</span>
+                                        <span class="text-theme-xs font-normal text-soft">{{ $halaqah->active_members_count }} santri</span>
                                     </div>
                                 @endforeach
                                 @if($tahfidzHalaqahs->count() > 3)

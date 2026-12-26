@@ -2,6 +2,16 @@
 .env
 .env.*
 !.env.example
+**/.env
+**/.env.*
+**/auth.json
+**/*.log
+**/node_modules
+/bootstrap/cache/
+/storage/
+/output/
+/gqid/
+/composer.phar
 
 # --- Build artifacts & dependencies (installed inside the image) ---
 vendor/
@@ -26,6 +36,13 @@ login_page_output.txt
 # --- Source data / documents (not part of the app runtime) ---
 *.xlsx
 *.pdf
+!resources/tasmi/*.pdf
+/.github/
+/tests/
+/phpunit.xml
+/docs/
+/cara_deploy.md
+/docker/ci.Dockerfile*
 scratch/
 
 # --- Local debug / scratch scripts at project root ---

@@ -26,8 +26,13 @@ class TahfidzReportSources
     {
         $uas = TahfidzUasResult::where('academic_term_id', $termId)->whereIn('student_id', $studentIds)->orderBy('id')->get();
         $recaps = TahfidzSemesterRecap::where('academic_term_id', $termId)->whereIn('student_id', $studentIds)->orderBy('id')->get();
+        // The unique (term, student, version) key guarantees one latest row per student.
         $entries = TahfidzReportEntry::where('academic_term_id', $termId)->whereIn('student_id', $studentIds)
-            ->orderByDesc('version')->get()->unique('student_id')->sortBy('student_id')->values();
+            ->where('version', '=', fn ($query) => $query->from('tahfidz_report_entries as history')
+                ->selectRaw('MAX(history.version)')
+                ->whereColumn('history.academic_term_id', 'tahfidz_report_entries.academic_term_id')
+                ->whereColumn('history.student_id', 'tahfidz_report_entries.student_id'))
+            ->orderBy('student_id')->get();
         $payload = [$uas->toArray(), $recaps->toArray()];
         // Preserve historical fingerprints when newer fields are empty.
         if ($entries->isNotEmpty()) {

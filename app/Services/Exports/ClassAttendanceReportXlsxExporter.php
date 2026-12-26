@@ -69,6 +69,8 @@ class ClassAttendanceReportXlsxExporter
                     foreach (['B' => $month['label'], 'C' => $student['nis'], 'D' => $student['name']] as $column => $text) {
                         $daily->setCellValueExplicit($column.$row, $text, DataType::TYPE_STRING);
                     }
+                    $runs = [];
+                    $previous = null;
                     for ($dayNumber = 1; $dayNumber <= 31; $dayNumber++) {
                         $column = Coordinate::stringFromColumnIndex($dayNumber + 4);
                         $date = $month['key'].'-'.str_pad((string) $dayNumber, 2, '0', STR_PAD_LEFT);
@@ -78,7 +80,17 @@ class ClassAttendanceReportXlsxExporter
                             'H' => 'FFE8F5EC', 'H*' => 'FFEFF6FF', 'S' => 'FFFEF3C7',
                             'I' => 'FFE0F2FE', 'A' => 'FFFEE2E2', default => 'FFF1F5F9',
                         };
-                        $daily->getStyle($column.$row)->getFill()->setFillType(Fill::FILL_SOLID)->getStartColor()->setARGB($color);
+                        if ($color !== $previous) {
+                            $first = $column.$row;
+                            $previous = $color;
+                        }
+                        $runs[$first] = [$column.$row, $color];
+                    }
+                    // Apply one fill per contiguous run, including days outside the period.
+                    foreach ($runs as $first => [$last, $color]) {
+                        $daily->getStyle("$first:$last")->applyFromArray([
+                            'fill' => ['fillType' => Fill::FILL_SOLID, 'startColor' => ['argb' => $color]],
+                        ]);
                     }
                     $daily->getRowDimension($row)->setRowHeight(max(26, 15 * (int) ceil(mb_strwidth($student['name']) / 33)));
                 }

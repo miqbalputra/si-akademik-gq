@@ -76,7 +76,7 @@ class ClassAttendanceReportService
     /** @param array<string, mixed> $input
      * @return array<string, mixed>
      */
-    public function build(User $user, array $input, bool $adminContext = false): array
+    public function build(User $user, array $input, bool $adminContext = false, bool $summaryOnly = false): array
     {
         $validated = Validator::make($input, [
             'academic_term_id' => ['required', 'integer'],
@@ -111,7 +111,7 @@ class ClassAttendanceReportService
 
         $classes = $allowedClasses->where('academic_term_id', $validated['academic_term_id'])
             ->when($selection !== 'all', fn ($query) => $query->whereKey((int) $selection))
-            ->with(['academicTerm.academicYear.school', 'homeroomAssignments.teacher'])
+            ->with($summaryOnly ? ['academicTerm'] : ['academicTerm.academicYear.school', 'homeroomAssignments.teacher'])
             ->orderBy('name')->orderBy('id')->get();
         if ($classes->isEmpty()) {
             throw ValidationException::withMessages(['academic_term_id' => 'Tidak ada kelas yang dapat dilaporkan pada semester ini.']);
@@ -125,34 +125,23 @@ class ClassAttendanceReportService
             ->whereDate('holiday_date', '<=', $end->endOfMonth()->toDateString())
             ->get()->keyBy(fn ($holiday) => $holiday->holiday_date->toDateString());
         $months = $this->calendar($term, $start, $end, $today, $holidays);
-        $enrollments = ClassEnrollment::query()->whereIn('classroom_term_id', $classes->modelKeys())
-            ->where('academic_term_id', $term->id)
-            ->with(['student' => fn ($query) => $query->withTrashed()->with('departures')])
-            ->orderBy('roll_number')->orderBy('student_id')->get()->groupBy('classroom_term_id');
-        $attendances = StudentAttendance::query()->where('academic_term_id', $term->id)
-            ->whereIn('classroom_term_id', $classes->modelKeys())
-            ->whereDate('attendance_date', '>=', $start->toDateString())
-            ->whereDate('attendance_date', '<=', $end->toDateString())
-            ->get()->keyBy(fn ($attendance) => $attendance->class_enrollment_id.'|'.$attendance->attendance_date->toDateString());
-
-        $classReports = $classes->map(function (ClassroomTerm $class) use ($enrollments, $attendances, $months, $start, $end): array {
-            $students = ($enrollments->get($class->id) ?? collect())->values()->map(
-                fn (ClassEnrollment $enrollment, int $index) => $this->student($enrollment, $index + 1, $months, $attendances)
-            )->all();
-            $homerooms = $class->homeroomAssignments->filter(fn ($assignment) => (! $assignment->starts_at || $assignment->starts_at->toDateString() <= $end->toDateString())
-                && (! $assignment->ends_at || $assignment->ends_at->toDateString() >= $start->toDateString())
-            )->pluck('teacher.name')->filter()->unique()->implode(', ');
-
-            return [
-                'id' => $class->id, 'name' => $class->name,
-                'school' => $class->academicTerm->academicYear?->school?->name ?? 'Ruang GQ',
-                'academic_year' => $class->academicTerm->academicYear?->name ?? '—',
-                'semester' => $class->academicTerm->name,
-                'homeroom' => $homerooms ?: '—', 'months' => $months, 'students' => $students,
-                'effective_days' => array_sum(array_column($months, 'selected_effective_days')),
-                'elapsed_days' => array_sum(array_column($months, 'elapsed_effective_days')),
-            ];
-        })->all();
+        $roster = ClassEnrollment::query()->whereIn('classroom_term_id', $classes->modelKeys())
+            ->where('academic_term_id', $term->id);
+        $calendar = [
+            'months' => $months,
+            'effective_days' => array_sum(array_column($months, 'selected_effective_days')),
+            'elapsed_days' => array_sum(array_column($months, 'elapsed_effective_days')),
+        ];
+        if ($summaryOnly) {
+            // Count the same roster as the export, including archived enrollments.
+            $counts = $roster->selectRaw('classroom_term_id, COUNT(*) AS total')
+                ->groupBy('classroom_term_id')->pluck('total', 'classroom_term_id');
+            $classReports = $classes->map(fn ($class) => $calendar + [
+                'name' => $class->name, 'student_count' => (int) $counts->get($class->id, 0),
+            ])->all();
+        } else {
+            $classReports = $this->details($classes, $roster, $calendar, $term, $start, $end);
+        }
 
         return [
             'academic_term_id' => $term->id, 'all_classes' => $selection === 'all',
@@ -167,6 +156,40 @@ class ClassAttendanceReportService
         ];
     }
 
+    private function details(Collection $classes, Builder $roster, array $calendar, AcademicTerm $term, CarbonImmutable $start, CarbonImmutable $end): array
+    {
+        $enrollments = $roster
+            ->with(['student' => fn ($query) => $query->withTrashed()->with('departures')])
+            ->orderBy('roll_number')->orderBy('student_id')->get()->groupBy('classroom_term_id');
+        // Keep the indexed DATE column bare. SQLite fixtures may include a time.
+        $rows = StudentAttendance::query()->where('academic_term_id', $term->id)
+            ->whereIn('classroom_term_id', $classes->modelKeys())
+            ->where('attendance_date', '>=', $start->toDateString())
+            ->where('attendance_date', '<', $end->addDay()->toDateString())
+            ->select(['class_enrollment_id', 'attendance_date', 'status'])->toBase()->cursor();
+        $attendances = [];
+        foreach ($rows as $row) {
+            $attendances[$row->class_enrollment_id][substr($row->attendance_date, 0, 10)] = $row->status;
+        }
+
+        return $classes->map(function (ClassroomTerm $class) use ($enrollments, $attendances, $calendar, $start, $end): array {
+            $students = ($enrollments->get($class->id) ?? collect())->values()->map(
+                fn (ClassEnrollment $enrollment, int $index) => $this->student($enrollment, $index + 1, $calendar['months'], $attendances[$enrollment->id] ?? [])
+            )->all();
+            $homerooms = $class->homeroomAssignments->filter(fn ($assignment) => (! $assignment->starts_at || $assignment->starts_at->toDateString() <= $end->toDateString())
+                && (! $assignment->ends_at || $assignment->ends_at->toDateString() >= $start->toDateString())
+            )->pluck('teacher.name')->filter()->unique()->implode(', ');
+
+            return [
+                'id' => $class->id, 'name' => $class->name,
+                'school' => $class->academicTerm->academicYear?->school?->name ?? 'Ruang GQ',
+                'academic_year' => $class->academicTerm->academicYear?->name ?? '—',
+                'semester' => $class->academicTerm->name,
+                'homeroom' => $homerooms ?: '—', 'students' => $students,
+            ] + $calendar;
+        })->all();
+    }
+
     /** @param array<string, mixed> $report
      * @return array<string, mixed>
      */
@@ -175,7 +198,7 @@ class ClassAttendanceReportService
         return [
             'period' => $report['period'], 'generated_at' => $report['generated_at'],
             'classes' => array_map(fn (array $class): array => [
-                'name' => $class['name'], 'students' => count($class['students']),
+                'name' => $class['name'], 'students' => $class['student_count'] ?? count($class['students']),
                 'effective_days' => $class['effective_days'], 'elapsed_days' => $class['elapsed_days'],
                 'months' => array_map(fn (array $month): array => [
                     'label' => $month['label'], 'full_effective_days' => $month['full_effective_days'],
@@ -263,7 +286,7 @@ class ClassAttendanceReportService
     }
 
     /** @return array<string, mixed> */
-    private function student(ClassEnrollment $enrollment, int $number, array $months, Collection $attendances): array
+    private function student(ClassEnrollment $enrollment, int $number, array $months, array $attendances): array
     {
         $student = $enrollment->student;
         $departures = $student?->departures ?? collect();
@@ -276,13 +299,13 @@ class ClassAttendanceReportService
                 $date = $day['date'];
                 $code = '—';
                 if ($day['selected'] && $day['effective'] && $day['elapsed']) {
-                    $attendance = $attendances->get($enrollment->id.'|'.$date);
-                    if ($attendance && array_key_exists($attendance->status, StudentAttendance::statusOptions())) {
-                        $code = StudentAttendance::codeFromStatus($attendance->status);
+                    $status = $attendances[$date] ?? null;
+                    if (isset(StudentAttendance::statusOptions()[$status])) {
+                        $code = StudentAttendance::codeFromStatus($status);
                     } else {
                         $afterDeparture = $departures->contains(fn ($departure) => $departure->effective_date->toDateString() <= $date
                             && ($enrollment->status !== 'active' || ! $departure->restored_at || $date < $departure->restored_at->setTimezone('Asia/Jakarta')->toDateString()));
-                        if (! $attendance && ! $afterDeparture && $student) {
+                        if (! array_key_exists($date, $attendances) && ! $afterDeparture && $student) {
                             $code = 'H*';
                             $assumed++;
                         }

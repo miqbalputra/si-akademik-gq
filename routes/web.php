@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Middleware\LimitDocumentExports;
 use App\Http\Controllers\AdminClassRankingController;
 use App\Http\Controllers\AdminMonthlyJpReportController;
 use App\Http\Controllers\AttendanceController;
@@ -153,8 +154,8 @@ foreach ([['admin', 'admin.kkm.', 'admin/kkm', 'admin|kabag_diniyyah'], ['web', 
             Route::post('/penugasan-massal', [DiniyyahKkmController::class, 'bulkApply'])->name('bulk.apply');
             Route::post('/versi/{revision}/review', [DiniyyahKkmController::class, 'review'])->name('review');
         }
-        Route::get('/rekap/{format}', [DiniyyahKkmController::class, 'recap'])->whereIn('format', ['xlsx', 'pdf'])->name('recap');
-        Route::get('/versi/{revision}/export/{format}', [DiniyyahKkmController::class, 'export'])->whereIn('format', ['xlsx', 'pdf'])->name('export');
+        Route::get('/rekap/{format}', [DiniyyahKkmController::class, 'recap'])->middleware(LimitDocumentExports::class)->whereIn('format', ['xlsx', 'pdf'])->name('recap');
+        Route::get('/versi/{revision}/export/{format}', [DiniyyahKkmController::class, 'export'])->middleware(LimitDocumentExports::class)->whereIn('format', ['xlsx', 'pdf'])->name('export');
         Route::get('/{scope}', [DiniyyahKkmController::class, 'show'])->name('show');
     });
 }
@@ -178,7 +179,7 @@ Route::middleware(['auth:web', 'role:guru'])->prefix('guru')->name('guru.')->gro
     Route::get('/alur-nilai-rapor/{classroom}/diniyyah', [GuruReportWorkflowController::class, 'live'])->name('report-workflow.diniyyah');
     Route::prefix('tahfidz-rapor')->name('tahfidz-report.')->middleware(RequireOpenGradeInput::class)->group(function () {
         Route::get('/', [TahfidzReportController::class, 'index'])->name('index');
-        Route::get('/template/{term}', [TahfidzReportController::class, 'download'])->name('template');
+        Route::get('/template/{term}', [TahfidzReportController::class, 'download'])->middleware(LimitDocumentExports::class)->name('template');
         Route::post('/pilih/{classroom}', [TahfidzReportController::class, 'claim'])->name('claim');
         Route::post('/kirim/{term}', [TahfidzReportController::class, 'send'])->name('send');
         Route::post('/{enrollment}/lepas', [TahfidzReportController::class, 'release'])->name('release');
@@ -188,13 +189,13 @@ Route::middleware(['auth:web', 'role:guru'])->prefix('guru')->name('guru.')->gro
     Route::post('/pemeriksaan-tahfidz/{enrollment}', [TahfidzReportController::class, 'review'])->name('tahfidz-report.review');
     Route::get('/', [GuruDashboardController::class, 'index'])->name('dashboard');
     Route::get('/performa', [GuruDashboardController::class, 'performa'])->name('performa');
-    Route::get('/performa/export/{format}', [GuruDashboardController::class, 'performaExport'])
+    Route::get('/performa/export/{format}', [GuruDashboardController::class, 'performaExport'])->middleware(LimitDocumentExports::class)
         ->whereIn('format', ['xlsx', 'pdf'])
         ->name('performa.export');
     Route::get('/presensi-saya', [GuruAttendanceReportController::class, 'index'])
         ->middleware('throttle:20,1')
         ->name('attendance-report.index');
-    Route::get('/presensi-saya/export/{format}', [GuruAttendanceReportController::class, 'export'])
+    Route::get('/presensi-saya/export/{format}', [GuruAttendanceReportController::class, 'export'])->middleware(LimitDocumentExports::class)
         ->whereIn('format', ['xlsx', 'pdf'])
         ->name('attendance-report.export');
     Route::post('/journal-reminder/snooze', [GuruJournalReminderController::class, 'snooze'])
@@ -212,7 +213,7 @@ Route::middleware(['auth:web', 'role:guru'])->prefix('guru')->name('guru.')->gro
     Route::post('/diniyyah-journals', [GuruDiniyyahJournalController::class, 'store'])->name('diniyyah-journals.store');
     Route::get('/diniyyah-journals/riwayat', [GuruDiniyyahJournalController::class, 'riwayat'])->name('diniyyah-journals.riwayat');
     Route::get('/diniyyah-journals/laporan', [DiniyyahJournalReportController::class, 'guru'])->name('diniyyah-journals.report');
-    Route::get('/diniyyah-journals/laporan/export/{format}', [DiniyyahJournalReportController::class, 'guruExport'])
+    Route::get('/diniyyah-journals/laporan/export/{format}', [DiniyyahJournalReportController::class, 'guruExport'])->middleware(LimitDocumentExports::class)
         ->whereIn('format', ['xlsx', 'pdf'])
         ->name('diniyyah-journals.report.export');
     Route::get('/diniyyah-journals/{diniyyah_journal}/edit', [GuruDiniyyahJournalController::class, 'edit'])->name('diniyyah-journals.edit');
@@ -244,9 +245,9 @@ Route::middleware(['auth:web', 'role:guru'])->prefix('guru')->name('guru.')->gro
     // Ustadz hanya melihat kelas ikhwan, ustadzah hanya melihat kelas akhwat.
     Route::get('/tasmi', [GuruTasmiController::class, 'index'])->name('tasmi.index');
     Route::get('/tasmi/hijri-date', [GuruTasmiController::class, 'hijriDate'])->name('tasmi.hijri-date');
-    Route::post('/tasmi/piagam', [GuruTasmiController::class, 'certificates'])->name('tasmi.certificates');
+    Route::post('/tasmi/piagam', [GuruTasmiController::class, 'certificates'])->middleware(LimitDocumentExports::class)->name('tasmi.certificates');
     Route::get('/tasmi/records', [GuruTasmiController::class, 'records'])->name('tasmi.records');
-    Route::get('/tasmi/records/export/{format}', [GuruTasmiController::class, 'export'])
+    Route::get('/tasmi/records/export/{format}', [GuruTasmiController::class, 'export'])->middleware(LimitDocumentExports::class)
         ->whereIn('format', ['xlsx', 'pdf'])
         ->name('tasmi.export');
     Route::get('/tasmi/{tasmi_record}/edit', [GuruTasmiController::class, 'edit'])->name('tasmi.edit');
@@ -254,9 +255,9 @@ Route::middleware(['auth:web', 'role:guru'])->prefix('guru')->name('guru.')->gro
     Route::delete('/tasmi/{tasmi_record}', [GuruTasmiController::class, 'destroy'])->whereNumber('tasmi_record')->name('tasmi.destroy');
 
     // Menu "Tasmi' Kelas Saya" — wali kelas (homeroom teacher) lihat data tasmi' santri di kelasnya (read-only).
-    Route::post('/tasmi-wali/piagam', [WaliKelasTasmiController::class, 'certificates'])->name('tasmi-wali.certificates');
+    Route::post('/tasmi-wali/piagam', [WaliKelasTasmiController::class, 'certificates'])->middleware(LimitDocumentExports::class)->name('tasmi-wali.certificates');
     Route::get('/tasmi-wali', [WaliKelasTasmiController::class, 'index'])->name('tasmi-wali.index');
-    Route::get('/tasmi-wali/export/{format}', [WaliKelasTasmiController::class, 'export'])
+    Route::get('/tasmi-wali/export/{format}', [WaliKelasTasmiController::class, 'export'])->middleware(LimitDocumentExports::class)
         ->whereIn('format', ['xlsx', 'pdf'])
         ->name('tasmi-wali.export');
     Route::post('/tasmi-wali/reminder/dismiss', [WaliKelasTasmiReminderController::class, 'dismiss'])
@@ -281,8 +282,8 @@ Route::middleware(['auth:web', 'role:guru'])->prefix('guru')->name('guru.')->gro
         Route::put('/{rpp}', [GuruRppController::class, 'update'])->name('update');
         Route::delete('/{rpp}', [GuruRppController::class, 'destroy'])->name('destroy');
         Route::post('/{rpp}/duplikat', [GuruRppController::class, 'duplicate'])->name('duplicate');
-        Route::get('/{rpp}/ekspor/{type}', [GuruRppController::class, 'downloadExport'])->whereIn('type', ['pdf', 'png', 'docx'])->name('export');
-        Route::get('/{rpp}/bagikan/{type}', [GuruRppController::class, 'share'])->whereIn('type', ['pdf', 'png', 'docx'])->name('share');
+        Route::get('/{rpp}/ekspor/{type}', [GuruRppController::class, 'downloadExport'])->middleware(LimitDocumentExports::class)->whereIn('type', ['pdf', 'png', 'docx'])->name('export');
+        Route::get('/{rpp}/bagikan/{type}', [GuruRppController::class, 'share'])->middleware(LimitDocumentExports::class)->whereIn('type', ['pdf', 'png', 'docx'])->name('share');
         Route::get('/{rpp}/berkas/{file}', [GuruRppController::class, 'downloadFile'])->name('file');
     });
 });
@@ -309,9 +310,9 @@ Route::get('/rpp/shared/{export}', [GuruRppController::class, 'sharedDownload'])
 
 // Laporan pengawasan Tasmi' lintas PJ untuk Kabag Tahfidz dan admin.
 Route::middleware('auth:admin')->prefix('admin/tasmi-report')->name('admin.tasmi-report.')->group(function () {
-    Route::post('/piagam', [ManagementTasmiReportController::class, 'certificates'])->name('certificates');
+    Route::post('/piagam', [ManagementTasmiReportController::class, 'certificates'])->middleware(LimitDocumentExports::class)->name('certificates');
     Route::get('/', [ManagementTasmiReportController::class, 'index'])->name('index');
-    Route::get('/export/{format}', [ManagementTasmiReportController::class, 'export'])
+    Route::get('/export/{format}', [ManagementTasmiReportController::class, 'export'])->middleware(LimitDocumentExports::class)
         ->whereIn('format', ['xlsx', 'pdf'])
         ->name('export');
     Route::get('/{tasmi_record}', [ManagementTasmiReportController::class, 'show'])->name('show');
@@ -319,18 +320,18 @@ Route::middleware('auth:admin')->prefix('admin/tasmi-report')->name('admin.tasmi
 
 Route::middleware(['auth:admin', 'role:admin'])->prefix('admin/class-attendance-reports')->name('admin.class-attendance-report.')->group(function () {
     Route::get('/preview', [ClassAttendanceReportController::class, 'preview'])->name('preview');
-    Route::get('/export/{format}', [ClassAttendanceReportController::class, 'export'])
+    Route::get('/export/{format}', [ClassAttendanceReportController::class, 'export'])->middleware(LimitDocumentExports::class)
         ->whereIn('format', ['xlsx', 'pdf'])->name('export');
 });
 
 Route::middleware(['auth:admin', 'role:admin'])->prefix('admin/peringkat-kelas')->name('admin.class-rankings.')->group(function () {
     Route::get('/', [AdminClassRankingController::class, 'index'])->name('index');
-    Route::get('/export/{format}', [AdminClassRankingController::class, 'export'])->whereIn('format', ['xlsx', 'pdf'])->name('export');
+    Route::get('/export/{format}', [AdminClassRankingController::class, 'export'])->middleware(LimitDocumentExports::class)->whereIn('format', ['xlsx', 'pdf'])->name('export');
 });
 
 Route::middleware(['auth:admin', 'role:admin'])->prefix('admin/kelengkapan-nilai')->name('admin.class-grade-readiness.')->group(function (): void {
     Route::get('/', [ClassGradeReadinessController::class, 'index'])->name('index');
-    Route::get('/{classroom}/unduh/{format}', [ClassGradeReadinessController::class, 'export'])->whereIn('format', ['pdf', 'jpg'])->name('export');
+    Route::get('/{classroom}/unduh/{format}', [ClassGradeReadinessController::class, 'export'])->middleware(LimitDocumentExports::class)->whereIn('format', ['pdf', 'jpg'])->name('export');
 });
 
 Route::middleware(['auth:admin', 'role:admin'])->prefix('admin/mapel-rapor')->name('admin.report-card-subjects.')->group(function () {
@@ -351,7 +352,7 @@ Route::middleware(['auth:admin', 'role:admin'])->prefix('admin/akses-input-nilai
 
 Route::middleware(['auth:web', 'role:guru'])->prefix('attendance-reports')->name('class-attendance-report.')->group(function () {
     Route::get('/preview', [ClassAttendanceReportController::class, 'preview'])->name('preview');
-    Route::get('/export/{format}', [ClassAttendanceReportController::class, 'export'])
+    Route::get('/export/{format}', [ClassAttendanceReportController::class, 'export'])->middleware(LimitDocumentExports::class)
         ->whereIn('format', ['xlsx', 'pdf'])->name('export');
 });
 
@@ -374,14 +375,14 @@ Route::middleware('auth:web')->prefix('diniyyah')->name('diniyyah.')->group(func
     Route::get('/ledger/{snapshot}/changes', [DiniyyahLedgerController::class, 'changes'])->name('ledger.changes');
     Route::put('/ledger/{snapshot}/juz', [DiniyyahLedgerController::class, 'correctJuz'])->name('ledger.juz');
     Route::post('/ledger/{snapshot}/lock', [DiniyyahLedgerController::class, 'finalize'])->name('ledger.lock');
-    Route::get('/ledger/{snapshot}/export-excel', [DiniyyahLedgerController::class, 'exportExcel'])->name('ledger.export-excel');
-    Route::get('/ledger/{snapshot}/export-pdf', [DiniyyahLedgerController::class, 'exportPdf'])->name('ledger.export-pdf');
+    Route::get('/ledger/{snapshot}/export-excel', [DiniyyahLedgerController::class, 'exportExcel'])->middleware(LimitDocumentExports::class)->name('ledger.export-excel');
+    Route::get('/ledger/{snapshot}/export-pdf', [DiniyyahLedgerController::class, 'exportPdf'])->middleware(LimitDocumentExports::class)->name('ledger.export-pdf');
 });
 
 // Ekspor lengkap seluruh jurnal diniyyah (reguler + pengganti) untuk admin/kabag/kepala_sekolah.
 Route::middleware('auth:admin')->prefix('admin/diniyyah-journals')->name('admin.diniyyah-journals.')->group(function () {
     Route::get('/report', [DiniyyahJournalReportController::class, 'management'])->name('report');
-    Route::get('/export', [DiniyyahJournalExportController::class, 'export'])->name('export');
+    Route::get('/export', [DiniyyahJournalExportController::class, 'export'])->middleware(LimitDocumentExports::class)->name('export');
 });
 
 // Export CSV rekap JP per guru diniyyah (asli/pengganti/tafsir) untuk admin/kabag/kepala_sekolah.
@@ -391,7 +392,7 @@ Route::middleware('auth:admin')->prefix('admin/rekap-jurnal-guru')->name('admin.
 
 Route::middleware('auth:admin')->prefix('admin/rekap-jp-bulanan')->name('admin.monthly-jp-recap.')->group(function () {
     Route::get('/', [AdminMonthlyJpReportController::class, 'index'])->name('index');
-    Route::get('/export/{format}', [AdminMonthlyJpReportController::class, 'export'])->whereIn('format', ['xlsx', 'pdf'])->name('export');
+    Route::get('/export/{format}', [AdminMonthlyJpReportController::class, 'export'])->middleware(LimitDocumentExports::class)->whereIn('format', ['xlsx', 'pdf'])->name('export');
     Route::post('/tafsir-normalizations', [AdminMonthlyJpReportController::class, 'normalizeTafsir'])->name('tafsir-normalizations.store');
     Route::post('/tafsir-normalizations/revert', [AdminMonthlyJpReportController::class, 'revertTafsirNormalization'])->name('tafsir-normalizations.revert');
 });
@@ -400,7 +401,7 @@ Route::middleware('auth:admin')->prefix('admin/rekap-jp-bulanan')->name('admin.m
 Route::middleware('auth:admin')->prefix('admin/pengingat-jurnal')->name('admin.journal-reminders.')->group(function () {
     Route::get('/', [JournalReminderReportController::class, 'index'])->name('index');
     Route::put('/notification-setting', [JournalReminderReportController::class, 'updateNotificationSetting'])->name('setting.update');
-    Route::get('/export/{format}', [JournalReminderReportController::class, 'export'])
+    Route::get('/export/{format}', [JournalReminderReportController::class, 'export'])->middleware(LimitDocumentExports::class)
         ->whereIn('format', ['pdf', 'png', 'jpg'])
         ->name('export');
 });
@@ -409,15 +410,15 @@ Route::middleware('auth:web')->group(function () {
     Route::get('/report-cards', [ReportCardController::class, 'index'])->name('report-cards.index');
     Route::get('/report-cards/ledger/{snapshot}', [ReportCardController::class, 'classroom'])->name('report-cards.classroom');
     Route::get('/report-cards/ledger/{snapshot}/print', [ReportCardController::class, 'printClass'])->name('report-cards.classroom.print');
-    Route::get('/report-cards/ledger/{snapshot}/labels', [ReportCardController::class, 'downloadLabels'])->name('report-cards.classroom.labels');
-    Route::get('/report-cards/ledger/{snapshot}/pdf', [ReportCardController::class, 'downloadClassPdf'])->name('report-cards.classroom.pdf');
+    Route::get('/report-cards/ledger/{snapshot}/labels', [ReportCardController::class, 'downloadLabels'])->middleware(LimitDocumentExports::class)->name('report-cards.classroom.labels');
+    Route::get('/report-cards/ledger/{snapshot}/pdf', [ReportCardController::class, 'downloadClassPdf'])->middleware(LimitDocumentExports::class)->name('report-cards.classroom.pdf');
     Route::put('/report-cards/{reportCard}/print-options', [ReportCardController::class, 'savePrintOptions'])->name('report-cards.print-options');
     Route::post('/report-cards/generate/{snapshot}', [ReportCardController::class, 'generate'])->name('report-cards.generate');
     Route::post('/report-cards/ledger/{snapshot}/lock', [ReportCardController::class, 'lockFromLedgerSnapshot'])->name('report-cards.ledger.lock');
     Route::post('/report-cards/ledger/{snapshot}/publish', [ReportCardController::class, 'publishFromLedgerSnapshot'])->name('report-cards.ledger.publish');
     Route::get('/report-cards/{reportCard}/print', [ReportCardController::class, 'print'])->name('report-cards.print');
-    Route::get('/report-cards/{reportCard}/download-pdf', [ReportCardController::class, 'downloadPdf'])->name('report-cards.download-pdf');
-    Route::post('/report-cards/{reportCard}/generate-pdf', [ReportCardController::class, 'generatePdf'])->name('report-cards.generate-pdf');
+    Route::get('/report-cards/{reportCard}/download-pdf', [ReportCardController::class, 'downloadPdf'])->middleware(LimitDocumentExports::class)->name('report-cards.download-pdf');
+    Route::post('/report-cards/{reportCard}/generate-pdf', [ReportCardController::class, 'generatePdf'])->middleware(LimitDocumentExports::class)->name('report-cards.generate-pdf');
     Route::get('/report-cards/{reportCard}', [ReportCardController::class, 'show'])->name('report-cards.show');
     Route::get('/wali', [GuardianDashboardController::class, 'index'])->middleware('role:wali_santri')->name('wali.dashboard');
     Route::get('/wali/calendar', [SchoolCalendarController::class, 'guardian'])->middleware('role:wali_santri')->name('wali.calendar');
@@ -425,12 +426,12 @@ Route::middleware('auth:web')->group(function () {
     // These "wali kelas" views are teacher workspaces; guardian-facing portal
     // pages below remain restricted to wali_santri accounts.
     Route::get('/wali/diniyyah-journals', [WaliClassJournalMonitoringController::class, 'index'])->middleware('role:guru')->name('wali.diniyyah-journals.index');
-    Route::get('/wali/diniyyah-journals/export-pdf', [WaliClassJournalMonitoringController::class, 'exportPdf'])->middleware('role:guru')->name('wali.diniyyah-journals.export-pdf');
-    Route::get('/wali/diniyyah-journals/export-excel', [WaliClassJournalMonitoringController::class, 'exportExcel'])->middleware('role:guru')->name('wali.diniyyah-journals.export-excel');
+    Route::get('/wali/diniyyah-journals/export-pdf', [WaliClassJournalMonitoringController::class, 'exportPdf'])->middleware('role:guru')->middleware(LimitDocumentExports::class)->name('wali.diniyyah-journals.export-pdf');
+    Route::get('/wali/diniyyah-journals/export-excel', [WaliClassJournalMonitoringController::class, 'exportExcel'])->middleware('role:guru')->middleware(LimitDocumentExports::class)->name('wali.diniyyah-journals.export-excel');
     Route::get('/wali/rekap-jp', [WaliJpRecapController::class, 'index'])->middleware('role:guru')->name('wali.jp-recap.index');
     Route::post('/wali/rekap-jp/confirm', [WaliJpRecapController::class, 'confirm'])->middleware('role:guru')->name('wali.jp-recap.confirm');
-    Route::get('/wali/rekap-jp/export-pdf', [WaliJpRecapController::class, 'exportPdf'])->middleware('role:guru')->name('wali.jp-recap.export-pdf');
-    Route::get('/wali/rekap-jp/export-excel', [WaliJpRecapController::class, 'exportExcel'])->middleware('role:guru')->name('wali.jp-recap.export-excel');
+    Route::get('/wali/rekap-jp/export-pdf', [WaliJpRecapController::class, 'exportPdf'])->middleware('role:guru')->middleware(LimitDocumentExports::class)->name('wali.jp-recap.export-pdf');
+    Route::get('/wali/rekap-jp/export-excel', [WaliJpRecapController::class, 'exportExcel'])->middleware('role:guru')->middleware(LimitDocumentExports::class)->name('wali.jp-recap.export-excel');
     Route::post('/wali/events/{event}/response', [GuardianSchoolEventResponseController::class, 'store'])->middleware('role:wali_santri')->name('wali.events.response');
 });
 

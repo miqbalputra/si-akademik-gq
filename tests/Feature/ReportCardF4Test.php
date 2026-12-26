@@ -149,7 +149,10 @@ class ReportCardF4Test extends TestCase
 
             $multiple = $data;
             $multiple['practice'][] = array_replace($data['practice'][0], ['material' => 'Doa harian']);
+            $multiple['student_name'] = 'Santri kedua';
             $rows = collect(app(ReportCardTemplateRenderer::class)->page($multiple)['cells']);
+            $again = app(ReportCardTemplateRenderer::class)->page($data);
+            $this->assertSame($cells->all(), collect($again['cells'])->keyBy('address')->all());
             $header = $rows->firstWhere('address', 'A32');
             $bottom = $header['y'] + $header['height'];
             $practice = $rows->where('row', 33)->chunk(2);

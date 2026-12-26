@@ -14,7 +14,7 @@ class ClassAttendanceReportController extends Controller
 
     public function preview(Request $request)
     {
-        $report = $this->report($request);
+        $report = $this->report($request, summaryOnly: true);
 
         return response()->json($this->reports->preview($report))->header('Cache-Control', 'private, no-store');
     }
@@ -41,12 +41,12 @@ class ClassAttendanceReportController extends Controller
         ]);
     }
 
-    private function report(Request $request): array
+    private function report(Request $request, bool $summaryOnly = false): array
     {
         $adminContext = $request->routeIs('admin.class-attendance-report.*');
         $user = $request->user($adminContext ? 'admin' : 'web');
         abort_unless($user, 403);
 
-        return $this->reports->build($user, $request->query(), $adminContext);
+        return $this->reports->build($user, $request->query(), $adminContext, $summaryOnly);
     }
 }

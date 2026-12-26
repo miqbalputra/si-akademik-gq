@@ -34,7 +34,7 @@ class GuruDashboardController extends Controller
         // Auto-create assessment sets for assignments that don't have one yet
         if ($teacher) {
             $assignments = DiniyyahTeacherAssignment::with('classSubject.subject')
-                ->whereHas('classSubject', fn ($subject) => $subject->assessed())
+                ->whereHas('classSubject', fn ($subject) => $subject->assessed()->whereDoesntHave('assessmentSets'))
                 ->where('teacher_id', $teacher->id)
                 ->where(function ($query) {
                     $query->whereNull('ends_at')->orWhere('ends_at', '>=', $this->wibToday());
@@ -96,7 +96,8 @@ class GuruDashboardController extends Controller
 
         // 3. Data Guru Tahfidz
         $tahfidzHalaqahs = TahfidzHalaqah::query()
-            ->with(['academicTerm.academicYear', 'activeMembers.student'])
+            ->with('academicTerm.academicYear')
+            ->withCount('activeMembers')
             ->where(function ($q) use ($teacher) {
                 $q->where('teacher_id', $teacher?->id ?? 0)
                     ->orWhere('assistant_teacher_id', $teacher?->id ?? 0);

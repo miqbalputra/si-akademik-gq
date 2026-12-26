@@ -118,6 +118,27 @@ class ClassAttendanceReportTest extends TestCase
         $this->assertSame('—', $single['classes'][0]['students'][1]['percentage_label']);
     }
 
+    public function test_preview_matches_full_report_without_reading_daily_records_or_student_profiles(): void
+    {
+        $context = $this->context();
+        $empty = Classroom::create(['school_id' => $context['school']->id, 'name' => 'Kosong', 'level_name' => 'M3', 'gender_group' => 'ikhwan']);
+        ClassroomTerm::create(['academic_term_id' => $context['term']->id, 'classroom_id' => $empty->id, 'name' => 'Kosong', 'status' => 'active']);
+        $context['enrollment']->update(['status' => 'inactive']);
+        $context['student']->delete();
+        $filters = $this->filters($context, ['classroom_term_id' => 'all']);
+        $reports = app(ClassAttendanceReportService::class);
+        $expected = $reports->preview($reports->build($context['admin'], $filters, true));
+        $this->assertSame([0, 1], array_column($expected['classes'], 'students'));
+
+        $queries = [];
+        DB::listen(function ($query) use (&$queries): void {
+            $queries[] = $query->sql;
+        });
+        $this->actingAs($context['admin'], 'admin')->getJson(route('admin.class-attendance-report.preview', $filters))
+            ->assertOk()->assertExactJson($expected);
+        $this->assertDoesNotMatchRegularExpression('/\b(student_attendances|students|student_departures)\b/i', implode("\n", $queries));
+    }
+
     public function test_admin_can_preview_and_export_all_classes_with_unique_sheet_names(): void
     {
         $context = $this->context();
@@ -142,6 +163,9 @@ class ClassAttendanceReportTest extends TestCase
             $this->assertSame('E13', $book->getSheet(1)->getFreezePane());
             $this->assertSame('00001', $book->getSheet(1)->getCell('C13')->getValue());
             $this->assertSame('H*', $book->getSheet(1)->getCell('Q13')->getValue());
+            foreach (['E' => 'FFFEF3C7', 'F' => 'FFE0F2FE', 'J' => 'FFFEE2E2', 'L' => 'FFE8F5EC', 'P' => 'FFEFF6FF', 'Q' => 'FFEFF6FF', 'R' => 'FFF1F5F9', 'AI' => 'FFF1F5F9'] as $column => $color) {
+                $this->assertSame($color, $book->getSheet(1)->getStyle($column.'13')->getFill()->getStartColor()->getARGB());
+            }
             $this->assertSame('=Nama santri sebagai teks', $book->getSheet(2)->getCell('C13')->getValue());
             $this->assertSame(DataType::TYPE_STRING, $book->getSheet(2)->getCell('C13')->getDataType());
         } finally {

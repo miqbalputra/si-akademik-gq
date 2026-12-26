@@ -91,7 +91,6 @@ class DiniyyahInputProgressService
             },
             'classSubject.subject',
             'classSubject.teacherAssignments.teacher',
-            'results',
         ]);
 
         $totalStudents = $assessmentSet->classSubject?->classroomTerm?->active_enrollments_count;
@@ -104,7 +103,7 @@ class DiniyyahInputProgressService
                 ->count();
         }
 
-        $completeStudents = $assessmentSet->results()->where('is_complete', true)->whereNotNull('final_score')
+        $completeStudents = $assessmentSet->complete_students_count ?? $assessmentSet->results()->where('is_complete', true)->whereNotNull('final_score')
             ->whereHas('classEnrollment', fn ($q) => $q->where('classroom_term_id', $assessmentSet->classSubject->classroom_term_id)
                 ->where('status', 'active')->forVisibleStudents())->count();
         $incompleteStudents = max($totalStudents - $completeStudents, 0);

@@ -1,4 +1,4 @@
-FROM dunglas/frankenphp:1.14.2-php8.4.29-alpine
+FROM dunglas/frankenphp:1.14.2-php8.4.29-alpine AS php-base
 
 # Set working directory
 WORKDIR /app
@@ -17,37 +17,43 @@ RUN install-php-extensions \
     zip \
     bcmath
 
-# Install Node.js and npm for frontend assets build
-RUN apk add --no-cache nodejs npm git chromium postgresql-client ttf-liberation font-carlito font-noto-arabic
+# Keep the PDF renderer, fonts and database backup client in production.
+RUN apk add --no-cache tini chromium postgresql-client ttf-liberation font-carlito font-noto-arabic
 
 # Install Times New Roman Bold for the report folder labels.
 RUN apk add --no-cache msttcorefonts-installer && update-ms-fonts && \
     mkdir -p /usr/local/share/fonts && \
     cp "$(find /usr/share/fonts -iname 'timesbd.ttf' -o -iname 'Times_New_Roman_Bold.ttf' | head -n 1)" /usr/local/share/fonts/timesbd.ttf
 
-# Copy composer from official image
-COPY --from=composer:2 /usr/bin/composer /usr/bin/composer
+FROM composer:2 AS composer-bin
 
-# Copy only what .dockerignore allows (no .env, no vendor/, no node_modules/,
-# no sqlite db, no logs, no scratch/debug scripts — secrets/runtime data are
-# injected by Coolify at runtime).
-COPY . /app
+# Dependencies change less often than application code. Keep Composer and
+# Git out of the final image. Run Laravel hooks only once the source exists.
+FROM php-base AS vendor
+RUN apk add --no-cache git
+COPY --from=composer-bin /usr/bin/composer /usr/bin/composer
+COPY composer.json composer.lock ./
+RUN composer install --no-dev --prefer-dist --no-interaction --no-progress --no-scripts --no-autoloader --no-cache
 
-# Do not advertise the PHP version or render runtime errors into production responses.
+FROM php-base AS application
+# A change to one controller should not require pulling the full vendor tree again.
+COPY --from=vendor /app/vendor/ ./vendor/
+COPY . .
+RUN --mount=type=bind,from=composer-bin,source=/usr/bin/composer,target=/usr/local/bin/composer \
+    mkdir -p bootstrap/cache storage/app/public storage/app/private storage/framework/cache/data storage/framework/sessions storage/framework/views storage/logs && \
+    composer dump-autoload --no-dev --optimize --no-interaction
+
+# Tailwind scans PHP, Blade and Filament sources, including vendor/.
+FROM node:24-alpine AS frontend
+WORKDIR /app
+COPY package.json package-lock.json .npmrc ./
+RUN npm ci --no-audit --no-fund
+COPY --from=application /app/ ./
+RUN npm run build
+
+FROM application AS production
 COPY docker/php-security.ini /usr/local/etc/php/conf.d/99-security.ini
-
-# Install PHP dependencies (production, no dev tools)
-RUN composer install --no-cache --optimize-autoloader --no-dev --no-interaction
-
-# Install Node dependencies and build frontend assets
-RUN npm ci && npm run build && npm cache clean --force
-
-# Publish Filament panel assets (Alpine components, JS, CSS) into public/.
-# Filament serves these as static files from public/ (no route fallback). If this
-# step is missing, the browser 404s the JS and Filament buttons (Create/Save/etc.)
-# silently do nothing — the server and DB work, but no Livewire request is ever sent.
-RUN php artisan filament:assets
-
+COPY --from=frontend /app/public/build/ ./public/build/
 # Set appropriate permissions for directories the runtime must write to.
 # Run as non-root where possible; storage & bootstrap/cache stay group-writable.
 RUN chmod -R 775 /app/storage /app/bootstrap/cache && \
@@ -59,6 +65,6 @@ EXPOSE 8000
 # Octane server is configured in config/octane.php (default: frankenphp).
 ENV OCTANE_SERVER=frankenphp
 
-# Runtime entrypoint builds caches against the real (injected) env, runs
+# Runtime entrypoint builds caches against the real (injected) env, optionally runs
 # migrations, then starts Octane/FrankenPHP.
-CMD ["/app/docker-entrypoint.sh"]
+CMD ["/sbin/tini", "--", "/app/docker-entrypoint.sh"]

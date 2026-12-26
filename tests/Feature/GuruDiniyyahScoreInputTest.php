@@ -92,7 +92,10 @@ class GuruDiniyyahScoreInputTest extends TestCase
             ['enrollment_id' => $enrollment->id, 'component_id' => $exam->id, 'score' => 90, 'original' => null],
         ]])->assertOk()->assertJsonPath('progress.complete_students', 1);
         $before = $set->fresh(['results', 'scores'])->toArray();
-        $this->get($index)->assertOk()->assertSee('100%')->assertSee('Lengkap')->assertSee('Tinjau Nilai');
+        $page = $this->get($index)->assertOk()->assertSee('100%')->assertSee('Lengkap')->assertSee('Tinjau Nilai');
+        $listed = $page->viewData('assessmentSets')->firstWhere('id', $set->id);
+        $this->assertSame(1, (int) $listed->complete_students_count);
+        $this->assertFalse($listed->relationLoaded('results'));
         $this->get(route('guru.diniyyah-scores.edit', $set))->assertOk()->assertDontSee('Kirim ke Wali Kelas');
         $this->assertSame($before, $set->fresh(['results', 'scores'])->toArray());
         $this->assertSame('submitted', $set->fresh()->status);

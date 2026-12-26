@@ -81,15 +81,10 @@ class GuruDiniyyahJournalController extends Controller
                 ->forVisibleStudents()
                 ->get();
 
-            $attendances = StudentAttendance::where('classroom_term_id', $selectedClassroomTermId)
+            $dailyAbsences = StudentAttendance::where('classroom_term_id', $selectedClassroomTermId)
                 ->where('attendance_date', $selectedDate)
-                ->get();
-
-            foreach ($attendances as $attendance) {
-                if (in_array($attendance->status, ['sick', 'permission', 'absent'])) {
-                    $dailyAbsences[$attendance->class_enrollment_id] = $attendance->status;
-                }
-            }
+                ->whereIn('status', StudentAttendance::recapStatuses())
+                ->pluck('status', 'class_enrollment_id')->all();
 
             // Fetch existing journals for THIS class and THIS date, by ALL teachers, so they can see the whole log.
             // Termasuk jurnal pengganti (substituteTeacher) agar guru asli melihat tanda "digantikan oleh ...".
@@ -293,15 +288,10 @@ class GuruDiniyyahJournalController extends Controller
             ->forVisibleStudents()
             ->get();
 
-        $dailyAbsences = [];
-        $attendances = StudentAttendance::where('classroom_term_id', $classroomTerm->id)
+        $dailyAbsences = StudentAttendance::where('classroom_term_id', $classroomTerm->id)
             ->where('attendance_date', $dateString)
-            ->get();
-        foreach ($attendances as $attendance) {
-            if (in_array($attendance->status, ['sick', 'permission', 'absent'])) {
-                $dailyAbsences[$attendance->class_enrollment_id] = $attendance->status;
-            }
-        }
+            ->whereIn('status', StudentAttendance::recapStatuses())
+            ->pluck('status', 'class_enrollment_id')->all();
 
         $existingAbsences = $diniyyah_journal->absences
             ->whereIn('class_enrollment_id', $students->pluck('id'))
