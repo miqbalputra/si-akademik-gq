@@ -52,6 +52,7 @@ class AdminNavigation
                 Resources\DiniyyahSubjects\DiniyyahSubjectResource::class,
                 Resources\DiniyyahClassSubjects\DiniyyahClassSubjectResource::class,
                 Pages\Kkm::class,
+                Pages\Promes::class,
                 Resources\DiniyyahTeacherAssignments\DiniyyahTeacherAssignmentResource::class,
                 Pages\RingkasanPenugasanGuru::class,
                 Resources\DiniyyahTeachingSchedules\DiniyyahTeachingScheduleResource::class,

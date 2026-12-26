@@ -11,7 +11,7 @@ use Illuminate\Database\Eloquent\SoftDeletes;
 use Illuminate\Validation\ValidationException;
 use DomainException;
 
-#[Fillable(['diniyyah_teacher_assignment_id', 'substitute_teacher_id', 'date', 'session_hour', 'session_starts_at', 'session_ends_at', 'material', 'jp_count', 'status', 'validated_by', 'validated_at', 'validation_revoked_by', 'validation_revoked_at', 'validation_revocation_reason'])]
+#[Fillable(['diniyyah_teacher_assignment_id', 'substitute_teacher_id', 'date', 'session_hour', 'session_starts_at', 'session_ends_at', 'material', 'promes_slot', 'jp_count', 'status', 'validated_by', 'validated_at', 'validation_revoked_by', 'validation_revoked_at', 'validation_revocation_reason'])]
 class DiniyyahClassJournal extends Model
 {
     use HasFactory, SoftDeletes;
@@ -28,6 +28,12 @@ class DiniyyahClassJournal extends Model
 
     protected static function booted(): void
     {
+        static::saving(function (self $journal): void {
+            if (!$journal->exists || $journal->isDirty(['promes_slot','diniyyah_teacher_assignment_id','material','date','session_hour','jp_count'])) {
+                DiniyyahPromes::checkSlot($journal->diniyyah_teacher_assignment_id, $journal->promes_slot);
+            }
+        });
+
         static::creating(function (DiniyyahClassJournal $journal): void {
             if (($journal->status ?? 'draft') !== 'draft') {
                 throw new DomainException('Jurnal baru harus dibuat sebagai draf dan divalidasi melalui alur admin.');
@@ -103,7 +109,7 @@ class DiniyyahClassJournal extends Model
     {
         $businessFields = [
             'diniyyah_teacher_assignment_id', 'substitute_teacher_id', 'date',
-            'session_hour', 'session_starts_at', 'session_ends_at', 'material', 'jp_count',
+            'session_hour', 'session_starts_at', 'session_ends_at', 'material', 'promes_slot', 'jp_count',
         ];
 
         if ($this->isDirty($businessFields)) {

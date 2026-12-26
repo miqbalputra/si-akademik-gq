@@ -1,0 +1,152 @@
+<?php
+
+namespace App\Http\Controllers;
+
+use App\Models\AcademicTerm;
+use App\Models\DiniyyahClassJournal;
+use App\Models\DiniyyahClassSubject;
+use App\Models\DiniyyahPromes as Plan;
+use App\Models\Teacher;
+use App\Services\DiniyyahKkmAssignmentRoster;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
+
+class PromesController extends Controller
+{
+    public function index(Request $request, DiniyyahKkmAssignmentRoster $roster)
+    {
+        $manager = ! $request->routeIs('guru.*');
+        $portal = $request->routeIs('admin.*') ? 'Portal Manajemen' : ($manager ? 'Portal Kabag Diniyyah' : 'Portal Guru');
+        $terms = AcademicTerm::with('academicYear')->whereDate('starts_at', '>=', '2027-01-01')->orderByDesc('is_active')->orderByDesc('starts_at')->get();
+        $term = $terms->firstWhere('id', $request->integer('term')) ?? $terms->first();
+        $rows = [];
+        $classes = $subjects = collect();
+        if ($term) {
+            $classes = DiniyyahClassSubject::with(['subject', 'classroomTerm.classroom', 'classroomTerm.academicTerm'])
+                ->whereHas('classroomTerm', fn ($q) => $q->where('academic_term_id', $term->id))->where('is_active', true)->get()
+                ->filter(fn ($cs) => Plan::scopeKey($cs));
+            $subjects = $classes->pluck('subject.name', 'subject_id')->sort();
+            $assignments = $roster->assignments($term)->whereIn('diniyyah_class_subject_id', $classes->modelKeys())->get();
+            $teachers = Teacher::whereIn('id', $assignments->pluck('teacher_id'))->where('status', 'active')->whereHas('user', fn ($q) => $q->role('guru'))->orderBy('name')->pluck('name', 'id');
+            $plans = Plan::where('academic_term_id', $term->id)->get()->keyBy(fn ($p) => "$p->mustawa:$p->subject_id");
+            $logs = $manager ? DiniyyahClassJournal::with('teacherAssignment')->whereNotNull('promes_slot')->whereHas('teacherAssignment', fn ($q) => $q->whereIn('diniyyah_class_subject_id', $classes->modelKeys()))->get()->groupBy('teacherAssignment.diniyyah_class_subject_id') : collect();
+            foreach ($classes->groupBy(fn ($cs) => Plan::scopeKey($cs)['mustawa'].':'.$cs->subject_id)->sortKeys() as $key => $group) {
+                $cs = $group->first();
+                $level = Plan::scopeKey($cs)['mustawa'];
+                $plan = $plans->get($key);
+                $eligible = $teachers->only($assignments->whereIn('diniyyah_class_subject_id', $group->modelKeys())->pluck('teacher_id')->all());
+                $writer = ! $manager && $plan && $eligible->has($plan->teacher_id) && $request->user()->teacher?->id === $plan->teacher_id;
+                if (! $manager && ! $writer && ! ($plan?->status === 'approved' && $eligible->has($request->user()->teacher?->id))) {
+                    continue;
+                }
+                if (($request->integer('level') && $request->integer('level') !== $level) || ($request->integer('subject') && $request->integer('subject') !== $cs->subject_id)) {
+                    continue;
+                }
+                if ($manager && $request->filled('state') && ($plan?->status ?? 'unassigned') !== $request->input('state')) {
+                    continue;
+                }
+                if ($request->integer('room')) {
+                    $group = $group->where('classroom_term_id', $request->integer('room'));
+                }
+                if (! $group->count()) {
+                    continue;
+                }
+                $stats = [];
+                if ($manager && $plan?->status === 'approved') {
+                    foreach ($group->sortByDesc('classroomTerm.classroom.gender_group') as $class) {
+                        $entries = $logs->get($class->id, collect())->groupBy('promes_slot');
+                        $detail = [];
+                        $covered = $jp = $total = $validated = 0;
+                        $effective = $plan->slots();
+                        $weekCount = count($effective);
+                        foreach ($plan->slots(true) as $slot => $label) {
+                            $hits = $entries->get($slot, collect());
+                            $count = $hits->count();
+                            $hours = $hits->sum('jp_count');
+                            if (isset($effective[$slot])) {
+                                $covered += (int) ($count > 0);
+                                $jp += min($plan->jp, $hours);
+                            }
+                            $total += $hours;
+                            $validated += $hits->where('status', 'validated')->count();
+                            $dates = $hits->sortBy('date')->map(fn ($j) => $j->date->format('d/m'))->implode(', ');
+                            $detail[] = compact('label', 'count', 'hours', 'dates');
+                        }
+                        $target = $weekCount * $plan->jp;
+                        $room = $class->classroomTerm;
+                        $stats[] = compact('room', 'weekCount', 'detail', 'covered', 'jp', 'total', 'target', 'validated');
+                    }
+                }
+                $rows[] = compact('cs', 'level', 'plan', 'eligible', 'writer', 'stats');
+            }
+        }
+
+        return view('promes.index', compact('terms', 'term', 'rows', 'manager', 'portal', 'subjects', 'classes'));
+    }
+
+    public function update(Request $request, DiniyyahClassSubject $cs, DiniyyahKkmAssignmentRoster $roster)
+    {
+        $key = Plan::scopeKey($cs);
+        abort_unless($key && $cs->is_active, 404);
+        $request->validate(['version' => 'required|integer', 'action' => 'required|in:assign,save,submit,approve,return']);
+        $action = $request->input('action');
+        $teacher = $request->routeIs('guru.*');
+        abort_unless($teacher === in_array($action, ['save', 'submit']), 403);
+        DB::transaction(function () use ($key, $request, $action, $teacher, $cs, $roster) {
+            $term = AcademicTerm::lockForUpdate()->findOrFail($key['academic_term_id']);
+            $plan = Plan::where($key)->lockForUpdate()->first() ?? new Plan($key);
+            if (($plan->version ?? 0) !== $request->integer('version')) {
+                throw ValidationException::withMessages(['version' => 'Promes berubah. Muat ulang sebelum menyimpan.']);
+            }
+            $editable = ! $plan->exists || in_array($plan->status, ['draft', 'returned']);
+            if ($action === 'assign' || $teacher) {
+                abort_unless($editable, 403);
+                $id = $teacher ? $request->user()->teacher?->id : $request->integer('teacher_id');
+                $ids = DiniyyahClassSubject::where('subject_id', $cs->subject_id)->where('is_active', true)->whereHas('classroomTerm', fn ($q) => $q->where('academic_term_id', $term->id))->with('classroomTerm.classroom')->get()->filter(fn ($c) => $c->classroomTerm->classroom?->mustawaLevel() === $key['mustawa'])->modelKeys();
+                abort_unless($id && Teacher::whereKey($id)->where('status', 'active')->whereHas('user', fn ($q) => $q->role('guru'))->exists() && $roster->assignments($term)->whereIn('diniyyah_class_subject_id', $ids)->where('teacher_id', $id)->exists(), 403);
+                if (! $teacher) {
+                    $plan->calendar ??= Plan::calendar($key['mustawa'], $term);
+                    if (! $plan->calendar) {
+                        throw ValidationException::withMessages(['term' => 'Periksa tanggal mulai dan akhir semester.']);
+                    }
+                    $plan->teacher_id = $id;
+                    $plan->status = 'draft';
+                } else {
+                    abort_unless($plan->teacher_id === $id, 403);
+                    $required = $action === 'submit' ? 'required' : 'nullable';
+                    $rules = ['jp' => 'required|integer|in:1,2', 'goal' => "$required|string|max:3000", 'weeks' => 'required|array'];
+                    $weeks = [];
+                    foreach ($plan->calendar as $i => $week) {
+                        if ($week['event']) {
+                            continue;
+                        }
+                        $rules["weeks.$i"] = 'required|array:chapter,material';
+                        foreach (['chapter', 'material'] as $field) {
+                            $rules["weeks.$i.$field"] = "$required|string|max:1000";
+                        }
+                        $weeks[] = $i;
+                    }
+                    $input = $request->validate($rules, ['required' => 'Lengkapi tujuan, bab, dan materi setiap pekan efektif sebelum mengajukan.']);
+                    $plan->weeks = array_intersect_key($input['weeks'], array_flip($weeks));
+                    $plan->jp = $input['jp'];
+                    $plan->goal = $input['goal'] ?? null;
+                    if ($action === 'submit') {
+                        $plan->status = 'submitted';
+                    }
+                }
+            } else {
+                abort_unless($plan->status === 'submitted', 403);
+                $request->validate(['note' => ($action === 'return' ? 'required' : 'nullable').'|string|max:2000']);
+                $plan->status = $action === 'approve' ? 'approved' : 'returned';
+                $plan->note = $request->input('note');
+                $plan->reviewer_id = $request->user()->id;
+                $plan->reviewed_at = now();
+            }
+            $plan->version = $request->integer('version') + 1;
+            $plan->save();
+        });
+
+        return back()->with('status', 'Promes berhasil diperbarui.');
+    }
+}

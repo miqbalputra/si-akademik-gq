@@ -49,6 +49,13 @@ class DiniyyahClassJournalForm
                     ->afterStateUpdated(fn ($livewire) => $livewire->checkJournalAttendance())
                     ->helperText('Pilih tugas mengajar (kelas + mapel + guru pemilik assignment) yang berlaku pada tanggal jurnal.'),
 
+                Select::make('promes_slot')
+                    ->label('Promes · Pekan dan materi')
+                    ->visible(fn (Get $get) => \App\Models\DiniyyahPromes::options($get('diniyyah_teacher_assignment_id')) !== null)
+                    ->options(fn (Get $get) => \App\Models\DiniyyahPromes::options($get('diniyyah_teacher_assignment_id')) ?? [])
+                    ->placeholder('Pilih pekan dari Promes yang sudah di-ACC')
+                    ->required()->columnSpanFull(),
+
                 DatePicker::make('date')
                     ->label('Tanggal Mengajar')
                     ->required()

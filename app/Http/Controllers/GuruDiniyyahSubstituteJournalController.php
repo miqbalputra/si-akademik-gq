@@ -251,6 +251,8 @@ class GuruDiniyyahSubstituteJournalController extends Controller
     public function store(Request $request)
     {
         $validated = $request->validate([
+            'promes' => 'nullable|array',
+            'promes.*' => 'nullable|string|max:64',
             'diniyyah_teacher_assignment_id' => 'required|exists:diniyyah_teacher_assignments,id',
             'date' => 'required|date',
             'session_hour' => 'required|string',
@@ -395,6 +397,7 @@ class GuruDiniyyahSubstituteJournalController extends Controller
                     'session_hour' => $validated['session_hour'],
                     'session_starts_at' => $time['starts_at'] ?? null,
                     'session_ends_at' => $time['ends_at'] ?? null,
+                    'promes_slot' => $validated['promes'][$validated['diniyyah_teacher_assignment_id']] ?? null,
                     'material' => $validated['material'],
                     'jp_count' => 1,
                 ]);

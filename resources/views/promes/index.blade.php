@@ -1,0 +1,166 @@
+<x-layouts.portal title="Program Semester" :portalLabel="$portal" breadcrumb="Promes Diniyyah">
+<style>
+.pm{display:grid;gap:16px;font-size:14px;min-width:0;grid-template-columns:minmax(0,1fr)}
+.pm section,.pm article{background:var(--color-surface,#fff);border:1px solid #94a3b844;border-radius:16px;padding:18px}
+.pm h2,.pm summary{font-weight:650}.pm summary{cursor:pointer;padding:10px 0}
+.pm small{display:block;font-size:13px;opacity:.8}.pm .line{display:flex;flex-wrap:wrap;gap:12px;align-items:center;justify-content:space-between}
+.pm select,.pm textarea,.pm input{border:1px solid #94a3b888;border-radius:9px;max-width:100%;font-size:14px}
+.pm textarea{width:100%}.pm button{background:#11675e;color:white;border-radius:9px;padding:9px 16px;font-weight:600}
+.pm button.secondary{background:#475569}.pm table{width:100%;text-align:left;font-size:13px}
+.pm td,.pm th{padding:10px;border-bottom:1px solid #94a3b833;vertical-align:top}
+.pm .tag{background:#ccfbf1;color:#115e59;padding:5px 10px;border-radius:16px}
+.pm .track{background:#94a3b82b;width:100%;height:9px;border-radius:5px;overflow:hidden;margin-top:5px}
+.pm .track i{display:block;height:100%;background:#0d9488}.pm .track.jp i{background:#5266cd}
+.pm .week{display:grid;grid-template-columns:155px 1fr 2fr;gap:9px;align-items:center;border-top:1px solid #94a3b833;padding:10px 0;white-space:pre-line}
+.pm .week span{overflow-wrap:anywhere}.pm .event{padding:8px;background:#94a3b815}
+@media(max-width:650px){.pm .week{grid-template-columns:1fr}.pm article{padding:12px}}
+</style>
+<div class="pm">
+    <header>
+        <h1 class="ui-page-title">Program Semester</h1>
+        <p>Satu rencana per Mustawa dan mapel untuk seluruh kelas Ikhwan dan Akhwat.</p>
+    </header>
+    @if(session('status'))<p role="status" class="text-success-ink">{{ session('status') }}</p>@endif
+    @if($errors->any())<p role="alert" class="text-danger-ink">{{ $errors->first() }}</p>@endif
+    @if(!$term)
+        <section>Promes tersedia setelah periode dengan tanggal mulai 1 Januari 2027 atau sesudahnya dibuat.</section>
+    @else
+    <section>
+        <form class="line">
+            <select name="term" aria-label="Semester" onchange="this.form.elements.room && (this.form.elements.room.value=''); this.form.elements.subject.value=''; this.form.submit()">
+                @foreach($terms as $t)<option value="{{ $t->id }}" @selected($term->is($t))>{{ $t->academicYear->name }} · {{ $t->name }}</option>@endforeach
+            </select>
+            <select name="level" aria-label="Mustawa"><option value="">Semua Mustawa</option>
+                @foreach(range(1,6) as $l)<option value="{{ $l }}" @selected(request('level')==$l)>Mustawa {{ $l }}</option>@endforeach
+            </select>
+            <select name="subject" aria-label="Mapel"><option value="">Semua mapel</option>
+                @foreach($subjects as $id=>$name)<option value="{{ $id }}" @selected(request('subject')==$id)>{{ $name }}</option>@endforeach
+            </select>
+            @if($manager)
+            <select name="state" aria-label="Status"><option value="">Semua status</option>
+                @foreach(['unassigned'=>'Belum ditugaskan'] + \App\Models\DiniyyahPromes::STATUS as $state=>$label)
+                    <option value="{{ $state }}" @selected(request('state')===$state)>{{ $label }}</option>
+                @endforeach
+            </select>
+            <select name="room" aria-label="Kelas"><option value="">Semua kelas</option>
+                @foreach($classes->pluck('classroomTerm.name','classroom_term_id')->sort() as $id=>$name)<option value="{{ $id }}" @selected(request('room')==$id)>{{ $name }}</option>@endforeach
+            </select>
+            @endif
+            <button>Tampilkan</button>
+        </form>
+    </section>
+    @if($manager && $rows)
+        @php
+            $all=collect($rows)->pluck('stats')->flatten(1);
+            $approved=collect($rows)->where('plan.status','approved')->count();
+        @endphp
+        <section>
+            <div class="line">
+                <h2>Ringkasan pelaksanaan</h2>
+                <span class="tag">{{ $approved }} / {{ count($rows) }} Promes disetujui</span>
+                <span>{{ collect($rows)->where('plan.status','submitted')->count() }} menunggu ACC</span>
+            </div>
+            @if($all->count())
+            @include('promes.bar',['title'=>'KBM · JP terpenuhi','done'=>$all->sum('jp'),'max'=>$all->sum('target'),'color'=>'jp'])
+            @include('promes.bar',['title'=>'Promes · pekan terlaksana','done'=>$all->sum('covered'),'max'=>$all->sum('weekCount'),'color'=>''])
+            <small>Hanya Promes yang disetujui. Jurnal aktif termasuk draf. JP dihitung maksimal sesuai target tiap pekan. Pekan dihitung sekali meski diulang. JP aktual mencakup kegiatan khusus. Kegiatan khusus dan libur di luar target.</small>
+            @endif
+        </section>
+    @endif
+    @forelse($rows as $row)
+        @php
+            $cs=$row['cs']; $p=$row['plan']; $level=$row['level']; $eligible=$row['eligible'];
+            $editable=!$p || in_array($p->status,['draft','returned']);
+            $write=$editable && $row['writer'];
+            $retry=$errors->any() && old('source')==$cs->id;
+        @endphp
+        <article id="mapel-{{ $cs->id }}">
+            <div class="line">
+                <div><h2>Mustawa {{ $level }} · {{ $cs->subject->name }}</h2>
+                <small>{{ $p ? ($eligible[$p->teacher_id]??'Penyusun tidak aktif') : 'Belum ditugaskan' }}</small></div>
+                @if($p)<span class="tag">{{ \App\Models\DiniyyahPromes::STATUS[$p->status] }}</span>@endif
+            </div>
+            @if($row['stats'])
+                <div style="overflow-x:auto">
+                <table style="min-width:570px">
+                    <thead><tr><th>Kelas</th><th>KBM · JP</th><th>Promes · pekan</th><th>JP aktual</th><th>Jurnal valid</th></tr></thead>
+                    @foreach($row['stats'] as $s)
+                    <tr>
+                        <td>{{ $s['room']->name }}<small>{{ ['male'=>'Ikhwan','female'=>'Akhwat'][$s['room']->classroom->gender_group]??$s['room']->classroom->gender_group }}</small></td>
+                        <td>@include('promes.bar',['title'=>'','done'=>$s['jp'],'max'=>$s['target'],'color'=>'jp'])</td>
+                        <td>@include('promes.bar',['title'=>'','done'=>$s['covered'],'max'=>$s['weekCount'],'color'=>''])</td>
+                        <td>{{ $s['total'] }}</td><td>{{ $s['validated'] }} / {{ array_sum(array_column($s['detail'],'count')) }}</td>
+                    </tr>
+                    @endforeach
+                </table></div>
+                <details><summary>Bandingkan materi per pekan</summary>
+                    <div style="overflow-x:auto"><table><tr><th>Pekan · Bab · Materi</th>
+                    @foreach($row['stats'] as $s)<th>{{ $s['room']->name }}</th>@endforeach</tr>
+                    @foreach($row['stats'][0]['detail'] as $i=>$d)
+                        <tr><td>{{ $d['label'] }}</td>
+                        @foreach($row['stats'] as $s)
+                            @php($hit=$s['detail'][$i])
+                            <td><strong @class(['text-success-ink'=>$hit['count']>0,'text-muted'=>!$hit['count']])>{{ $hit['count'] }}x</strong> · {{ $hit['hours'] }} JP<small>{{ $hit['dates'] }}</small></td>
+                        @endforeach</tr>
+                    @endforeach</table></div>
+                </details>
+            @endif
+            <form method="post" action="{{ request()->url() }}/{{ $cs->id }}">
+                @csrf
+                <input type="hidden" name="source" value="{{ $cs->id }}">
+                <input type="hidden" name="version" value="{{ $p?->version??0 }}">
+                @if($manager && $editable)
+                    <div class="line mt-3">
+                    @if($eligible->isEmpty())<small>Belum ada guru aktif untuk mapel ini.</small>
+                    @else
+                        <select name="teacher_id" required aria-label="Guru penyusun">
+                            <option value="">Pilih penyusun</option>
+                            @foreach($eligible as $id=>$name)<option value="{{ $id }}" @selected($p?->teacher_id==$id)>{{ $name }}</option>@endforeach
+                        </select>
+                        <button name="action" value="assign">Tugaskan</button>
+                    @endif
+                    </div>
+                @endif
+                @if($p)
+                <details @if($retry || ($write && count($rows)===1)) open @endif>
+                    <summary>{{ $write?'Isi program semester':'Lihat program semester' }}</summary>
+                    @if($p->note)<p class="event">Catatan peninjau · {{ $p->note }}</p>@endif
+                    @if($write)
+                        <label>Jam efektif per pekan
+                        <select name="jp">@foreach([1,2] as $jp)<option @selected(($retry?old('jp'):$p->jp)==$jp)>{{ $jp }}</option>@endforeach</select> JP</label>
+                        <label class="block my-3">Tujuan pembelajaran<textarea name="goal" maxlength="3000">{{ $retry?old('goal'):$p->goal }}</textarea></label>
+                    @else
+                        <p>{{ $p->jp }} JP / pekan · Tujuan pembelajaran</p><p class="mb-3">{{ $p->goal }}</p>
+                    @endif
+                    @foreach($p->calendar as $i=>$week)
+                        @if($week['event'])
+                            <p class="event">{{ $week['label'] }} · {{ $week['event'] }}</p>
+                        @else
+                            <div class="week"><strong>{{ $week['label'] }}</strong>
+                            @foreach(['chapter'=>'Pokok materi / BAB','material'=>'Materi'] as $field=>$label)
+                                @php($value=$retry?old("weeks.$i.$field"):($p->weeks[$i][$field]??''))
+                                @if($write)
+                                    <textarea name="weeks[{{ $i }}][{{ $field }}]" rows="2" maxlength="1000" aria-label="{{ $label }} {{ $week['label'] }}" placeholder="{{ $label }}">{{ $value }}</textarea>
+                                @else
+                                    <span>{{ $value }}</span>
+                                @endif
+                            @endforeach
+                            </div>
+                        @endif
+                    @endforeach
+                    @if($write)
+                        <div class="line"><button class="secondary" name="action" value="save">Simpan draf</button><button name="action" value="submit">Ajukan untuk ACC</button></div>
+                    @elseif($manager && $p->status==='submitted')
+                        <label>Catatan (wajib untuk revisi)<textarea name="note" maxlength="2000"></textarea></label>
+                        <div class="line"><button class="secondary" name="action" value="return">Minta revisi</button><button name="action" value="approve">ACC dan kunci Promes</button></div>
+                    @endif
+                </details>
+                @endif
+            </form>
+        </article>
+    @empty
+        <section>Belum ada program atau penugasan yang sesuai.</section>
+    @endforelse
+    @endif
+</div>
+</x-layouts.portal>

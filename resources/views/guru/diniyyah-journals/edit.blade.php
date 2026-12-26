@@ -56,6 +56,7 @@
 
             <div class="mb-5">
                 <label for="material" class="block text-body mb-1.5 ui-form-label">Materi</label>
+                @include('promes.fields', ['items'=>[$journal->teacherAssignment], 'mode'=>'edit'])
                 <textarea id="material" name="material" rows="3" required class="w-full rounded-xl border-line-strong shadow-sm focus:ring-success-500 focus:border-success-500 text-theme-sm font-normal">{{ old('material', $journal->material) }}</textarea>
             </div>
 

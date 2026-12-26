@@ -53,6 +53,7 @@
     ];
     $diniyyahMonitoringItems = [
         ['label' => 'Penetapan KKM', 'href' => route('kabag.kkm.index'), 'match' => ['kabag.kkm.*']],
+        ['label' => 'Program Semester', 'href' => route('kabag.promes.index'), 'match' => ['kabag.promes.*']],
         ['label' => 'Dashboard Diniyyah', 'href' => route('kabag-diniyyah.dashboard'), 'match' => ['kabag-diniyyah.dashboard']],
         ['label' => 'Monitoring Nilai', 'href' => route('diniyyah.monitoring.index'), 'match' => ['diniyyah.monitoring.*']],
         ['label' => 'Jurnal KBM', 'href' => \App\Filament\Resources\DiniyyahClassJournals\DiniyyahClassJournalResource::getUrl(), 'match' => ['filament.admin.resources.diniyyah-class-journals.*']],

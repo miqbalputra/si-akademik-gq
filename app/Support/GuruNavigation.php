@@ -40,6 +40,7 @@ class GuruNavigation
             $item('Alur Nilai & Rapor', 'guru.report-workflow', ['guru.report-workflow']),
             $item('Input Nilai Pelajaran', 'guru.diniyyah-scores.index', ['guru.diniyyah-scores.*'], 'Diniyyah Suluk Praktik Ibadah'),
             $item('KKM Mata Pelajaran', 'guru.kkm.index', ['guru.kkm.*']),
+            $item('Program Semester', 'guru.promes.index', ['guru.promes.*']),
         ];
         $classes = [];
         if ($isHomeroom) {

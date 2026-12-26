@@ -107,6 +107,8 @@ class GuruDiniyyahTafsirJournalController extends Controller
     public function store(Request $request)
     {
         $validated = $request->validate([
+            'promes' => 'nullable|array',
+            'promes.*' => 'nullable|string|max:64',
             'date' => ['required', 'date'],
             'material' => 'required|string',
             'assignments' => ['required', 'array', 'min:1'],
@@ -164,6 +166,13 @@ class GuruDiniyyahTafsirJournalController extends Controller
         $agendaSkipped = $agendaAssignments->count();
 
         foreach ($selectedSchedules as $schedule) {
+            $id = $schedule->diniyyah_teacher_assignment_id;
+            if ($agendaAssignments->contains('id', $id)) {
+                continue;
+            }
+            \App\Models\DiniyyahPromes::checkSlot($id, $validated['promes'][$id] ?? null);
+        }
+        foreach ($selectedSchedules as $schedule) {
             $assignment = $schedule->teacherAssignment;
             if ($agendaAssignments->contains('id', $assignment->id)) {
                 continue;
@@ -187,6 +196,7 @@ class GuruDiniyyahTafsirJournalController extends Controller
                     'session_hour' => SessionTimetable::SESSION_TAFSIR,
                     'session_starts_at' => $group['starts_at'],
                     'session_ends_at' => $group['ends_at'],
+                    'promes_slot' => $validated['promes'][$assignment->id] ?? null,
                     'material' => $validated['material'],
                     'jp_count' => 1,
                 ]);

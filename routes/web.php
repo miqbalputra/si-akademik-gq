@@ -138,6 +138,10 @@ Route::middleware(['auth:web', 'role:kabag_diniyyah'])->group(function () {
 
 // Notifikasi pusat — bell icon di pojok kanan atas (semua role).
 foreach ([['admin', 'admin.kkm.', 'admin/kkm', 'admin|kabag_diniyyah'], ['web', 'kabag.kkm.', 'kabag/kkm', 'admin|kabag_diniyyah'], ['web', 'guru.kkm.', 'guru/kkm', 'guru']] as [$guard, $name, $path, $roles]) {
+    Route::middleware(['auth:'.$guard, 'role:'.$roles])->prefix(str_replace('kkm','promes',$path))->name(str_replace('kkm','promes',$name))->group(function () {
+        Route::get('/', [\App\Http\Controllers\PromesController::class, 'index'])->name('index');
+        Route::post('/{cs}', [\App\Http\Controllers\PromesController::class, 'update'])->name('update');
+    });
     Route::middleware(['auth:'.$guard, 'role:'.$roles, PreventStaleKkmPages::class])->prefix($path)->name($name)->group(function () use ($name): void {
         Route::get('/', [DiniyyahKkmController::class, 'index'])->name('index');
         if ($name === 'admin.kkm.') {

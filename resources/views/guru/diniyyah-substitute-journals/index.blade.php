@@ -246,6 +246,7 @@
                         {{-- Kontrak field lama dipertahankan: dua hidden ini diisi oleh skrip
                              dari pilihan "Jadwal Guru Asli" di atas. --}}
                         <input type="hidden" name="diniyyah_teacher_assignment_id" id="assignment_id_input">
+                        @include('promes.fields', ['items'=>$classAssignments, 'mode'=>'single'])
                         <input type="hidden" name="session_hour" id="session_hour_input">
                         <div>
                             <label class="block text-body mb-1 ui-form-label">Materi</label>
@@ -300,15 +301,23 @@
                     h = document.getElementById('session_hour_input'),
                     t = document.getElementById('session-time-hint');
                 if (!s || !a || !h) return;
+                function updatePromes() {
+                    a.form.querySelectorAll('[data-promes]').forEach(el => {
+                        el.hidden = el.dataset.promes !== a.value;
+                        el.querySelector('select').disabled = el.hidden;
+                    });
+                }
                 function apply() {
                     const o = s.options[s.selectedIndex];
                     if (!o || !o.dataset.assignment) {
                         a.value = '';
+                        updatePromes();
                         h.value = '';
                         if (t) t.textContent = '';
                         return;
                     }
                     a.value = o.dataset.assignment;
+                    updatePromes();
                     h.value = o.dataset.session;
                     if (t) t.textContent = o.dataset.start ? (o.dataset.start + ' - ' + o.dataset.end) : '';
                 }

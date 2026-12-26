@@ -24,7 +24,8 @@ class AcademicTermForm
                     ->required(),
                 TextInput::make('semester')->label('Semester')
                     ->required(),
-                DatePicker::make('starts_at')->label('Dimulai Pada'),
+                DatePicker::make('starts_at')->label('Dimulai Pada')
+                    ->helperText('Promes wajib untuk Mustawa 1–6 jika periode dimulai sejak 1 Januari 2027. Isi tanggal mulai agar Promes aktif.'),
                 DatePicker::make('ends_at')->label('Selesai Pada'),
                 DatePicker::make('report_issue_date')->label('Tanggal Rapor')->helperText('Berlaku untuk semua kelas pada periode ini, termasuk saat mencetak ulang rapor yang sudah dikunci atau diterbitkan.'),
                 Select::make('tahfidz_report_mode')->label('Cara mengisi nilai Tahfidz')

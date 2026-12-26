@@ -65,6 +65,7 @@
                                 </span>
                             </label>
                         @endforeach
+                        @include('promes.fields', ['items'=>$group['assignments'], 'mode'=>'multi'])
                     </div>
 
                     <div class="mt-6 grid grid-cols-1 gap-4 border-t border-line pt-5 md:grid-cols-[1fr_auto] md:items-end">
