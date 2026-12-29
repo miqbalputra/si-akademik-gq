@@ -69,8 +69,8 @@ class GuruNavigationTest extends TestCase
 
         config(['rpp_sync.enabled' => true]);
         $synced = collect(app(GuruNavigation::class)->groups($user))->pluck('items')->flatten(1)->pluck('href');
-        $this->assertNotContains(route('guru.rpp.create'), $synced);
-        $this->assertNotContains(route('guru.rpp.trash'), $synced);
+        $this->assertSame(1, $synced->filter(fn ($href) => $href === route('guru.rpp.create'))->count());
+        $this->assertSame(1, $synced->filter(fn ($href) => $href === route('guru.rpp.trash'))->count());
         $this->assertNotContains(route('guru.diniyyah-tafsir-journals.index'), $synced);
     }
 
