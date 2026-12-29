@@ -5,7 +5,7 @@
             <h1 class="text-heading ui-page-title">RPP Saya</h1>
             <p class="mt-2 text-theme-sm font-normal text-muted">Cari, ekspor, dan lihat RPP Diniyyah berdasarkan penugasan Anda.</p>
         </div>
-        @unless(config('rpp_sync.enabled'))<a href="{{ route('guru.rpp.create') }}" class="btn btn-primary text-theme-sm font-medium">Buat RPP</a>@endunless
+        <a href="{{ route('guru.rpp.create') }}" class="btn btn-primary text-theme-sm font-medium">Buat RPP</a>
     </header>
 
     @if(session('success'))<div class="mb-5 rounded-xl border border-success-line bg-success-soft p-4 text-theme-sm font-medium text-success-ink">{{ session('success') }}</div>@endif
@@ -13,7 +13,7 @@
         <input class="form-input flex-1 text-theme-sm font-normal" type="search" name="q" value="{{ request('q') }}" placeholder="Cari materi, nomor RPP, atau mapel">
         <button class="btn btn-outline text-theme-sm font-medium" type="submit">Cari</button>
         <a class="btn btn-outline text-theme-sm font-medium" href="{{ route('guru.rpp.references') }}">Referensi</a>
-        @unless(config('rpp_sync.enabled'))<a class="btn btn-outline text-theme-sm font-medium" href="{{ route('guru.rpp.trash') }}">Sampah</a>@endunless
+        <a class="btn btn-outline text-theme-sm font-medium" href="{{ route('guru.rpp.trash') }}">Sampah</a>
     </form>
 
     <section class="ui-card overflow-hidden rounded-2xl">
@@ -31,5 +31,5 @@
         </div>
         <div class="p-4">{{ $rpps->links() }}</div>
     </section>
-    @unless(config('rpp_sync.enabled'))<section class="ui-card mt-6 rounded-2xl p-5"><h2 class="text-heading ui-card-title">Butuh bantuan RPP?</h2><p class="mt-1 text-theme-sm text-muted">Kirim pesan ke Admin dan Kabag Diniyyah melalui pusat notifikasi.</p><form class="mt-3 flex flex-col gap-3 sm:flex-row" method="POST" action="{{ route('guru.rpp.help') }}">@csrf <input class="form-input flex-1 text-theme-sm font-normal" name="message" maxlength="2000" placeholder="Tulis kendala Anda" required><button class="btn btn-outline text-theme-sm font-medium" type="submit">Kirim bantuan</button></form></section>@endunless
+    <section class="ui-card mt-6 rounded-2xl p-5"><h2 class="text-heading ui-card-title">Butuh bantuan RPP?</h2><p class="mt-1 text-theme-sm text-muted">Kirim pesan ke Admin dan Kabag Diniyyah melalui pusat notifikasi.</p><form class="mt-3 flex flex-col gap-3 sm:flex-row" method="POST" action="{{ route('guru.rpp.help') }}">@csrf <input class="form-input flex-1 text-theme-sm font-normal" name="message" maxlength="2000" placeholder="Tulis kendala Anda" required><button class="btn btn-outline text-theme-sm font-medium" type="submit">Kirim bantuan</button></form></section>
 </x-layouts.portal>

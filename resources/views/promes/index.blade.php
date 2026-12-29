@@ -80,6 +80,12 @@
                 <small>{{ $p ? ($eligible[$p->teacher_id]??'Penyusun tidak aktif') : 'Belum ditugaskan' }}</small></div>
                 @if($p)<span class="tag">{{ \App\Models\DiniyyahPromes::STATUS[$p->status] }}</span>@endif
             </div>
+            @if(!$manager && $p?->status === 'approved')
+                <div class="line">
+                    <a href="{{ route('guru.rpp.create', ['plan' => $p->id]) }}">Buat RPP dari Promes ini</a>
+                    <a href="{{ route('guru.rpp.index') }}">Tautkan RPP yang sudah ada</a>
+                </div>
+            @endif
             @if($row['stats'])
                 <div style="overflow-x:auto">
                 <table style="min-width:570px">

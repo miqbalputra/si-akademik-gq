@@ -41,9 +41,15 @@ class GuruRppController extends Controller
 
     public function create(Request $request): View
     {
-        $this->ensureWritable();
         $this->teacher($request);
         $assignments = $this->access->activeAssignments($request->user());
+        if (config('rpp_sync.enabled')) {
+            $assignments = $assignments->filter(fn ($task) => \App\Models\DiniyyahPromes::scopeKey($task->classSubject));
+        }
+        if ($planId = $request->integer('plan')) {
+            $assignments = $assignments->filter(fn ($task) => collect(\App\Models\DiniyyahPromes::options($task))
+                ->keys()->contains(fn ($slot) => str_starts_with($slot, $planId.'-')));
+        }
         $draft = $request->session()->pull('rpp.ai_draft');
 
         return view('guru.rpp.form', ['rpp' => null, 'assignments' => $assignments, 'draft' => $draft]);
@@ -51,12 +57,12 @@ class GuruRppController extends Controller
 
     public function store(Request $request): RedirectResponse
     {
-        $this->ensureWritable();
         $this->teacher($request);
         $method = $request->input('input_method', 'manual');
         abort_unless(in_array($method, ['manual', 'ai', 'upload'], true), 422);
 
         $rules = [
+            'promes_slot' => ['nullable', 'string', 'max:64'],
             'diniyyah_class_subject_id' => ['required', 'integer'],
             'no_rpp' => ['nullable', 'string', 'max:50'],
             'tanggal_pengesahan' => ['nullable', 'date'],
@@ -79,8 +85,14 @@ class GuruRppController extends Controller
         $data = $request->validate($rules);
         $assignment = $this->access->assignmentFor($request->user(), (int) $data['diniyyah_class_subject_id']);
 
+        if (config('rpp_sync.enabled') && ! \App\Models\DiniyyahPromes::scopeKey($assignment->classSubject)) {
+            abort(403, 'Gunakan Project RPP untuk semester sebelum penerapan Promes.');
+        }
+
         $rpp = DB::transaction(function () use ($request, $data, $assignment, $method): Rpp {
+            \App\Models\DiniyyahPromes::checkSlot($assignment->id, $data['promes_slot'] ?? null);
             $rpp = Rpp::create([
+                'promes_slot' => $data['promes_slot'] ?? null,
                 'diniyyah_class_subject_id' => $assignment->diniyyah_class_subject_id,
                 'diniyyah_teacher_assignment_id' => $assignment->id,
                 'teacher_id' => $assignment->teacher_id,
@@ -94,7 +106,9 @@ class GuruRppController extends Controller
                 'ai_assisted' => $method === 'ai',
             ]);
 
-            if ($method !== 'upload') {
+            if ($method === 'upload') {
+                app(RppStorageService::class)->storeUpload($rpp, $request->file('file'));
+            } else {
                 foreach ($data['meetings'] as $index => $meeting) {
                     $rpp->meetings()->create([
                         'urutan' => $index + 1,
@@ -112,9 +126,7 @@ class GuruRppController extends Controller
             return $rpp;
         });
 
-        if ($method === 'upload') {
-            app(RppStorageService::class)->storeUpload($rpp, $request->file('file'));
-        } else {
+        if ($method !== 'upload') {
             foreach (['pdf', 'png', 'docx'] as $type) {
                 GenerateRppExport::dispatch($rpp->id, $type);
             }
@@ -131,14 +143,27 @@ class GuruRppController extends Controller
     {
         abort_unless($request->user()->can('view', $rpp), 403);
         $rpp->load(['classSubject.subject', 'classSubject.classroomTerm.academicTerm.academicYear', 'teacher', 'meetings', 'assessment', 'files', 'exports']);
-        $canManage = ! config('rpp_sync.enabled') && $this->access->canManage($request->user(), $rpp);
+        $canManage = (! config('rpp_sync.enabled') || ! $rpp->legacy_source_id) && $this->access->canManage($request->user(), $rpp);
 
         return view('guru.rpp.show', compact('rpp', 'canManage'));
     }
 
+    public function linkPromes(Request $request, Rpp $rpp): RedirectResponse
+    {
+        $data = $request->validate(['promes_slot' => ['required', 'string', 'max:64']]);
+        $assignment = $this->access->assignmentFor($request->user(), $rpp->diniyyah_class_subject_id);
+        abort_unless($assignment->teacher_id == $rpp->teacher_id && $assignment->id == $rpp->diniyyah_teacher_assignment_id, 403);
+        \App\Models\DiniyyahPromes::checkSlot($assignment->id, $data['promes_slot']);
+        abort_unless(Rpp::whereKey($rpp->id)->whereNull('promes_slot')
+            ->where('diniyyah_teacher_assignment_id', $assignment->id)
+            ->update(['promes_slot' => $data['promes_slot']]), 409);
+
+        return back()->with('success', 'RPP terhubung ke Promes.');
+    }
+
     public function edit(Request $request, Rpp $rpp): View
     {
-        $this->ensureWritable();
+        $this->ensureWritable($rpp);
         abort_unless($request->user()->can('update', $rpp), 403);
         abort_unless($rpp->isStructured(), 422, 'RPP PDF unggahan tidak memiliki form terstruktur untuk diedit.');
         $rpp->load(['meetings', 'assessment']);
@@ -148,10 +173,11 @@ class GuruRppController extends Controller
 
     public function update(Request $request, Rpp $rpp): RedirectResponse
     {
-        $this->ensureWritable();
+        $this->ensureWritable($rpp);
         abort_unless($request->user()->can('update', $rpp), 403);
         abort_unless($rpp->isStructured(), 422);
         $data = $request->validate([
+            'promes_slot' => ['nullable', 'string', 'max:64'],
             'diniyyah_class_subject_id' => ['required', 'integer'], 'no_rpp' => ['nullable', 'string', 'max:50'],
             'materi' => ['required', 'string', 'max:255'], 'alokasi_waktu' => ['required', 'string', 'max:100'],
             'tujuan_pembelajaran' => ['required', 'string'], 'tanggal_pengesahan' => ['nullable', 'date'],
@@ -160,8 +186,13 @@ class GuruRppController extends Controller
         ]);
         $assignment = $this->access->assignmentFor($request->user(), (int) $data['diniyyah_class_subject_id']);
 
+        if ($rpp->promes_slot && ! \App\Models\DiniyyahPromes::scopeKey($assignment->classSubject)) {
+            abort(422, 'RPP Promes tidak dapat dipindah ke semester lama.');
+        }
         DB::transaction(function () use ($rpp, $data, $assignment): void {
+            \App\Models\DiniyyahPromes::checkSlot($assignment->id, $data['promes_slot'] ?? null);
             $rpp->update([
+                'promes_slot' => $data['promes_slot'] ?? null,
                 'diniyyah_class_subject_id' => $assignment->diniyyah_class_subject_id, 'diniyyah_teacher_assignment_id' => $assignment->id,
                 'no_rpp' => $data['no_rpp'] ?? null, 'materi' => $data['materi'], 'alokasi_waktu' => $data['alokasi_waktu'],
                 'tujuan_pembelajaran' => $data['tujuan_pembelajaran'], 'tanggal_pengesahan' => $data['tanggal_pengesahan'] ?? now()->toDateString(),
@@ -183,7 +214,7 @@ class GuruRppController extends Controller
 
     public function destroy(Request $request, Rpp $rpp): RedirectResponse
     {
-        $this->ensureWritable();
+        $this->ensureWritable($rpp);
         abort_unless($request->user()->can('delete', $rpp), 403);
         $rpp->delete();
         return redirect()->route('guru.rpp.index')->with('success', 'RPP dipindahkan ke sampah.');
@@ -191,16 +222,15 @@ class GuruRppController extends Controller
 
     public function trash(Request $request): View
     {
-        $this->ensureWritable();
         $teacher = $this->teacher($request);
-        $rpps = Rpp::onlyTrashed()->with(['classSubject.subject', 'classSubject.classroomTerm'])->where('teacher_id', $teacher->id)->latest('deleted_at')->paginate(15);
+        $rpps = Rpp::onlyTrashed()->when(config('rpp_sync.enabled'), fn ($q) => $q->whereNull('legacy_source_id'))->with(['classSubject.subject', 'classSubject.classroomTerm'])->where('teacher_id', $teacher->id)->latest('deleted_at')->paginate(15);
         return view('guru.rpp.trash', compact('rpps'));
     }
 
     public function restore(Request $request, int $rpp): RedirectResponse
     {
-        $this->ensureWritable();
         $record = Rpp::onlyTrashed()->findOrFail($rpp);
+        $this->ensureWritable($record);
         abort_unless($request->user()->can('restore', $record), 403);
         $record->restore();
         return redirect()->route('guru.rpp.trash')->with('success', 'RPP dipulihkan.');
@@ -226,6 +256,7 @@ class GuruRppController extends Controller
         $rpp->load(['meetings', 'assessment']);
 
         $copy = DB::transaction(function () use ($rpp, $assignment, $request): Rpp {
+            \App\Models\DiniyyahPromes::checkSlot($assignment->id, $rpp->promes_slot);
             $copy = $rpp->replicate(['legacy_source_id', 'legacy_status', 'legacy_metadata']);
             $copy->fill(['teacher_id' => $assignment->teacher_id, 'diniyyah_teacher_assignment_id' => $assignment->id, 'created_by' => $request->user()->id, 'input_method' => 'manual', 'ai_assisted' => false, 'tanggal_pengesahan' => now()->toDateString()]);
             $copy->save();
@@ -239,7 +270,6 @@ class GuruRppController extends Controller
 
     public function aiDraft(Request $request, RppAiService $ai): RedirectResponse
     {
-        $this->ensureWritable();
         $this->teacher($request);
         $request->validate(['foto_materi' => ['required', 'image', 'mimes:jpg,jpeg,png,webp', 'max:5120']]);
         $request->session()->put('rpp.ai_draft', $ai->draftFromImage($request->file('foto_materi')));
@@ -248,7 +278,6 @@ class GuruRppController extends Controller
 
     public function requestHelp(Request $request): RedirectResponse
     {
-        $this->ensureWritable();
         $this->teacher($request);
         $data = $request->validate(['message' => ['required', 'string', 'max:2000']]);
         $user = $request->user();
@@ -300,9 +329,9 @@ class GuruRppController extends Controller
         return $request->user()->teacher;
     }
 
-    private function ensureWritable(): void
+    private function ensureWritable(?Rpp $record = null): void
     {
-        abort_unless(! config('rpp_sync.enabled'), 403, 'RPP dikelola melalui Project RPP dan hanya dapat dibaca di aplikasi sekolah.');
+        abort_unless(! config('rpp_sync.enabled') || ($record && ! $record->legacy_source_id), 403, 'RPP dikelola melalui Project RPP dan hanya dapat dibaca di aplikasi sekolah.');
     }
 
     private function filename(Rpp $rpp, string $type): string

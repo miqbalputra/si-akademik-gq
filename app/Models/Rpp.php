@@ -10,10 +10,31 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\HasOne;
 use Illuminate\Database\Eloquent\SoftDeletes;
 
-#[Fillable(['diniyyah_class_subject_id', 'diniyyah_teacher_assignment_id', 'teacher_id', 'created_by', 'no_rpp', 'materi', 'alokasi_waktu', 'tujuan_pembelajaran', 'tanggal_pengesahan', 'input_method', 'ai_assisted', 'legacy_source_id', 'legacy_status', 'legacy_metadata', 'source_updated_at', 'source_payload_hash', 'source_synced_at'])]
+#[Fillable(['promes_slot', 'diniyyah_class_subject_id', 'diniyyah_teacher_assignment_id', 'teacher_id', 'created_by', 'no_rpp', 'materi', 'alokasi_waktu', 'tujuan_pembelajaran', 'tanggal_pengesahan', 'input_method', 'ai_assisted', 'legacy_source_id', 'legacy_status', 'legacy_metadata', 'source_updated_at', 'source_payload_hash', 'source_synced_at'])]
 class Rpp extends Model
 {
     use HasFactory, SoftDeletes;
+
+    public static function journalChoices(?int $assignmentId, ?string $slot = null)
+    {
+        return self::query()->whereNotNull('promes_slot')
+            ->where(fn ($q) => $q->where('input_method', '!=', 'upload')->orWhereHas('files'))
+            ->where('diniyyah_teacher_assignment_id', $assignmentId)
+            ->whereHas('teacherAssignment', fn ($q) => $q
+                ->whereColumn('diniyyah_teacher_assignments.teacher_id', 'rpps.teacher_id')
+                ->whereColumn('diniyyah_teacher_assignments.diniyyah_class_subject_id', 'rpps.diniyyah_class_subject_id'))
+            ->when($slot !== null, fn ($q) => $q->where('promes_slot', $slot));
+    }
+
+    protected static function booted(): void
+    {
+        static::updating(function (self $rpp): void {
+            if ($rpp->isDirty(['promes_slot', 'diniyyah_teacher_assignment_id', 'teacher_id', 'diniyyah_class_subject_id'])
+                && DiniyyahClassJournal::withTrashed()->where('rpp_id', $rpp->id)->exists()) {
+                throw \Illuminate\Validation\ValidationException::withMessages(['promes_slot' => 'RPP sudah digunakan di jurnal. Buat RPP baru untuk penugasan atau pekan lain.']);
+            }
+        });
+    }
 
     protected function casts(): array
     {

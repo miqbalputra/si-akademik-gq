@@ -304,7 +304,7 @@
                 function updatePromes() {
                     a.form.querySelectorAll('[data-promes]').forEach(el => {
                         el.hidden = el.dataset.promes !== a.value;
-                        el.querySelector('select').disabled = el.hidden;
+                        el.querySelectorAll('select').forEach(field => field.disabled = el.hidden);
                     });
                 }
                 function apply() {

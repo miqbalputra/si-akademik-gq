@@ -81,6 +81,15 @@ class PromesTest extends TestCase
         $this->post($edit, $data)->assertSessionHasErrors('version');
         $data['version'] = 3;
         $this->post($edit, $data)->assertSessionHasNoErrors();
+        $payload = [
+            'diniyyah_class_subject_id' => $b->diniyyah_class_subject_id, 'materi' => 'Akidah',
+            'alokasi_waktu' => '2 JP', 'tujuan_pembelajaran' => 'Tujuan', 'meetings' => [['isi_kegiatan' => 'Diskusi']],
+            'pengetahuan' => 'Tes', 'keterampilan' => 'Latihan', 'sikap' => 'Observasi',
+        ];
+        $pendingSlot = array_key_first(DiniyyahPromes::sole()->slots());
+        $this->assertNotNull($pendingSlot);
+        $this->post(route('guru.rpp.store'), $payload + ['promes_slot' => $pendingSlot])->assertSessionHasErrors('promes_slot');
+        $this->assertDatabaseMissing('rpps', ['promes_slot' => $pendingSlot]);
         $this->actingAs($kabag)->post($url, ['version' => 4, 'action' => 'approve'])->assertSessionHasNoErrors();
         $slot = array_key_first(DiniyyahPromes::options($a->id));
         $this->assertNotNull($slot);
@@ -93,6 +102,12 @@ class PromesTest extends TestCase
                 $this->assertArrayHasKey('promes_slot', $e->errors());
             }
         }
+        $plan = \App\Models\Rpp::create([
+            'diniyyah_teacher_assignment_id' => $a->id, 'teacher_id' => $a->teacher_id,
+            'diniyyah_class_subject_id' => $a->diniyyah_class_subject_id, 'materi' => 'Akidah',
+            'input_method' => 'manual', 'promes_slot' => $slot,
+        ]);
+        $entry['rpp_id'] = $plan->id;
         $j = DiniyyahClassJournal::create($entry + ['promes_slot' => $slot]);
         $this->assertStringContainsString('1x terlaksana', DiniyyahPromes::options($a->id)[$slot]);
         $this->assertStringContainsString('0x terlaksana', DiniyyahPromes::options($b->id)[$slot]);
@@ -112,7 +127,36 @@ class PromesTest extends TestCase
         $this->actingAs($users['male'], 'web')->get(route('guru.diniyyah-journals.index', $query))->assertOk()->assertSee('0x terlaksana');
         $post = $query + ['session_hour' => '1', 'material' => 'Akidah', 'diniyyah_teacher_assignment_id' => $b->id];
         $this->post(route('guru.diniyyah-journals.store'), $post)->assertSessionHasErrors('promes_slot');
-        $this->post(route('guru.diniyyah-journals.store'), $post + ['promes' => [$b->id => $slot]])->assertSessionHas('success');
+        $post['promes'] = [$b->id => $slot];
+        $this->post(route('guru.diniyyah-journals.store'), $post)->assertSessionHasErrors('rpp_id');
+        $this->post(route('guru.diniyyah-journals.store'), $post + ['rpp' => [$b->id => $plan->id]])->assertSessionHasErrors('rpp_id');
+        config()->set('rpp_sync.enabled', true);
+        $this->get(route('guru.rpp.create'))->assertOk()->assertSee('Pekan dan materi Promes');
+        $this->post(route('guru.rpp.store'), $payload)->assertSessionHasErrors('promes_slot');
+        $this->post(route('guru.rpp.store'), $payload + ['promes_slot' => $slot])->assertSessionHasNoErrors();
+        $own = \App\Models\Rpp::journalChoices($b->id, $slot)->firstOrFail();
+        $legacyRpp = $own->replicate();
+        $legacyRpp->legacy_source_id = 'source-123';
+        $legacyRpp->promes_slot = null;
+        $legacyRpp->save();
+        $this->get(route('guru.rpp.show', $legacyRpp))->assertOk()->assertSee('Hubungkan ke Promes');
+        $this->get(route('guru.rpp.edit', $legacyRpp))->assertForbidden();
+        $this->post(route('guru.rpp.link-promes', $legacyRpp), ['promes_slot' => $slot])->assertSessionHasNoErrors();
+        $this->assertSame($slot, $legacyRpp->fresh()->promes_slot);
+        $this->assertSame('source-123', $legacyRpp->fresh()->legacy_source_id);
+        $this->get(route('guru.diniyyah-journals.index', $query))->assertOk()->assertSee('RPP guru pengampu');
+        $post['rpp'] = [$b->id => $own->id];
+        $wrong = array_keys(DiniyyahPromes::options($b))[1];
+        $this->post(route('guru.diniyyah-journals.store'), array_replace($post, ['promes' => [$b->id => $wrong]]))->assertSessionHasErrors('rpp_id');
+        $this->post(route('guru.diniyyah-journals.store'), $post)->assertSessionHas('success');
+        $this->assertDatabaseHas('diniyyah_class_journals', ['rpp_id' => $own->id, 'promes_slot' => $slot]);
+        $own->update(['legacy_source_id' => 'linked-1']);
+        config(['rpp_sync.source' => 'https://rpp.test', 'rpp_sync.token' => 'test']);
+        \Illuminate\Support\Facades\Http::fake(['rpp.test/*' => \Illuminate\Support\Facades\Http::response([
+            'data' => ['id' => 'linked-1', 'updatedAt' => now()->toIso8601String(), 'deletedAt' => now()->toIso8601String()],
+        ])]);
+        $this->assertFalse(app(\App\Services\RppSyncService::class)->syncEntity('rpp', 'linked-1'));
+        $this->assertFalse($own->fresh()->trashed());
         $this->assertStringContainsString('1x terlaksana', DiniyyahPromes::options($b->id)[$slot]);
         $repeat->delete();
         $j->delete();

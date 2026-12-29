@@ -18,9 +18,9 @@ class RppStorageService
         $path = "uploads/{$rpp->id}/".Str::uuid().'.pdf';
         $contents = file_get_contents($file->getRealPath());
         abort_unless($contents !== false, 422, 'Berkas RPP tidak dapat dibaca.');
-        abort_unless(str_starts_with($contents, '%PDF-'), 422, 'Berkas harus berupa PDF yang valid.');
+        abort_unless(str_starts_with($contents, '%PDF-') && str_contains(substr($contents, -1024), '%%EOF'), 422, 'Berkas harus berupa PDF yang valid.');
 
-        Storage::disk(self::DISK)->put($path, $contents);
+        abort_unless(Storage::disk(self::DISK)->put($path, $contents), 503, 'Penyimpanan RPP gagal. Silakan coba lagi.');
 
         return $rpp->files()->create([
             'kind' => 'upload',
@@ -36,7 +36,7 @@ class RppStorageService
     public function putExport(Rpp $rpp, string $type, string $extension, string $mimeType, string $content, string $hash): array
     {
         $path = "exports/{$rpp->id}/{$type}-{$hash}.{$extension}";
-        Storage::disk(self::DISK)->put($path, $content);
+        abort_unless($content !== '' && Storage::disk(self::DISK)->put($path, $content), 503, 'Penyimpanan ekspor gagal. Silakan coba lagi.');
 
         $export = $rpp->exports()->updateOrCreate(
             ['type' => $type],

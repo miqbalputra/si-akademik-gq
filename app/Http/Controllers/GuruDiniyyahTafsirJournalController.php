@@ -107,6 +107,8 @@ class GuruDiniyyahTafsirJournalController extends Controller
     public function store(Request $request)
     {
         $validated = $request->validate([
+            'rpp' => 'nullable|array',
+            'rpp.*' => 'nullable|integer|min:1',
             'promes' => 'nullable|array',
             'promes.*' => 'nullable|string|max:64',
             'date' => ['required', 'date'],
@@ -197,6 +199,7 @@ class GuruDiniyyahTafsirJournalController extends Controller
                     'session_starts_at' => $group['starts_at'],
                     'session_ends_at' => $group['ends_at'],
                     'promes_slot' => $validated['promes'][$assignment->id] ?? null,
+                    'rpp_id' => $validated['rpp'][$assignment->id] ?? null,
                     'material' => $validated['material'],
                     'jp_count' => 1,
                 ]);

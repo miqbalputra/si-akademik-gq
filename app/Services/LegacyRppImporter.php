@@ -37,7 +37,9 @@ class LegacyRppImporter
         $hasFiles = $source->getSchemaBuilder()->hasTable('rpp_file');
 
         foreach ($source->table('rpp')->orderBy('createdAt')->cursor() as $legacy) {
-            if (Rpp::withTrashed()->where('legacy_source_id', (string) $legacy->id)->exists()) {
+            if (Rpp::withTrashed()->where('legacy_source_id', (string) $legacy->id)->exists()
+                || RppImportRecord::where(['source' => 'rpp-next', 'source_type' => 'rpp',
+                    'source_id' => (string) $legacy->id, 'status' => 'skipped_pdf'])->exists()) {
                 $report['skipped']++;
                 continue;
             }

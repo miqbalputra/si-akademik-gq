@@ -5,12 +5,44 @@ namespace App\Services;
 use App\Models\RppAiSetting;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Validation\ValidationException;
 
 class RppAiService
 {
+    public function discover(string $endpoint, string $key): array
+    {
+        $url = rtrim(trim($endpoint), '/');
+        $parts = parse_url($url);
+        if (! filter_var($url, FILTER_VALIDATE_URL) || ($parts['scheme'] ?? '') !== 'https'
+            || isset($parts['user']) || isset($parts['query']) || isset($parts['fragment'])) {
+            throw ValidationException::withMessages(['data.endpoint' => 'Masukkan URL dasar HTTPS, misalnya https://ollama.com/v1.']);
+        }
+        if (blank($key)) {
+            throw ValidationException::withMessages(['data.api_key' => 'Masukkan API key untuk endpoint ini.']);
+        }
+        try {
+            $response = Http::acceptJson()->withToken(trim($key))->withoutRedirecting()
+                ->timeout(15)->get($url.'/models');
+        } catch (\Illuminate\Http\Client\ConnectionException) {
+            throw ValidationException::withMessages(['data.endpoint' => 'Endpoint tidak dapat dihubungi. Periksa URL dan koneksi.']);
+        }
+        if (in_array($response->status(), [401, 403], true)) {
+            throw ValidationException::withMessages(['data.api_key' => 'Endpoint menolak akses. Periksa API key.']);
+        }
+        $models = $response->json('data') ?? $response->json('models');
+        $ids = collect(is_array($models) ? $models : [])
+            ->map(fn ($item) => is_array($item) ? ($item['id'] ?? $item['name'] ?? null) : $item)
+            ->filter(fn ($id) => is_string($id) && filled($id) && strlen($id) <= 255)
+            ->unique()->sort()->values()->all();
+        if (! $response->successful() || ! $ids) {
+            throw ValidationException::withMessages(['data.endpoint' => 'Daftar model tidak tersedia. Periksa URL dasar dan dukungan /models.']);
+        }
+        return array_combine($ids, $ids);
+    }
+
     public function setting(): RppAiSetting
     {
-        return RppAiSetting::firstOrCreate(['id' => 1], ['enabled' => false]);
+        return RppAiSetting::query()->orderBy('id')->first() ?? new RppAiSetting(['enabled' => false]);
     }
 
     /** @return array{materi:string, alokasi_waktu:string, tujuan_pembelajaran:string, meetings:array<int, array{isi_kegiatan:string}>, pengetahuan:string, keterampilan:string, sikap:string} */
@@ -23,7 +55,7 @@ class RppAiService
 
         $base64 = base64_encode((string) file_get_contents($image->getRealPath()));
         $response = Http::acceptJson()
-            ->withToken($setting->api_key)
+            ->withToken($setting->api_key)->withoutRedirecting()
             ->timeout(90)
             ->post(rtrim($setting->endpoint, '/').'/chat/completions', [
                 'model' => $setting->model,

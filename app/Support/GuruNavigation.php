@@ -68,14 +68,10 @@ class GuruNavigation
         $learning = [];
         if ($teacher) {
             $learning[] = $item('RPP Saya', 'guru.rpp.index', ['guru.rpp.index', 'guru.rpp.show', 'guru.rpp.edit']);
-            if (! config('rpp_sync.enabled')) {
-                $learning[] = $item('Buat RPP', 'guru.rpp.create', ['guru.rpp.create']);
-            }
+            $learning[] = $item('Buat RPP', 'guru.rpp.create', ['guru.rpp.create']);
             $learning[] = $item('Referensi RPP', 'guru.rpp.references', ['guru.rpp.references']);
-            $learning[] = $item('Program Semester Saya', 'guru.rpp.promes', ['guru.rpp.promes'], 'Promes Saya');
-            if (! config('rpp_sync.enabled')) {
-                $learning[] = $item('Sampah RPP', 'guru.rpp.trash', ['guru.rpp.trash']);
-            }
+            $learning[] = $item('Arsip Promes RPP', 'guru.rpp.promes', ['guru.rpp.promes'], 'Promes Saya');
+            $learning[] = $item('Sampah RPP', 'guru.rpp.trash', ['guru.rpp.trash']);
         }
         $history = [];
         if ($teacher) {

@@ -282,6 +282,7 @@ Route::middleware(['auth:web', 'role:guru'])->prefix('guru')->name('guru.')->gro
         Route::get('/sampah', [GuruRppController::class, 'trash'])->name('trash');
         Route::post('/sampah/{rpp}/pulihkan', [GuruRppController::class, 'restore'])->name('restore');
         Route::get('/{rpp}', [GuruRppController::class, 'show'])->name('show');
+        Route::post('/{rpp}/promes', [GuruRppController::class, 'linkPromes'])->name('link-promes');
         Route::get('/{rpp}/edit', [GuruRppController::class, 'edit'])->name('edit');
         Route::put('/{rpp}', [GuruRppController::class, 'update'])->name('update');
         Route::delete('/{rpp}', [GuruRppController::class, 'destroy'])->name('destroy');

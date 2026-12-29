@@ -8,6 +8,7 @@ use App\Models\DiniyyahSubject;
 use App\Models\DiniyyahTeacherAssignment;
 use App\Models\Rpp;
 use App\Models\RppFile;
+use App\Models\RppImportRecord;
 use App\Models\RppPromes;
 use App\Models\RppSyncConflict;
 use App\Models\RppSyncMapping;
@@ -29,6 +30,19 @@ class RppSyncService
     public function syncEntity(string $entity, string $id): bool
     {
         if (! config('rpp_sync.enabled')) return true;
+        // Serialize the canonical read and write even when the target row does not exist yet.
+        if (DB::connection()->getDriverName() === 'pgsql') {
+            return DB::transaction(function () use ($entity, $id): bool {
+                DB::select('SELECT pg_advisory_xact_lock(743210, hashtext(?))', [$entity.':'.$id]);
+                return $this->pullEntity($entity, $id);
+            });
+        }
+
+        return $this->pullEntity($entity, $id);
+    }
+
+    private function pullEntity(string $entity, string $id): bool
+    {
         try {
             match ($entity) {
                 'rpp' => $this->syncRpp($this->detail('rpp', $id)),
@@ -52,7 +66,16 @@ class RppSyncService
 
         do {
             $response = $this->client()->get('/api/integrations/v1/changes', array_filter(['cursor' => $cursor, 'limit' => 100]))->throw()->json();
-            foreach ($response['changes'] ?? [] as $change) {
+            if (! is_array($response) || ! is_array($response['changes'] ?? null)
+                || ! array_is_list($response['changes']) || ! is_bool($response['hasMore'] ?? null)
+                || ! array_key_exists('nextCursor', $response)
+                || ($response['nextCursor'] !== null && ! is_string($response['nextCursor']))
+                || ($response['hasMore'] && (blank($response['nextCursor']) || $response['nextCursor'] === $cursor))) {
+                $message = 'Respons perubahan RPP tidak valid. Periksa URL, token dan pengalihan login di sumber.';
+                $state->update(['last_error' => $message]);
+                throw new RuntimeException($message);
+            }
+            foreach ($response['changes'] as $change) {
                 try {
                     if ($this->syncEntity((string) $change['entity'], (string) $change['id'])) $processed++; else $conflicts++;
                 } catch (RppSyncMappingException $exception) {
@@ -70,7 +93,41 @@ class RppSyncService
     private function syncRpp(array $data): void
     {
         $sourceId = (string) $data['id'];
+        // An explicitly excluded upload must not reappear as an empty RPP on the next reconciliation.
+        if (RppImportRecord::where(['source' => self::SOURCE, 'source_type' => 'rpp',
+            'source_id' => $sourceId, 'status' => 'skipped_pdf'])->exists()) {
+            return;
+        }
         $existing = Rpp::withTrashed()->where('legacy_source_id', $sourceId)->first();
+        // The reviewed import preserves MariaDB millisecond precision in its original metadata.
+        // Replaying a webhook must not recreate meetings or replace archived content.
+        $original = $existing?->legacy_metadata['original'] ?? null;
+        if ($existing && ! $existing->source_payload_hash && isset($original['updatedAt'])) {
+            $sourceTime = Carbon::parse($data['updatedAt']);
+            $snapshotTime = Carbon::parse($original['updatedAt'], 'UTC');
+            if ($sourceTime->lt($snapshotTime)) {
+                throw new RppSyncMappingException('Versi sumber lebih lama dari arsip impor.');
+            }
+            if ($sourceTime->eq($snapshotTime)) {
+                foreach (['materi', 'noRpp', 'alokasiWaktu', 'tujuanPembelajaran', 'metodeInput', 'status'] as $field) {
+                    if (($original[$field] ?? null) !== ($data[$field] ?? null)) {
+                        throw new RppSyncMappingException('Isi RPP berbeda pada versi sumber yang sama.');
+                    }
+                }
+                if ($existing->trashed() !== filled($data['deletedAt'] ?? null)
+                    || $original['guruId'] !== data_get($data, 'guru.id')
+                    || $original['mapelId'] !== data_get($data, 'mapel.id')
+                    || $original['kelasId'] !== data_get($data, 'kelas.id')) {
+                    throw new RppSyncMappingException('Status atau penugasan RPP berbeda pada versi yang sama.');
+                }
+                return;
+            }
+        }
+
+        if ($existing && $existing->promes_slot && \App\Models\DiniyyahClassJournal::withTrashed()->where('rpp_id', $existing->id)->exists()
+            && (($data['deletedAt'] ?? null) || $existing->source_payload_hash !== hash('sha256', json_encode($data, JSON_THROW_ON_ERROR)))) {
+            throw new RppSyncMappingException('Perubahan sumber ditahan karena RPP sudah digunakan dalam jurnal KBM.');
+        }
         if ($data['deletedAt'] ?? null) {
             if ($existing && ! $existing->trashed()) $existing->delete();
             $this->resolveConflict('rpp', $sourceId);
@@ -81,7 +138,8 @@ class RppSyncService
         $sourceUpdatedAt = Carbon::parse((string) $data['updatedAt']);
         $sourceFileId = data_get($data, 'file.id');
         $hasCopiedFile = ! $sourceFileId || $existing?->files()->where('kind', 'source-upload')->exists();
-        if ($existing && $existing->source_updated_at?->gte($sourceUpdatedAt) && $existing->source_payload_hash === $hash && $hasCopiedFile) return;
+        // The payload hash includes updatedAt with milliseconds. SQL timestamps may truncate them.
+        if ($existing && $existing->source_payload_hash === $hash && $hasCopiedFile) return;
 
         $mapping = $this->rppMapping($data);
         $rpp = DB::transaction(function () use ($data, $existing, $mapping, $sourceUpdatedAt, $hash, $sourceId): Rpp {
@@ -120,7 +178,7 @@ class RppSyncService
                 $this->copySourcePdf($rpp, $sourceId, (string) $sourceFileId, $data['file']);
             } catch (\Throwable $exception) {
                 $this->conflict('rpp', $sourceId, 'PDF sumber gagal disalin: '.$exception->getMessage(), ['file_id' => $sourceFileId]);
-                return;
+                throw $exception;
             }
         }
         $this->resolveConflict('rpp', $sourceId);
@@ -137,6 +195,11 @@ class RppSyncService
         }
         $classSubject = $this->classSubjectFor($data['mapel'], $data['kelas']);
         if (! $classSubject) throw new RppSyncMappingException('Mapel/kelas Promes belum dipetakan pada aplikasi sekolah.', ['mapel' => $data['mapel'], 'kelas' => $data['kelas']]);
+        if ($existing && ! $existing->trashed() && $existing->url === $data['url']
+            && $existing->diniyyah_class_subject_id === $classSubject->id
+            && $existing->source_updated_at?->format('Y-m-d H:i:s') === Carbon::parse($data['updatedAt'])->utc()->format('Y-m-d H:i:s')) {
+            return;
+        }
         $promes = $existing ?? RppPromes::withTrashed()->where('diniyyah_class_subject_id', $classSubject->id)->first() ?? new RppPromes();
         $promes->fill(['diniyyah_class_subject_id' => $classSubject->id, 'url' => $data['url'], 'legacy_source_id' => $sourceId, 'source_updated_at' => Carbon::parse($data['updatedAt'])]);
         $promes->save();
@@ -182,22 +245,26 @@ class RppSyncService
             ?? User::query()->whereNotNull('email')->where('email', $sourceUser['email'] ?? null)->first();
     }
 
-    private function classSubjectFor(array $mapel, array $kelas): ?DiniyyahClassSubject
+    public function classSubjectFor(array $mapel, array $kelas): ?DiniyyahClassSubject
     {
         if ($mappedId = $this->mappedId('class_subject', (string) ($mapel['id'] ?? '').'|'.(string) ($kelas['id'] ?? ''))) return DiniyyahClassSubject::find($mappedId);
-        $subject = DiniyyahSubject::query()->whereRaw('lower(name) = ?', [$this->normal((string) ($mapel['namaMapel'] ?? ''))])->first();
-        if (! $subject) return null;
-        $term = ClassroomTerm::query()->with('academicTerm.academicYear')->whereRaw('lower(name) = ?', [$this->normal((string) ($kelas['namaKelas'] ?? ''))])->get()->first(function (ClassroomTerm $term) use ($kelas): bool {
+        $name = $this->normal((string) ($mapel['namaMapel'] ?? ''));
+        $names = in_array($name, ['imla', "imla'", 'imla’'], true) ? ['imla', "imla'", 'imla’'] : [$name];
+        $subjects = DiniyyahSubject::query()->whereIn(DB::raw('lower(name)'), $names)->pluck('id');
+        $year = fn ($value) => preg_replace('/^tahun ajaran\s+/u', '', $this->normal((string) $value));
+        $terms = ClassroomTerm::query()->with('academicTerm.academicYear')->whereRaw('lower(name) = ?', [$this->normal((string) ($kelas['namaKelas'] ?? ''))])->get()->filter(function (ClassroomTerm $term) use ($kelas, $year): bool {
             return (empty($kelas['semester']) || strcasecmp((string) $term->academicTerm?->semester, (string) $kelas['semester']) === 0)
-                && (empty($kelas['tahunAjaran']) || strcasecmp((string) $term->academicTerm?->academicYear?->name, (string) $kelas['tahunAjaran']) === 0);
+                && (empty($kelas['tahunAjaran']) || $year($term->academicTerm?->academicYear?->name) === $year($kelas['tahunAjaran']));
         });
-        return $term ? DiniyyahClassSubject::query()->where('subject_id', $subject->id)->where('classroom_term_id', $term->id)->first() : null;
+        $matches = DiniyyahClassSubject::query()->whereIn('subject_id', $subjects)
+            ->whereIn('classroom_term_id', $terms->modelKeys())->limit(2)->get();
+        return $matches->count() === 1 ? $matches->first() : null;
     }
 
     private function detail(string $entity, string $id): array
     {
         $data = $this->client()->get('/api/integrations/v1/'.$entity.'/'.$id)->throw()->json('data');
-        if (! is_array($data)) throw new RuntimeException('Respons sumber RPP tidak valid.');
+        if (! is_array($data) || ($data['id'] ?? null) !== $id || blank($data['updatedAt'] ?? null)) throw new RuntimeException('Respons sumber RPP tidak valid.');
         return $data;
     }
 
@@ -206,7 +273,7 @@ class RppSyncService
         $source = config('rpp_sync.source');
         $token = config('rpp_sync.token');
         if (! $source || ! $token) throw new RuntimeException('Konfigurasi sumber RPP belum lengkap.');
-        return Http::baseUrl($source)->withToken($token)->acceptJson()->timeout((int) config('rpp_sync.timeout'));
+        return Http::baseUrl($source)->withToken($token)->withoutRedirecting()->acceptJson()->timeout((int) config('rpp_sync.timeout'));
     }
 
     private function sourceUrl(string $path): string { return rtrim((string) config('rpp_sync.source'), '/').$path; }

@@ -84,6 +84,43 @@ class RppFeatureTest extends TestCase
         $this->get($url)->assertOk();
     }
 
+    public function test_ai_reads_the_admin_setting_without_creating_empty_records(): void
+    {
+        $service = app(\App\Services\RppAiService::class);
+        $this->assertFalse($service->setting()->enabled);
+        $this->assertDatabaseCount('rpp_ai_settings', 0);
+        $setting = new \App\Models\RppAiSetting(['enabled' => true, 'model' => 'uji']);
+        $setting->id = 17;
+        $setting->save();
+        $this->assertTrue($service->setting()->is($setting));
+        $this->assertDatabaseCount('rpp_ai_settings', 1);
+    }
+
+    public function test_failed_pdf_storage_leaves_no_upload_or_export_records(): void
+    {
+        $ctx = $this->context();
+        $payload = ['input_method' => 'upload', 'diniyyah_class_subject_id' => $ctx['classSubject']->id];
+        $this->actingAs($ctx['user']);
+        $this->post(route('guru.rpp.store'), $payload + [
+            'file' => \Illuminate\Http\UploadedFile::fake()->createWithContent('rusak.pdf', '%PDF-1.4 truncated'),
+        ])->assertStatus(422);
+        Storage::shouldReceive('disk')->with('rpp')->twice()->andReturnSelf();
+        Storage::shouldReceive('put')->twice()->andReturnFalse();
+        $this->post(route('guru.rpp.store'), $payload + [
+            'file' => \Illuminate\Http\UploadedFile::fake()->createWithContent('uji.pdf', "%PDF-1.4\n%%EOF"),
+        ])->assertStatus(503);
+        $this->assertDatabaseCount('rpps', 0);
+        $this->assertDatabaseCount('rpp_files', 0);
+        $rpp = $this->makeRpp($ctx);
+        try {
+            app(\App\Services\RppStorageService::class)->putExport($rpp, 'pdf', 'pdf', 'application/pdf', 'data', 'hash');
+            $this->fail('Ekspor harus gagal jika berkas tidak tersimpan.');
+        } catch (\Symfony\Component\HttpKernel\Exception\HttpException $exception) {
+            $this->assertSame(503, $exception->getStatusCode());
+        }
+        $this->assertDatabaseCount('rpp_exports', 0);
+    }
+
     public function test_soft_deleted_rpp_can_be_restored_by_owner(): void
     {
         $ctx = $this->context();
