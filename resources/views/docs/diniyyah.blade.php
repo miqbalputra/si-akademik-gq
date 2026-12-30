@@ -5,31 +5,57 @@
 @media screen and (max-width:760px){section{min-height:auto;padding:26px 20px;margin-bottom:12px}body{font-size:16px}nav{padding:14px 18px}header,footer,.tag{font-size:11px}h1,h2{font-size:30px}.step{padding:13px;gap:12px}.step strong,h3{font-size:18px}.split{grid-template-columns:1fr}td,th{padding:9px 6px}footer{margin-top:19px}header{margin-bottom:22px}}
 @page{size:A4;margin:0}
 @media print{body{font-size:15.6px;line-height:1.4}header{margin-bottom:23px}article{padding:14px 0}aside{margin:17px 0;padding:14px 18px}td,th{padding:9px 11px}.step{padding:13px 18px}h2{font-size:36px}nav{display:none}body{background:white;print-color-adjust:exact;-webkit-print-color-adjust:exact}section{margin:0;height:296.8mm;min-height:0;break-after:page}section:last-child{break-after:auto}}
-</style>
-<nav><a href="/docs">← Daftar panduan</a><button onclick="navigator.clipboard.writeText(location.href).then(()=>this.textContent='Tautan disalin').catch(()=>prompt('Salin tautan',location.href))">Salin tautan</button><a href="/panduan/Promes-RPP-Jurnal-KBM.pdf?v=d44b3f9" download>Unduh PDF ↓</a></nav>
+.diagram svg{display:block;width:100%;max-width:560px;margin:auto}.jump{display:flex;justify-content:space-evenly;gap:10px;margin-top:15px;font-size:15px}@media screen and (max-width:500px){.diagram{margin-inline:-14px}}@media print{.diagram svg{width:435px}.jump{display:none}}</style>
+<nav><a href="/docs">← Daftar panduan</a><button onclick="navigator.clipboard.writeText(location.href).then(()=>this.textContent='Tautan disalin').catch(()=>prompt('Salin tautan',location.href))">Salin tautan</button><a href="/panduan/Promes-RPP-Jurnal-KBM.pdf?v=alur-05" download>Unduh PDF ↓</a></nav>
 <main>
 <section>
 <header><span>Griya Qur’an</span><span>Bidang Diniyyah</span></header>
 <div class="tag">Panduan untuk Kepala Bagian Diniyyah</div>
 <h1>Dari Promes ke Jurnal KBM</h1>
-<p>Guru merencanakan materi per pekan dalam Program Semester (Promes), menyiapkan Rencana Pelaksanaan Pembelajaran (RPP), lalu mencatat kegiatan belajar mengajar (KBM) yang benar-benar berlangsung.</p>
-<div class="flow">
-<div class="step"><b>01</b><div><strong>Kabag menunjuk guru penyusun</strong>Guru mengisi formulir atau mengunggah Excel, lalu meninjau dan mengajukan Promes.</div></div>
-<div class="arrow">↓</div>
-<div class="step dark"><b>02</b><div><strong>Kabag meninjau Promes</strong>Jika perlu revisi, kembalikan kepada penyusun untuk diperbaiki dan diajukan kembali.</div></div>
-<div class="arrow">↓ <small>Jika disetujui</small></div>
-<div class="step"><b>03</b><div><strong>Guru menyiapkan RPP</strong>Pilih kelas, mata pelajaran, dan pekan Promes. Buat RPP secara manual, dengan bantuan AI, atau unggah PDF.</div></div>
-<div class="arrow">↓</div>
-<div class="step"><b>04</b><div><strong>Guru mengisi Jurnal KBM</strong>Pilih pekan Promes dan RPP yang sesuai. Catat materi aktual, jam pelajaran, dan presensi.</div></div>
-<div class="arrow">↓</div>
-<div class="step dark"><b>05</b><div><strong>Kabag memantau realisasi per kelas</strong>Bandingkan catatan jurnal dengan rencana tiap pekan.</div></div>
-</div>
-<aside><strong>Kapan aturan ini berlaku?</strong><br>Promes dan RPP wajib untuk kelas dengan pemetaan mustawa pada semester yang dimulai 1 Januari 2027 atau sesudahnya. Jurnal periode lama tetap dapat diakses tanpa mengisi ulang kedua pilihan tersebut.</aside>
-<footer><span>Alur pembelajaran</span><span>01 / 04</span></footer>
+<p>Guru menyusun Program Semester (Promes) secara manual atau lewat Excel. Setelah Kabag menyetujui Promes, guru membuat Rencana Pelaksanaan Pembelajaran (RPP) dan mencatat kegiatan belajar mengajar (KBM) di jurnal.</p>
+<div class="diagram"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 560 842" role="img" aria-label="Guru penyusun memilih cara manual atau Excel. Tinjau hasil, simpan draf bila belum lengkap atau ajukan ACC. Revisi kembali ke formulir. Promes disetujui dilanjutkan ke RPP dan Jurnal KBM." font-family="Segoe UI,Arial,sans-serif" font-weight="600" text-anchor="middle">
+<defs><marker id="arah" markerWidth="8" markerHeight="8" refX="6" refY="4" orient="auto"><path d="M1 1L6 4L1 7" fill="none" stroke="#acc1d3" stroke-width="1.3"/></marker></defs>
+<rect width="560" height="842" fill="#101923" rx="22"/>
+<g stroke="#acc1d3" stroke-width="2" fill="none" marker-end="url(#arah)"><path d="M280 66V82H145Q135 82 135 92V103"/><path d="M280 82H415Q425 82 425 92V103"/><path d="M425 169V197"/><path d="M135 169V197"/><path d="M135 261V270Q135 280 145 280H220V303"/><path d="M425 261V270Q425 280 415 280H340V303"/><path d="M280 355V392"/><path d="M172 420H92Q82 420 82 430V490"/><path d="M82 549V584Q82 595 70 595H30Q18 595 18 584V340Q18 330 30 330H145"/><path d="M280 447V502"/><path d="M280 552V593"/><path d="M389 620H520Q540 620 540 600V340Q540 330 529 330H415"/><path d="M280 647V697"/><path d="M280 747V763H146V785"/><path d="M255 806H303"/></g>
+<g transform="translate(100 18)"><rect width="360" height="48" rx="16" fill="#092844" stroke="#255277" stroke-width="1.6" /><text x="180" y="30" font-size="18" fill="#90ceff">Kabag menunjuk guru penyusun</text></g>
+<g transform="translate(17 106)"><rect width="236" height="63" rx="16" fill="#092844" stroke="#255277" stroke-width="1.6" /><text x="118" y="26" font-size="18" fill="#90ceff">Manual</text><text x="118" y="49" font-size="18" fill="#deedfa">Buka formulir Promes</text></g>
+<g transform="translate(307 106)"><rect width="236" height="63" rx="16" fill="#092844" stroke="#255277" stroke-width="1.6" /><text x="118" y="26" font-size="18" fill="#90ceff">Excel</text><text x="118" y="49" font-size="18" fill="#deedfa">Unduh template</text></g>
+<g transform="translate(17 200)"><rect width="236" height="61" rx="16" fill="#092844" stroke="#255277" stroke-width="1.6" /><text x="118" y="25" font-size="18" fill="#90ceff">Isi JP, tujuan, bab</text><text x="118" y="48" font-size="18" fill="#deedfa">dan materi di aplikasi</text></g>
+<g transform="translate(307 200)"><rect width="236" height="61" rx="16" fill="#092844" stroke="#255277" stroke-width="1.6" /><text x="118" y="25" font-size="18" fill="#90ceff">Isi sel kuning, lalu</text><text x="118" y="48" font-size="18" fill="#deedfa">unggah file Excel</text></g>
+<g transform="translate(148 306)"><rect width="264" height="49" rx="16" fill="#092844" stroke="#255277" stroke-width="1.6" /><text x="132" y="30.5" font-size="18" fill="#90ceff">Tinjau dan edit isian</text></g>
+<g transform="translate(174 395)"><rect width="212" height="52" rx="16" fill="#101923" stroke="#6bbdff" stroke-width="1.6" stroke-dasharray="4 4"/><text x="106" y="32" font-size="18" fill="#90ceff">Sudah lengkap?</text></g>
+<g transform="translate(44 444)"><rect width="76" height="28" rx="14" fill="#101923" stroke="#6bbdff" stroke-width="1.6" /><text x="38" y="20" font-size="16" fill="#90ceff">Belum</text></g>
+<g transform="translate(33 493)"><rect width="115" height="56" rx="16" fill="#092844" stroke="#255277" stroke-width="1.6" /><text x="57.5" y="22.5" font-size="18" fill="#90ceff">Simpan</text><text x="57.5" y="45.5" font-size="18" fill="#deedfa">draf</text></g>
+<g transform="translate(254 460)"><rect width="52" height="28" rx="14" fill="#101923" stroke="#6bbdff" stroke-width="1.6" /><text x="26" y="20" font-size="16" fill="#90ceff">Ya</text></g>
+<g transform="translate(176 505)"><rect width="208" height="47" rx="16" fill="#092844" stroke="#255277" stroke-width="1.6" /><text x="104" y="29.5" font-size="18" fill="#90ceff">Ajukan untuk ACC</text></g>
+<g transform="translate(169 596)"><rect width="222" height="51" rx="16" fill="#101923" stroke="#6bbdff" stroke-width="1.6" stroke-dasharray="4 4"/><text x="111" y="31.5" font-size="18" fill="#90ceff">Kabag menyetujui?</text></g>
+<g transform="translate(418 606)"><rect width="83" height="28" rx="14" fill="#101923" stroke="#6bbdff" stroke-width="1.6" /><text x="41.5" y="20" font-size="16" fill="#90ceff">Revisi</text></g>
+<g transform="translate(254 658)"><rect width="52" height="28" rx="14" fill="#101923" stroke="#6bbdff" stroke-width="1.6" /><text x="26" y="20" font-size="16" fill="#90ceff">Ya</text></g>
+<g transform="translate(155 700)"><rect width="250" height="47" rx="16" fill="#09483f" stroke="#5bd9bf" stroke-width="1.6" /><text x="125" y="29.5" font-size="18" fill="#95f5dc">Promes disetujui</text></g>
+<g transform="translate(37 788)"><rect width="218" height="38" rx="16" fill="#09483f" stroke="#5bd9bf" stroke-width="1.6" /><text x="109" y="25" font-size="18" fill="#95f5dc">Guru membuat RPP</text></g>
+<g transform="translate(306 788)"><rect width="217" height="38" rx="16" fill="#09483f" stroke="#5bd9bf" stroke-width="1.6" /><text x="108.5" y="25" font-size="18" fill="#95f5dc">Isi Jurnal KBM</text></g>
+</svg></div>
+<div class="jump"><a href="#manual">1 · Isi manual</a><a href="#excel">2 · Gunakan Excel</a></div><aside><strong>Kapan aturan ini berlaku?</strong><br>Promes dan RPP wajib untuk kelas dengan pemetaan mustawa pada semester yang dimulai 1 Januari 2027 atau sesudahnya. Jurnal periode lama tetap dapat diakses tanpa mengisi ulang kedua pilihan tersebut.</aside>
+<footer><span>Alur pembelajaran</span><span>01 / 05</span></footer>
 </section>
-<section>
+<section id="manual">
 <header><span>Griya Qur’an</span><span>Bidang Diniyyah</span></header>
-<div class="tag">Panduan guru penyusun · Excel</div>
+<div class="tag">Cara 1 · Langsung di aplikasi</div>
+<h2>Mengisi Promes secara manual</h2>
+<p>Guru dapat menyusun seluruh Promes dari HP atau laptop tanpa mengunduh Excel. Kabag perlu menunjuk guru penyusun terlebih dahulu.</p>
+<article><h3>1. Buka formulir penugasan</h3><p>Masuk ke akun guru, buka <b>Program Semester</b>, lalu pilih semester. Cari mustawa dan mata pelajaran yang ditugaskan. Saat statusnya <b>Draf</b> atau <b>Perlu revisi</b>, buka <b>Isi program semester</b>.</p></article>
+<article><h3>2. Tentukan jam dan tujuan pembelajaran</h3><p>Pilih 1 atau 2 jam pelajaran (JP) per pekan. Tuliskan kemampuan yang diharapkan pada akhir semester. Misalnya, “Santri dapat menjelaskan syarat wudhu dan mempraktikkannya dengan urutan yang benar.”</p></article>
+<article><h3>3. Isi bab dan materi setiap pekan efektif</h3><p>Ikuti kalender di formulir. Bab boleh sama selama beberapa pekan. Jelaskan materi khusus setiap pekan di kolom berikutnya. Pekan libur dan ujian sudah ditandai otomatis.</p>
+<table><tr><th>Pekan</th><th>Pokok materi / BAB</th><th>Materi</th></tr>
+<tr><td>Januari · P2</td><td>Thaharah</td><td>Mengenal air untuk bersuci</td></tr>
+<tr><td>Januari · P3</td><td>Thaharah</td><td>Mempraktikkan wudhu</td></tr></table></article>
+<article><h3>4. Simpan draf atau ajukan ke Kabag</h3><p>Belum selesai? Tekan <b>Simpan draf</b> sebelum keluar. Untuk melanjutkan, buka kembali penugasan yang sama. Setelah semua isian lengkap, periksa kembali dan tekan <b>Ajukan untuk ACC</b>.</p>
+<p>Selama <b>Menunggu ACC</b>, isian terkunci. Jika Kabag meminta revisi, baca catatan peninjau, perbaiki isian, lalu ajukan kembali.</p></article>
+<aside><strong>Boleh berganti cara?</strong> Ya. Simpan draf sebelum mengunduh template agar isian terbaru ikut masuk. Setelah mengunggah Excel, guru juga bisa menyunting hasilnya langsung di formulir.</aside>
+<footer><span>Pengisian manual</span><span>02 / 05</span></footer></section>
+<section id="excel">
+<header><span>Griya Qur’an</span><span>Bidang Diniyyah</span></header>
+<div class="tag">Cara 2 · Template Excel</div>
 <h2>Mengisi Promes lewat Excel</h2>
 <p>Di akun guru, buka <b>Program Semester</b> dan pilih semester yang sesuai. Tombol Excel hanya muncul untuk guru yang ditunjuk pada mapel dan mustawa tersebut, saat statusnya <b>Draf</b> atau <b>Perlu revisi</b>.</p>
 <div class="flow">
@@ -44,7 +70,7 @@
 <div class="arrow">↓</div>
 <div class="step dark"><b>04</b><div><strong>Simpan atau ajukan</strong>Pilih <em>Simpan draf</em> bila belum selesai. Jika semua pekan efektif sudah lengkap, tekan <em>Ajukan untuk ACC</em>. Kabag dapat menyetujui atau mengembalikan untuk revisi.</div></div>
 <aside class="gold"><strong>Gunakan template terbaru.</strong> Hindari rumus dan jangan mengubah urutan baris. Setelah draf berubah, unduh ulang template. Saat menyimpan, sel kosong ikut menggantikan isian lama.</aside>
-<footer><span>Unduh, isi, dan tinjau</span><span>02 / 04</span></footer>
+<footer><span>Unduh, isi, dan tinjau</span><span>03 / 05</span></footer>
 </section>
 <section>
 <header><span>Griya Qur’an</span><span>Bidang Diniyyah</span></header>
@@ -66,7 +92,7 @@
 </tbody></table>
 <p>Hanya Admin yang mengatur alamat layanan AI, kunci API, dan model.</p></article>
 <aside class="gold"><strong>Apakah RPP perlu persetujuan kedua?</strong><br>Tidak. Persetujuan wajib ada pada Promes. Setelah RPP tersimpan dan sesuai dengan penugasan serta pekan Promes, guru dapat memilihnya di jurnal.</aside>
-<footer><span>Perencanaan dan persetujuan</span><span>03 / 04</span></footer>
+<footer><span>Perencanaan dan persetujuan</span><span>04 / 05</span></footer>
 </section>
 <section>
 <header><span>Griya Qur’an</span><span>Bidang Diniyyah</span></header>
@@ -83,6 +109,6 @@
 <article><h3>Jika pekan Promes tidak muncul</h3><p>Periksa semester, mustawa, dan mata pelajaran. Pastikan Kabag telah menyetujui Promes. Draf dan Promes yang masih menunggu persetujuan belum bisa dipilih.</p></article>
 <article><h3>Jika RPP tidak muncul atau jurnal gagal disimpan</h3><p>Periksa guru pengampu, kelas, mata pelajaran, dan pekan. Untuk RPP lama, hubungkan dahulu dengan pekan Promes yang tepat. Untuk unggahan PDF, pastikan berkas tersedia. Jika belum ada RPP yang sesuai, guru perlu membuatnya dahulu.</p></article>
 <article><h3>Bagaimana dengan RPP lama?</h3><p>Aplikasi sekolah menerima perubahan dari aplikasi RPP lama secara otomatis dan memeriksanya kembali secara berkala. Guru dapat mencari RPP yang sudah ada sebelum membuat dokumen baru. Tersedia juga fitur duplikasi, ekspor PDF, berbagi tautan, dan pemulihan dari tempat sampah.</p></article>
-<aside><strong>Fokus pemantauan Kabag</strong><br>Sistem memeriksa kecocokan pilihan. Kabag tetap perlu membaca materi aktual dan membandingkannya dengan tujuan RPP. Jika suatu kelas tertinggal, konfirmasikan penyebabnya kepada guru pengampu.</aside>
-<footer><span>Jurnal dan pemantauan</span><span>04 / 04</span></footer>
+<aside><strong>Fokus pemantauan Kabag</strong><br>Sistem memeriksa kecocokan pilihan. Kabag memantau progres tiap kelas dengan membaca materi aktual dan membandingkannya dengan tujuan RPP. Jika suatu kelas tertinggal, konfirmasikan penyebabnya kepada guru pengampu.</aside>
+<footer><span>Jurnal dan pemantauan</span><span>05 / 05</span></footer>
 </section></main></html>
