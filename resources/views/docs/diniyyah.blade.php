@@ -5,8 +5,8 @@
 @media screen and (max-width:760px){section{min-height:auto;padding:26px 20px;margin-bottom:12px}body{font-size:16px}nav{padding:14px 18px}header,footer,.tag{font-size:11px}h1,h2{font-size:30px}.step{padding:13px;gap:12px}.step strong,h3{font-size:18px}.split{grid-template-columns:1fr}td,th{padding:9px 6px}footer{margin-top:19px}header{margin-bottom:22px}}
 @page{size:A4;margin:0}
 @media print{body{font-size:15.6px;line-height:1.4}header{margin-bottom:23px}article{padding:14px 0}aside{margin:17px 0;padding:14px 18px}td,th{padding:9px 11px}.step{padding:13px 18px}h2{font-size:36px}nav{display:none}body{background:white;print-color-adjust:exact;-webkit-print-color-adjust:exact}section{margin:0;height:296.8mm;min-height:0;break-after:page}section:last-child{break-after:auto}}
-.diagram svg{display:block;width:100%;max-width:620px;margin:auto}.jump{display:flex;justify-content:space-evenly;gap:10px;margin-top:15px;font-size:15px}@media screen and (max-width:500px){.diagram{margin-inline:-14px}}@media print{.diagram svg{width:450px}.jump{display:none}}.zoom{display:none}@media screen and (max-width:660px){.zoom{display:block;margin:14px auto 0}.diagram.big{overflow:auto}.diagram.big svg{width:620px}}</style>
-<nav><a href="/docs">← Daftar panduan</a><button onclick="navigator.clipboard.writeText(location.href).then(()=>this.textContent='Tautan disalin').catch(()=>prompt('Salin tautan',location.href))">Salin tautan</button><a href="/panduan/Promes-RPP-Jurnal-KBM.pdf?v=peran-05" download>Unduh PDF ↓</a></nav>
+.diagram svg{display:block;width:100%;max-width:620px;margin:auto}.jump{display:flex;justify-content:space-evenly;gap:10px;margin-top:15px;font-size:15px}@media screen and (max-width:500px){.diagram{margin-inline:-14px}}@media print{.diagram svg{width:450px}.jump{display:none}}.zoom{display:none}@media screen and (max-width:660px){.zoom{display:block;margin:14px auto 0}.diagram.big{overflow:auto}.diagram.big svg{width:620px}}.jump{flex-wrap:wrap;gap:12px}.rpp-chart svg{max-width:770px}.rpp-chart.big svg{width:770px}.rpp-chart.big{overflow:auto}@media print{.rpp-chart svg{width:535px}}@media screen and (min-width:661px) and (max-width:820px){#rpp-jurnal .zoom{display:block;margin:12px auto}}@media screen and (min-width:821px){.rpp-chart.big svg{width:100%}}</style>
+<nav><a href="/docs">← Daftar panduan</a><button onclick="navigator.clipboard.writeText(location.href).then(()=>this.textContent='Tautan disalin').catch(()=>prompt('Salin tautan',location.href))">Salin tautan</button><a href="/panduan/Promes-RPP-Jurnal-KBM.pdf?v=rpp-06" download>Unduh PDF ↓</a></nav>
 <main>
 <section>
 <header><span>Griya Qur’an</span><span>Bidang Diniyyah</span></header>
@@ -38,8 +38,8 @@
 <g transform="translate(113 809)"><rect width="222" height="58" rx="14" fill="#092844" stroke="#4389bd" stroke-width="1.6" /><text x="111" y="35" font-size="18" fill="#91d1ff">8. Isi Jurnal KBM</text></g>
 <g transform="translate(406 797)"><rect width="198" height="82" rx="14" fill="#09483f" stroke="#65ddbe" stroke-width="1.6" /><text x="99" y="25" font-size="18" fill="#a6f6de">9. Pantau realisasi</text><text x="99" y="47" font-size="18" fill="#a6f6de">pembelajaran</text><text x="99" y="69" font-size="18" fill="#a6f6de">tiap kelas</text></g>
 </svg></div>
-<button class="zoom" type="button" aria-controls="alur" aria-expanded="false" onclick="const big=document.getElementById('alur').classList.toggle('big');this.setAttribute('aria-expanded',big);this.textContent=big?'Perkecil diagram':'Perbesar diagram'">Perbesar diagram</button><div class="jump"><a href="#manual">1 · Isi manual</a><a href="#excel">2 · Gunakan Excel</a></div><aside><strong>Kapan aturan ini berlaku?</strong><br>Promes dan RPP wajib untuk kelas dengan pemetaan mustawa pada semester yang dimulai 1 Januari 2027 atau sesudahnya. Jurnal periode lama tetap dapat diakses tanpa mengisi ulang kedua pilihan tersebut.</aside>
-<footer><span>Alur pembelajaran</span><span>01 / 05</span></footer>
+<button class="zoom" type="button" aria-controls="alur" aria-expanded="false" onclick="const big=document.getElementById('alur').classList.toggle('big');this.setAttribute('aria-expanded',big);this.textContent=big?'Perkecil diagram':'Perbesar diagram'">Perbesar diagram</button><div class="jump"><a href="#manual">1 · Isi manual</a><a href="#excel">2 · Gunakan Excel</a><a href="#rpp-jurnal">3 · RPP ke jurnal</a></div><aside><strong>Kapan aturan ini berlaku?</strong><br>Promes dan RPP wajib untuk kelas dengan pemetaan mustawa pada semester yang dimulai 1 Januari 2027 atau sesudahnya. Jurnal periode lama tetap dapat diakses tanpa mengisi ulang kedua pilihan tersebut.</aside>
+<footer><span>Alur pembelajaran</span><span>01 / 06</span></footer>
 </section>
 <section id="manual">
 <header><span>Griya Qur’an</span><span>Bidang Diniyyah</span></header>
@@ -55,7 +55,7 @@
 <article><h3>4. Simpan draf atau ajukan ke Kabag</h3><p>Belum selesai? Tekan <b>Simpan draf</b> sebelum keluar. Untuk melanjutkan, buka kembali penugasan yang sama. Setelah semua isian lengkap, periksa kembali dan tekan <b>Ajukan untuk ACC</b>.</p>
 <p>Selama <b>Menunggu ACC</b>, isian terkunci. Jika Kabag meminta revisi, baca catatan peninjau, perbaiki isian, lalu ajukan kembali.</p></article>
 <aside><strong>Boleh berganti cara?</strong> Ya. Simpan draf sebelum mengunduh template agar isian terbaru ikut masuk. Setelah mengunggah Excel, guru juga bisa menyunting hasilnya langsung di formulir.</aside>
-<footer><span>Pengisian manual</span><span>02 / 05</span></footer></section>
+<footer><span>Pengisian manual</span><span>02 / 06</span></footer></section>
 <section id="excel">
 <header><span>Griya Qur’an</span><span>Bidang Diniyyah</span></header>
 <div class="tag">Cara 2 · Template Excel</div>
@@ -73,7 +73,7 @@
 <div class="arrow">↓</div>
 <div class="step dark"><b>04</b><div><strong>Simpan atau ajukan</strong>Pilih <em>Simpan draf</em> bila belum selesai. Jika semua pekan efektif sudah lengkap, tekan <em>Ajukan untuk ACC</em>. Kabag dapat menyetujui atau mengembalikan untuk revisi.</div></div>
 <aside class="gold"><strong>Gunakan template terbaru.</strong> Hindari rumus dan jangan mengubah urutan baris. Setelah draf berubah, unduh ulang template. Saat menyimpan, sel kosong ikut menggantikan isian lama.</aside>
-<footer><span>Unduh, isi, dan tinjau</span><span>03 / 05</span></footer>
+<footer><span>Unduh, isi, dan tinjau</span><span>03 / 06</span></footer>
 </section>
 <section>
 <header><span>Griya Qur’an</span><span>Bidang Diniyyah</span></header>
@@ -89,14 +89,43 @@
 <article><h3>1. Periksa Promes sebelum menyetujui</h3><p>Kabag menunjuk penyusun. Guru menyimpan draf, melengkapi bab dan materi sesuai kalender, lalu mengajukannya. Saat statusnya <b>Menunggu ACC</b>, Kabag dapat menyetujui atau meminta revisi. Hanya Promes berstatus <b>Disetujui</b> yang dapat dipilih guru.</p></article>
 <article><h3>2. Buat Rencana Pelaksanaan Pembelajaran (RPP)</h3>
 <table><thead><tr><th>Metode</th><th>Langkah guru</th></tr></thead><tbody>
-<tr><td>Manual</td><td>Isi materi, alokasi waktu, tujuan, kegiatan untuk 1–12 pertemuan, serta penilaian pengetahuan dan keterampilan.</td></tr>
-<tr><td>Bantuan AI</td><td>Unggah foto materi hingga 5 MB. Periksa isi draf, sesuaikan dengan kelas, lalu simpan.</td></tr>
-<tr><td>Unggah PDF</td><td>Pilih dokumen RPP yang sudah dibuat, maksimal 10 MB. Berkas harus tersedia agar dapat dipilih di jurnal.</td></tr>
+<tr><td>Manual</td><td>Isi materi, alokasi waktu, tujuan, kegiatan untuk 1–12 pertemuan, serta penilaian pengetahuan, keterampilan, dan sikap.</td></tr>
+<tr><td>Bantuan AI</td><td>Unggah foto materi (JPG, PNG atau WebP, maks. 5 MB). Tekan <b>Buat Draft AI</b>, lalu periksa dan lengkapi isinya.</td></tr>
+<tr><td>Unggah PDF</td><td>Pilih <b>Unggah PDF RPP</b> (maks. 10 MB). Berkas disimpan sebagai dokumen asli. Perbaiki PDF sebelum mengunggah.</td></tr>
 </tbody></table>
 <p>Hanya Admin yang mengatur alamat layanan AI, kunci API, dan model.</p></article>
 <aside class="gold"><strong>Apakah RPP perlu persetujuan kedua?</strong><br>Tidak. Persetujuan wajib ada pada Promes. Setelah RPP tersimpan dan sesuai dengan penugasan serta pekan Promes, guru dapat memilihnya di jurnal.</aside>
-<footer><span>Perencanaan dan persetujuan</span><span>04 / 05</span></footer>
+<footer><span>Perencanaan dan persetujuan</span><span>04 / 06</span></footer>
 </section>
+<section id="rpp-jurnal">
+<header><span>Griya Qur’an</span><span>Bidang Diniyyah</span></header>
+<div class="tag">Alur guru pengampu dan Kabag Diniyyah</div>
+<h2>Dari RPP ke Jurnal KBM</h2>
+<p>Mulai dari kanan atas. Setelah Kabag menyetujui Promes, guru pengampu memilih <b>satu</b> dari tiga cara membuat RPP. Ketiganya berakhir di formulir jurnal yang sama.</p>
+<div class="diagram rpp-chart" id="alur-rpp"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 770 940" role="img" aria-label="Kabag menyetujui Promes. Guru pengampu membuat RPP manual, dengan draf AI atau unggahan PDF, lalu menyimpan RPP. Guru memilih pekan dan RPP yang sesuai, mencatat materi serta presensi, dan menyimpan jurnal. Kabag memantau realisasi per kelas." font-family="Segoe UI,Arial,sans-serif" font-weight="600" text-anchor="middle">
+<defs><marker id="panahRpp" markerWidth="8" markerHeight="8" refX="6" refY="4" orient="auto"><path d="M1 1L6 4L1 7" fill="none" stroke="#c1d4e3" stroke-width="1.3"/></marker></defs>
+<rect width="770" height="940" fill="#101923" rx="20"/><rect x="541" width="229" height="940" fill="#092923" rx="20"/>
+<path d="M539 12V927" stroke="#457377" stroke-dasharray="5 5"/>
+<g stroke="#c1d4e3" stroke-width="2" fill="none" stroke-linejoin="round" marker-end="url(#panahRpp)"><path d="M550 111H461"/><path d="M272 146V189"/><path d="M272 166H99V189"/><path d="M272 166H445V189"/><path d="M99 353V375H188V395"/><path d="M272 353V395"/><path d="M445 353V375H356V395"/><path d="M272 469V508"/><path d="M272 565V605"/><path d="M272 681V717"/><path d="M408 748H453V683"/><path d="M453 606V587H358V605"/><path d="M272 777V829"/><path d="M431 875H549"/></g>
+<g transform="translate(13 12)"><rect width="512" height="48" rx="14" fill="#17629b" stroke="#4389bd" stroke-width="1.8" /><text x="256" y="31" font-size="23" fill="#f5fbff">Guru pengampu</text></g><g transform="translate(552 12)"><rect width="206" height="48" rx="14" fill="#08735f" stroke="#65ddbe" stroke-width="1.8" /><text x="103" y="31" font-size="23" fill="#f5fbff">Kabag Diniyyah</text></g>
+<g transform="translate(552 76)"><rect width="206" height="70" rx="14" fill="#09483f" stroke="#65ddbe" stroke-width="1.8" /><text x="103" y="29.5" font-size="20" fill="#a6f6de">1. Setujui</text><text x="103" y="54.5" font-size="18" fill="#a6f6de">Promes</text></g>
+<g transform="translate(86 76)"><rect width="372" height="70" rx="14" fill="#092844" stroke="#4389bd" stroke-width="1.8" /><text x="186" y="29.5" font-size="20" fill="#91d1ff">2. Buka menu RPP</text><text x="186" y="54.5" font-size="18" fill="#f5fbff">Pilih satu cara pembuatan</text></g>
+<g transform="translate(17 192)"><rect width="164" height="161" rx="14" fill="#092844" stroke="#4389bd" stroke-width="1.8" /><text x="82" y="37.5" font-size="20" fill="#91d1ff">Manual</text><text x="82" y="62.5" font-size="18" fill="#f5fbff">Tulis materi,</text><text x="82" y="87.5" font-size="18" fill="#f5fbff">waktu, tujuan,</text><text x="82" y="112.5" font-size="18" fill="#f5fbff">kegiatan dan</text><text x="82" y="137.5" font-size="18" fill="#f5fbff">penilaian</text></g>
+<g transform="translate(190 192)"><rect width="164" height="161" rx="14" fill="#092844" stroke="#4389bd" stroke-width="1.8" /><text x="82" y="37.5" font-size="20" fill="#91d1ff">Bantuan AI</text><text x="82" y="62.5" font-size="18" fill="#f5fbff">Unggah foto</text><text x="82" y="87.5" font-size="18" fill="#f5fbff">maks. 5 MB.</text><text x="82" y="112.5" font-size="18" fill="#f5fbff">Buat draf, cek</text><text x="82" y="137.5" font-size="18" fill="#f5fbff">dan perbaiki</text></g>
+<g transform="translate(363 192)"><rect width="164" height="161" rx="14" fill="#092844" stroke="#4389bd" stroke-width="1.8" /><text x="82" y="37.5" font-size="20" fill="#91d1ff">Unggah PDF</text><text x="82" y="62.5" font-size="18" fill="#f5fbff">Pilih berkas</text><text x="82" y="87.5" font-size="18" fill="#f5fbff">maks. 10 MB.</text><text x="82" y="112.5" font-size="18" fill="#f5fbff">Periksa isi</text><text x="82" y="137.5" font-size="18" fill="#f5fbff">dokumen</text></g>
+<g transform="translate(71 398)"><rect width="402" height="71" rx="14" fill="#092844" stroke="#4389bd" stroke-width="1.8" /><text x="201" y="30" font-size="20" fill="#91d1ff">3. Periksa kelas dan mapel</text><text x="201" y="55" font-size="18" fill="#f5fbff">Pilih pekan Promes yang disetujui</text></g>
+<g transform="translate(163 511)"><rect width="218" height="54" rx="14" fill="#092844" stroke="#4389bd" stroke-width="1.8" /><text x="109" y="34" font-size="20" fill="#91d1ff">4. Simpan RPP</text></g>
+<g transform="translate(21 608)"><rect width="357" height="73" rx="14" fill="#092844" stroke="#4389bd" stroke-width="1.8" /><text x="178.5" y="31" font-size="20" fill="#91d1ff">5. Buka Jurnal KBM</text><text x="178.5" y="56" font-size="18" fill="#f5fbff">Pilih jadwal, pekan Promes dan RPP</text></g>
+<g transform="translate(389 606)"><rect width="133" height="74" rx="14" fill="#483116" stroke="#f4bd64" stroke-width="1.8" /><text x="66.5" y="31.5" font-size="20" fill="#91d1ff">Cek ulang</text><text x="66.5" y="56.5" font-size="18" fill="#f5fbff">pilihan</text></g>
+<g transform="translate(134 720)"><rect width="274" height="57" rx="14" fill="#111c28" stroke="#87caff" stroke-width="1.8" stroke-dasharray="5 4"/><text x="137" y="35.5" font-size="20" fill="#f5fbff">Pekan dan RPP cocok?</text></g>
+<g transform="translate(418 695)"><rect width="70" height="32" rx="14" fill="#483116" stroke="#f4bd64" stroke-width="1.8" /><text x="35" y="23" font-size="20" fill="#ffdc92">Tidak</text></g>
+<g transform="translate(246 784)"><rect width="52" height="34" rx="14" fill="#09483f" stroke="#65ddbe" stroke-width="1.8" /><text x="26" y="24" font-size="20" fill="#a6f6de">Ya</text></g>
+<g transform="translate(113 832)"><rect width="318" height="88" rx="14" fill="#092844" stroke="#4389bd" stroke-width="1.8" /><text x="159" y="26" font-size="20" fill="#91d1ff">6. Isi dan simpan jurnal</text><text x="159" y="51" font-size="18" fill="#f5fbff">Catat materi aktual</text><text x="159" y="76" font-size="18" fill="#f5fbff">dan periksa presensi</text></g>
+<g transform="translate(552 823)"><rect width="206" height="105" rx="14" fill="#09483f" stroke="#65ddbe" stroke-width="1.8" /><text x="103" y="34.5" font-size="20" fill="#a6f6de">7. Pantau</text><text x="103" y="59.5" font-size="18" fill="#a6f6de">realisasi materi</text><text x="103" y="84.5" font-size="18" fill="#a6f6de">dan JP tiap kelas</text></g>
+<g transform="translate(553 317)"><rect width="204" height="167" rx="14" fill="#09483f" stroke="#65ddbe" stroke-width="1.8" /><text x="102" y="40.5" font-size="20" fill="#a6f6de">Peran Kabag</text><text x="102" y="65.5" font-size="18" fill="#a6f6de">ACC berlaku</text><text x="102" y="90.5" font-size="18" fill="#a6f6de">pada Promes.</text><text x="102" y="115.5" font-size="18" fill="#a6f6de">RPP tidak perlu</text><text x="102" y="140.5" font-size="18" fill="#a6f6de">ACC kedua.</text></g>
+</svg></div>
+<button class="zoom" type="button" aria-controls="alur-rpp" aria-expanded="false" onclick="const big=document.getElementById('alur-rpp').classList.toggle('big');this.setAttribute('aria-expanded',big);this.textContent=big?'Perkecil diagram':'Perbesar diagram'">Perbesar diagram</button><aside><strong>Saat mengisi jurnal</strong>, tulis materi yang benar-benar diajarkan. Periksa absensi yang tercatat otomatis, centang santri lain yang tidak hadir, lalu tekan <b>Simpan Jurnal Jam Ini</b>.</aside>
+<footer><span>Tiga cara membuat RPP</span><span>05 / 06</span></footer></section>
 <section>
 <header><span>Griya Qur’an</span><span>Bidang Diniyyah</span></header>
 <div class="tag">Contoh pengisian dan pemeriksaan</div>
@@ -113,5 +142,5 @@
 <article><h3>Jika RPP tidak muncul atau jurnal gagal disimpan</h3><p>Periksa guru pengampu, kelas, mata pelajaran, dan pekan. Untuk RPP lama, hubungkan dahulu dengan pekan Promes yang tepat. Untuk unggahan PDF, pastikan berkas tersedia. Jika belum ada RPP yang sesuai, guru perlu membuatnya dahulu.</p></article>
 <article><h3>Bagaimana dengan RPP lama?</h3><p>Aplikasi sekolah menerima perubahan dari aplikasi RPP lama secara otomatis dan memeriksanya kembali secara berkala. Guru dapat mencari RPP yang sudah ada sebelum membuat dokumen baru. Tersedia juga fitur duplikasi, ekspor PDF, berbagi tautan, dan pemulihan dari tempat sampah.</p></article>
 <aside><strong>Fokus pemantauan Kabag</strong><br>Sistem memeriksa kecocokan pilihan. Kabag memantau progres tiap kelas dengan membaca materi aktual dan membandingkannya dengan tujuan RPP. Jika suatu kelas tertinggal, konfirmasikan penyebabnya kepada guru pengampu.</aside>
-<footer><span>Jurnal dan pemantauan</span><span>05 / 05</span></footer>
+<footer><span>Jurnal dan pemantauan</span><span>06 / 06</span></footer>
 </section></main></html>
