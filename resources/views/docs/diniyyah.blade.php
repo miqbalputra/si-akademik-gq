@@ -6,7 +6,7 @@
 @page{size:A4;margin:0}
 @media print{body{font-size:15.6px;line-height:1.4}header{margin-bottom:23px}article{padding:14px 0}aside{margin:17px 0;padding:14px 18px}td,th{padding:9px 11px}.step{padding:13px 18px}h2{font-size:36px}nav{display:none}body{background:white;print-color-adjust:exact;-webkit-print-color-adjust:exact}section{margin:0;height:296.8mm;min-height:0;break-after:page}section:last-child{break-after:auto}}
 </style>
-<nav><a href="/docs">← Daftar panduan</a><button onclick="navigator.clipboard.writeText(location.href).then(()=>this.textContent='Tautan disalin').catch(()=>prompt('Salin tautan',location.href))">Salin tautan</button><a href="/panduan/Promes-RPP-Jurnal-KBM.pdf" download>Unduh PDF ↓</a></nav>
+<nav><a href="/docs">← Daftar panduan</a><button onclick="navigator.clipboard.writeText(location.href).then(()=>this.textContent='Tautan disalin').catch(()=>prompt('Salin tautan',location.href))">Salin tautan</button><a href="/panduan/Promes-RPP-Jurnal-KBM.pdf?v=d44b3f9" download>Unduh PDF ↓</a></nav>
 <main>
 <section>
 <header><span>Griya Qur’an</span><span>Bidang Diniyyah</span></header>
