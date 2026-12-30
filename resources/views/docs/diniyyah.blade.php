@@ -5,44 +5,47 @@
 @media screen and (max-width:760px){section{min-height:auto;padding:26px 20px;margin-bottom:12px}body{font-size:16px}nav{padding:14px 18px}header,footer,.tag{font-size:11px}h1,h2{font-size:30px}.step{padding:13px;gap:12px}.step strong,h3{font-size:18px}.split{grid-template-columns:1fr}td,th{padding:9px 6px}footer{margin-top:19px}header{margin-bottom:22px}}
 @page{size:A4;margin:0}
 @media print{body{font-size:15.6px;line-height:1.4}header{margin-bottom:23px}article{padding:14px 0}aside{margin:17px 0;padding:14px 18px}td,th{padding:9px 11px}.step{padding:13px 18px}h2{font-size:36px}nav{display:none}body{background:white;print-color-adjust:exact;-webkit-print-color-adjust:exact}section{margin:0;height:296.8mm;min-height:0;break-after:page}section:last-child{break-after:auto}}
-.diagram svg{display:block;width:100%;max-width:560px;margin:auto}.jump{display:flex;justify-content:space-evenly;gap:10px;margin-top:15px;font-size:15px}@media screen and (max-width:500px){.diagram{margin-inline:-14px}}@media print{.diagram svg{width:435px}.jump{display:none}}</style>
-<nav><a href="/docs">← Daftar panduan</a><button onclick="navigator.clipboard.writeText(location.href).then(()=>this.textContent='Tautan disalin').catch(()=>prompt('Salin tautan',location.href))">Salin tautan</button><a href="/panduan/Promes-RPP-Jurnal-KBM.pdf?v=alur-05" download>Unduh PDF ↓</a></nav>
+.diagram svg{display:block;width:100%;max-width:620px;margin:auto}.jump{display:flex;justify-content:space-evenly;gap:10px;margin-top:15px;font-size:15px}@media screen and (max-width:500px){.diagram{margin-inline:-14px}}@media print{.diagram svg{width:450px}.jump{display:none}}.zoom{display:none}@media screen and (max-width:660px){.zoom{display:block;margin:14px auto 0}.diagram.big{overflow:auto}.diagram.big svg{width:620px}}</style>
+<nav><a href="/docs">← Daftar panduan</a><button onclick="navigator.clipboard.writeText(location.href).then(()=>this.textContent='Tautan disalin').catch(()=>prompt('Salin tautan',location.href))">Salin tautan</button><a href="/panduan/Promes-RPP-Jurnal-KBM.pdf?v=peran-05" download>Unduh PDF ↓</a></nav>
 <main>
 <section>
 <header><span>Griya Qur’an</span><span>Bidang Diniyyah</span></header>
 <div class="tag">Panduan untuk Kepala Bagian Diniyyah</div>
 <h1>Dari Promes ke Jurnal KBM</h1>
-<p>Guru menyusun Program Semester (Promes) secara manual atau lewat Excel. Setelah Kabag menyetujui Promes, guru membuat Rencana Pelaksanaan Pembelajaran (RPP) dan mencatat kegiatan belajar mengajar (KBM) di jurnal.</p>
-<div class="diagram"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 560 842" role="img" aria-label="Guru penyusun memilih cara manual atau Excel. Tinjau hasil, simpan draf bila belum lengkap atau ajukan ACC. Revisi kembali ke formulir. Promes disetujui dilanjutkan ke RPP dan Jurnal KBM." font-family="Segoe UI,Arial,sans-serif" font-weight="600" text-anchor="middle">
-<defs><marker id="arah" markerWidth="8" markerHeight="8" refX="6" refY="4" orient="auto"><path d="M1 1L6 4L1 7" fill="none" stroke="#acc1d3" stroke-width="1.3"/></marker></defs>
-<rect width="560" height="842" fill="#101923" rx="22"/>
-<g stroke="#acc1d3" stroke-width="2" fill="none" marker-end="url(#arah)"><path d="M280 66V82H145Q135 82 135 92V103"/><path d="M280 82H415Q425 82 425 92V103"/><path d="M425 169V197"/><path d="M135 169V197"/><path d="M135 261V270Q135 280 145 280H220V303"/><path d="M425 261V270Q425 280 415 280H340V303"/><path d="M280 355V392"/><path d="M172 420H92Q82 420 82 430V490"/><path d="M82 549V584Q82 595 70 595H30Q18 595 18 584V340Q18 330 30 330H145"/><path d="M280 447V502"/><path d="M280 552V593"/><path d="M389 620H520Q540 620 540 600V340Q540 330 529 330H415"/><path d="M280 647V697"/><path d="M280 747V763H146V785"/><path d="M255 806H303"/></g>
-<g transform="translate(100 18)"><rect width="360" height="48" rx="16" fill="#092844" stroke="#255277" stroke-width="1.6" /><text x="180" y="30" font-size="18" fill="#90ceff">Kabag menunjuk guru penyusun</text></g>
-<g transform="translate(17 106)"><rect width="236" height="63" rx="16" fill="#092844" stroke="#255277" stroke-width="1.6" /><text x="118" y="26" font-size="18" fill="#90ceff">Manual</text><text x="118" y="49" font-size="18" fill="#deedfa">Buka formulir Promes</text></g>
-<g transform="translate(307 106)"><rect width="236" height="63" rx="16" fill="#092844" stroke="#255277" stroke-width="1.6" /><text x="118" y="26" font-size="18" fill="#90ceff">Excel</text><text x="118" y="49" font-size="18" fill="#deedfa">Unduh template</text></g>
-<g transform="translate(17 200)"><rect width="236" height="61" rx="16" fill="#092844" stroke="#255277" stroke-width="1.6" /><text x="118" y="25" font-size="18" fill="#90ceff">Isi JP, tujuan, bab</text><text x="118" y="48" font-size="18" fill="#deedfa">dan materi di aplikasi</text></g>
-<g transform="translate(307 200)"><rect width="236" height="61" rx="16" fill="#092844" stroke="#255277" stroke-width="1.6" /><text x="118" y="25" font-size="18" fill="#90ceff">Isi sel kuning, lalu</text><text x="118" y="48" font-size="18" fill="#deedfa">unggah file Excel</text></g>
-<g transform="translate(148 306)"><rect width="264" height="49" rx="16" fill="#092844" stroke="#255277" stroke-width="1.6" /><text x="132" y="30.5" font-size="18" fill="#90ceff">Tinjau dan edit isian</text></g>
-<g transform="translate(174 395)"><rect width="212" height="52" rx="16" fill="#101923" stroke="#6bbdff" stroke-width="1.6" stroke-dasharray="4 4"/><text x="106" y="32" font-size="18" fill="#90ceff">Sudah lengkap?</text></g>
-<g transform="translate(44 444)"><rect width="76" height="28" rx="14" fill="#101923" stroke="#6bbdff" stroke-width="1.6" /><text x="38" y="20" font-size="16" fill="#90ceff">Belum</text></g>
-<g transform="translate(33 493)"><rect width="115" height="56" rx="16" fill="#092844" stroke="#255277" stroke-width="1.6" /><text x="57.5" y="22.5" font-size="18" fill="#90ceff">Simpan</text><text x="57.5" y="45.5" font-size="18" fill="#deedfa">draf</text></g>
-<g transform="translate(254 460)"><rect width="52" height="28" rx="14" fill="#101923" stroke="#6bbdff" stroke-width="1.6" /><text x="26" y="20" font-size="16" fill="#90ceff">Ya</text></g>
-<g transform="translate(176 505)"><rect width="208" height="47" rx="16" fill="#092844" stroke="#255277" stroke-width="1.6" /><text x="104" y="29.5" font-size="18" fill="#90ceff">Ajukan untuk ACC</text></g>
-<g transform="translate(169 596)"><rect width="222" height="51" rx="16" fill="#101923" stroke="#6bbdff" stroke-width="1.6" stroke-dasharray="4 4"/><text x="111" y="31.5" font-size="18" fill="#90ceff">Kabag menyetujui?</text></g>
-<g transform="translate(418 606)"><rect width="83" height="28" rx="14" fill="#101923" stroke="#6bbdff" stroke-width="1.6" /><text x="41.5" y="20" font-size="16" fill="#90ceff">Revisi</text></g>
-<g transform="translate(254 658)"><rect width="52" height="28" rx="14" fill="#101923" stroke="#6bbdff" stroke-width="1.6" /><text x="26" y="20" font-size="16" fill="#90ceff">Ya</text></g>
-<g transform="translate(155 700)"><rect width="250" height="47" rx="16" fill="#09483f" stroke="#5bd9bf" stroke-width="1.6" /><text x="125" y="29.5" font-size="18" fill="#95f5dc">Promes disetujui</text></g>
-<g transform="translate(37 788)"><rect width="218" height="38" rx="16" fill="#09483f" stroke="#5bd9bf" stroke-width="1.6" /><text x="109" y="25" font-size="18" fill="#95f5dc">Guru membuat RPP</text></g>
-<g transform="translate(306 788)"><rect width="217" height="38" rx="16" fill="#09483f" stroke="#5bd9bf" stroke-width="1.6" /><text x="108.5" y="25" font-size="18" fill="#95f5dc">Isi Jurnal KBM</text></g>
+<p><b>Mulai dari kanan atas.</b> Ikuti nomor 1–9. Kolom biru menunjukkan tugas guru, kolom hijau menunjukkan tugas Kabag Diniyyah. Panah ke kiri saat revisi mengembalikan Promes ke guru penyusun.</p>
+<div class="diagram" id="alur"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 620 904" role="img" aria-label="Kabag menunjuk guru. Guru mengisi Promes manual atau lewat Excel, meninjau dan mengajukan. Kabag menyetujui atau mengembalikan untuk revisi. Guru membuat RPP dan mengisi jurnal. Kabag memantau realisasi." font-family="Segoe UI,Arial,sans-serif" font-weight="600" text-anchor="middle">
+<defs><marker id="arah" markerWidth="8" markerHeight="8" refX="6" refY="4" orient="auto"><path d="M1 1L6 4L1 7" fill="none" stroke="#c1d4e3" stroke-width="1.3"/></marker></defs>
+<rect width="620" height="904" fill="#101923" rx="20"/><rect x="385" width="235" height="904" fill="#092923" rx="20"/>
+<path d="M383 12V890" stroke="#457377" stroke-dasharray="5 5"/>
+<g stroke="#c1d4e3" stroke-width="2" fill="none" stroke-linejoin="round" marker-end="url(#arah)"><path d="M407 107H335"/><path d="M192 132V148H103V169"/><path d="M192 148H281V169"/><path d="M103 275V295H138V312"/><path d="M281 275V295H247V312"/><path d="M234 370V409"/><path d="M129 440H67V502"/><path d="M67 576V605H13V342H103"/><path d="M234 470V538"/><path d="M345 566H403"/><path d="M505 528V393"/><path d="M407 343H326"/><path d="M505 604V690"/><path d="M407 726H340"/><path d="M224 757V806"/><path d="M335 838H403"/></g>
+<g transform="translate(12 10)"><rect width="358" height="48" rx="14" fill="#17629b" stroke="#4389bd" stroke-width="1.6" /><text x="179" y="30" font-size="21" fill="#f5fbff">Guru</text></g><g transform="translate(397 10)"><rect width="211" height="48" rx="14" fill="#08735f" stroke="#65ddbe" stroke-width="1.6" /><text x="105.5" y="30" font-size="21" fill="#f5fbff">Kabag Diniyyah</text></g>
+<g transform="translate(407 72)"><rect width="196" height="70" rx="14" fill="#09483f" stroke="#65ddbe" stroke-width="1.6" /><text x="98" y="30" font-size="18" fill="#a6f6de">1. Tunjuk guru</text><text x="98" y="52" font-size="18" fill="#a6f6de">penyusun Promes</text></g>
+<g transform="translate(53 80)"><rect width="279" height="52" rx="14" fill="#092844" stroke="#4389bd" stroke-width="1.6" /><text x="139.5" y="32" font-size="18" fill="#91d1ff">2. Pilih cara mengisi Promes</text></g>
+<g transform="translate(19 172)"><rect width="168" height="103" rx="14" fill="#092844" stroke="#4389bd" stroke-width="1.6" /><text x="84" y="24.5" font-size="18" fill="#91d1ff">Manual</text><text x="84" y="46.5" font-size="18" fill="#f5fbff">Isi JP, tujuan,</text><text x="84" y="68.5" font-size="18" fill="#f5fbff">bab dan materi</text><text x="84" y="90.5" font-size="18" fill="#f5fbff">di formulir</text></g>
+<g transform="translate(197 172)"><rect width="168" height="103" rx="14" fill="#092844" stroke="#4389bd" stroke-width="1.6" /><text x="84" y="24.5" font-size="18" fill="#91d1ff">Excel</text><text x="84" y="46.5" font-size="18" fill="#f5fbff">Unduh template,</text><text x="84" y="68.5" font-size="18" fill="#f5fbff">isi sel kuning,</text><text x="84" y="90.5" font-size="18" fill="#f5fbff">lalu unggah</text></g>
+<g transform="translate(106 315)"><rect width="217" height="55" rx="14" fill="#092844" stroke="#4389bd" stroke-width="1.6" /><text x="108.5" y="33.5" font-size="18" fill="#91d1ff">3. Tinjau dan edit</text></g>
+<g transform="translate(132 412)"><rect width="204" height="58" rx="14" fill="#111c28" stroke="#87caff" stroke-width="1.6" stroke-dasharray="5 4"/><text x="102" y="35" font-size="18" fill="#f5fbff">Sudah lengkap?</text></g>
+<g transform="translate(24 456)"><rect width="86" height="30" rx="14" fill="#483116" stroke="#f4bd64" stroke-width="1.6" /><text x="43" y="21" font-size="18" fill="#ffdc92">Belum</text></g>
+<g transform="translate(28 505)"><rect width="78" height="71" rx="14" fill="#092844" stroke="#4389bd" stroke-width="1.6" /><text x="39" y="30.5" font-size="18" fill="#91d1ff">Simpan</text><text x="39" y="52.5" font-size="18" fill="#f5fbff">draf</text></g>
+<g transform="translate(208 488)"><rect width="52" height="32" rx="14" fill="#09483f" stroke="#65ddbe" stroke-width="1.6" /><text x="26" y="22" font-size="18" fill="#a6f6de">Ya</text></g>
+<g transform="translate(123 541)"><rect width="222" height="50" rx="14" fill="#092844" stroke="#4389bd" stroke-width="1.6" /><text x="111" y="31" font-size="18" fill="#91d1ff">4. Ajukan untuk ACC</text></g>
+<g transform="translate(406 528)"><rect width="198" height="76" rx="14" fill="#111c28" stroke="#87caff" stroke-width="1.6" stroke-dasharray="5 4"/><text x="99" y="33" font-size="18" fill="#f5fbff">5. Tinjau Promes</text><text x="99" y="55" font-size="18" fill="#f5fbff">Setujui?</text></g>
+<g transform="translate(456 444)"><rect width="98" height="32" rx="14" fill="#483116" stroke="#f4bd64" stroke-width="1.6" /><text x="49" y="22" font-size="18" fill="#ffdc92">Revisi</text></g>
+<g transform="translate(407 297)"><rect width="196" height="93" rx="14" fill="#483116" stroke="#f4bd64" stroke-width="1.6" /><text x="98" y="30.5" font-size="18" fill="#ffdc92">Kembalikan</text><text x="98" y="52.5" font-size="18" fill="#ffdc92">kepada guru</text><text x="98" y="74.5" font-size="18" fill="#ffdc92">dengan catatan</text></g>
+<g transform="translate(479 631)"><rect width="52" height="32" rx="14" fill="#09483f" stroke="#65ddbe" stroke-width="1.6" /><text x="26" y="22" font-size="18" fill="#a6f6de">Ya</text></g>
+<g transform="translate(407 693)"><rect width="196" height="66" rx="14" fill="#09483f" stroke="#65ddbe" stroke-width="1.6" /><text x="98" y="28" font-size="18" fill="#a6f6de">6. Setujui dan</text><text x="98" y="50" font-size="18" fill="#a6f6de">kunci Promes</text></g>
+<g transform="translate(112 695)"><rect width="225" height="62" rx="14" fill="#092844" stroke="#4389bd" stroke-width="1.6" /><text x="112.5" y="26" font-size="18" fill="#91d1ff">7. Guru pengampu</text><text x="112.5" y="48" font-size="18" fill="#f5fbff">membuat RPP</text></g>
+<g transform="translate(113 809)"><rect width="222" height="58" rx="14" fill="#092844" stroke="#4389bd" stroke-width="1.6" /><text x="111" y="35" font-size="18" fill="#91d1ff">8. Isi Jurnal KBM</text></g>
+<g transform="translate(406 797)"><rect width="198" height="82" rx="14" fill="#09483f" stroke="#65ddbe" stroke-width="1.6" /><text x="99" y="25" font-size="18" fill="#a6f6de">9. Pantau realisasi</text><text x="99" y="47" font-size="18" fill="#a6f6de">pembelajaran</text><text x="99" y="69" font-size="18" fill="#a6f6de">tiap kelas</text></g>
 </svg></div>
-<div class="jump"><a href="#manual">1 · Isi manual</a><a href="#excel">2 · Gunakan Excel</a></div><aside><strong>Kapan aturan ini berlaku?</strong><br>Promes dan RPP wajib untuk kelas dengan pemetaan mustawa pada semester yang dimulai 1 Januari 2027 atau sesudahnya. Jurnal periode lama tetap dapat diakses tanpa mengisi ulang kedua pilihan tersebut.</aside>
+<button class="zoom" type="button" aria-controls="alur" aria-expanded="false" onclick="const big=document.getElementById('alur').classList.toggle('big');this.setAttribute('aria-expanded',big);this.textContent=big?'Perkecil diagram':'Perbesar diagram'">Perbesar diagram</button><div class="jump"><a href="#manual">1 · Isi manual</a><a href="#excel">2 · Gunakan Excel</a></div><aside><strong>Kapan aturan ini berlaku?</strong><br>Promes dan RPP wajib untuk kelas dengan pemetaan mustawa pada semester yang dimulai 1 Januari 2027 atau sesudahnya. Jurnal periode lama tetap dapat diakses tanpa mengisi ulang kedua pilihan tersebut.</aside>
 <footer><span>Alur pembelajaran</span><span>01 / 05</span></footer>
 </section>
 <section id="manual">
 <header><span>Griya Qur’an</span><span>Bidang Diniyyah</span></header>
 <div class="tag">Cara 1 · Langsung di aplikasi</div>
 <h2>Mengisi Promes secara manual</h2>
-<p>Guru dapat menyusun seluruh Promes dari HP atau laptop tanpa mengunduh Excel. Kabag perlu menunjuk guru penyusun terlebih dahulu.</p>
+<p>Guru dapat menyusun seluruh Program Semester (Promes) dari HP atau laptop tanpa mengunduh Excel. Kabag perlu menunjuk guru penyusun terlebih dahulu.</p>
 <article><h3>1. Buka formulir penugasan</h3><p>Masuk ke akun guru, buka <b>Program Semester</b>, lalu pilih semester. Cari mustawa dan mata pelajaran yang ditugaskan. Saat statusnya <b>Draf</b> atau <b>Perlu revisi</b>, buka <b>Isi program semester</b>.</p></article>
 <article><h3>2. Tentukan jam dan tujuan pembelajaran</h3><p>Pilih 1 atau 2 jam pelajaran (JP) per pekan. Tuliskan kemampuan yang diharapkan pada akhir semester. Misalnya, “Santri dapat menjelaskan syarat wudhu dan mempraktikkannya dengan urutan yang benar.”</p></article>
 <article><h3>3. Isi bab dan materi setiap pekan efektif</h3><p>Ikuti kalender di formulir. Bab boleh sama selama beberapa pekan. Jelaskan materi khusus setiap pekan di kolom berikutnya. Pekan libur dan ujian sudah ditandai otomatis.</p>
@@ -84,7 +87,7 @@
 </div>
 <small>Contoh ilustratif. Baca jurnal untuk memeriksa realisasi.</small>
 <article><h3>1. Periksa Promes sebelum menyetujui</h3><p>Kabag menunjuk penyusun. Guru menyimpan draf, melengkapi bab dan materi sesuai kalender, lalu mengajukannya. Saat statusnya <b>Menunggu ACC</b>, Kabag dapat menyetujui atau meminta revisi. Hanya Promes berstatus <b>Disetujui</b> yang dapat dipilih guru.</p></article>
-<article><h3>2. Pilih cara membuat RPP</h3>
+<article><h3>2. Buat Rencana Pelaksanaan Pembelajaran (RPP)</h3>
 <table><thead><tr><th>Metode</th><th>Langkah guru</th></tr></thead><tbody>
 <tr><td>Manual</td><td>Isi materi, alokasi waktu, tujuan, kegiatan untuk 1–12 pertemuan, serta penilaian pengetahuan dan keterampilan.</td></tr>
 <tr><td>Bantuan AI</td><td>Unggah foto materi hingga 5 MB. Periksa isi draf, sesuaikan dengan kelas, lalu simpan.</td></tr>
@@ -98,7 +101,7 @@
 <header><span>Griya Qur’an</span><span>Bidang Diniyyah</span></header>
 <div class="tag">Contoh pengisian dan pemeriksaan</div>
 <h2>Dari rencana ke praktik di kelas</h2>
-<p>Guru tetap mengisi jurnal seperti biasa, dengan dua pilihan tambahan untuk menghubungkan kegiatan di kelas dengan rencana pembelajaran.</p>
+<p>Guru mengisi jurnal kegiatan belajar mengajar (KBM) seperti biasa, dengan dua pilihan tambahan untuk menghubungkan kegiatan di kelas dengan rencana pembelajaran.</p>
 <table><thead><tr><th>Isian jurnal</th><th>Contoh untuk kelas 7A · Fiqih</th></tr></thead><tbody>
 <tr><td>Pekan Promes</td><td>Pekan 3 — Tata cara wudhu</td></tr>
 <tr><td>RPP</td><td>RPP-003 — Tata cara wudhu</td></tr>
