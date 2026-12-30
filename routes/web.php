@@ -58,6 +58,9 @@ use App\Http\Middleware\RequireOpenGradeInput;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Route;
 
+Route::view('/docs', 'docs.index')->name('docs.index');
+Route::view('/docs/promes-rpp-jurnal-kbm', 'docs.diniyyah')->name('docs.diniyyah');
+
 Route::get('/', function (Request $request) {
     $response = response()->view('welcome');
 

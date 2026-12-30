@@ -71,3 +71,4 @@ Thumbs.db
 .dockerignore
 Dockerfile
 README*.md
+!public/panduan/Promes-RPP-Jurnal-KBM.pdf
