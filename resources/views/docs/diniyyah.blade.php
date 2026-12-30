@@ -14,7 +14,7 @@
 <h1>Dari Promes ke Jurnal KBM</h1>
 <p>Guru merencanakan materi per pekan dalam Program Semester (Promes), menyiapkan Rencana Pelaksanaan Pembelajaran (RPP), lalu mencatat kegiatan belajar mengajar (KBM) yang benar-benar berlangsung.</p>
 <div class="flow">
-<div class="step"><b>01</b><div><strong>Kabag menunjuk guru penyusun</strong>Guru menyusun materi per pekan dan mengajukan Promes.</div></div>
+<div class="step"><b>01</b><div><strong>Kabag menunjuk guru penyusun</strong>Guru mengisi formulir atau mengunggah Excel, lalu meninjau dan mengajukan Promes.</div></div>
 <div class="arrow">↓</div>
 <div class="step dark"><b>02</b><div><strong>Kabag meninjau Promes</strong>Jika perlu revisi, kembalikan kepada penyusun untuk diperbaiki dan diajukan kembali.</div></div>
 <div class="arrow">↓ <small>Jika disetujui</small></div>
@@ -25,7 +25,26 @@
 <div class="step dark"><b>05</b><div><strong>Kabag memantau realisasi per kelas</strong>Bandingkan catatan jurnal dengan rencana tiap pekan.</div></div>
 </div>
 <aside><strong>Kapan aturan ini berlaku?</strong><br>Promes dan RPP wajib untuk kelas dengan pemetaan mustawa pada semester yang dimulai 1 Januari 2027 atau sesudahnya. Jurnal periode lama tetap dapat diakses tanpa mengisi ulang kedua pilihan tersebut.</aside>
-<footer><span>Alur pembelajaran</span><span>01 / 03</span></footer>
+<footer><span>Alur pembelajaran</span><span>01 / 04</span></footer>
+</section>
+<section>
+<header><span>Griya Qur’an</span><span>Bidang Diniyyah</span></header>
+<div class="tag">Panduan guru penyusun · Excel</div>
+<h2>Mengisi Promes lewat Excel</h2>
+<p>Di akun guru, buka <b>Program Semester</b> dan pilih semester yang sesuai. Tombol Excel hanya muncul untuk guru yang ditunjuk pada mapel dan mustawa tersebut, saat statusnya <b>Draf</b> atau <b>Perlu revisi</b>.</p>
+<div class="flow">
+<div class="step"><b>01</b><div><strong>Unduh template Excel</strong>Gunakan tombol pada mapel yang akan diisi. File sudah memuat kalender, pekan khusus, dan isi draf tersimpan. Gunakan file terpisah untuk setiap penugasan.</div></div>
+<div class="arrow">↓</div>
+<div class="step"><b>02</b><div><strong>Isi sel kuning saja</strong>Pilih 1 atau 2 JP per pekan di B6. Tulis tujuan semester di B7. Mulai baris 11, isi bab di kolom A dan materi di kolom B. Lihat pekannya di kolom C. Tanda X sudah terisi otomatis.</div></div>
+</div>
+<table><tr><th>A · Pokok materi / BAB</th><th>B · Materi</th><th>C · Pekan</th></tr>
+<tr><td style="background:#fff2b9">Thaharah</td><td style="background:#fff2b9">Mengenal air untuk bersuci</td><td>Januari · P2</td></tr>
+<tr><td style="background:#fff2b9">Thaharah</td><td style="background:#fff2b9">Mempraktikkan wudhu</td><td>Januari · P3</td></tr></table>
+<div class="step"><b>03</b><div><strong>Unggah dan tinjau</strong>Simpan sebagai .xlsx (maksimal 2 MB). Pilih file di mapel yang sama lalu tekan <b style="font-size:inherit">Unggah dan tinjau</b>. Periksa dan edit hasilnya di formulir. Pada tahap ini draf lama masih utuh.</div></div>
+<div class="arrow">↓</div>
+<div class="step dark"><b>04</b><div><strong>Simpan atau ajukan</strong>Pilih <em>Simpan draf</em> bila belum selesai. Jika semua pekan efektif sudah lengkap, tekan <em>Ajukan untuk ACC</em>. Kabag dapat menyetujui atau mengembalikan untuk revisi.</div></div>
+<aside class="gold"><strong>Gunakan template terbaru.</strong> Hindari rumus dan jangan mengubah urutan baris. Setelah draf berubah, unduh ulang template. Saat menyimpan, sel kosong ikut menggantikan isian lama.</aside>
+<footer><span>Unduh, isi, dan tinjau</span><span>02 / 04</span></footer>
 </section>
 <section>
 <header><span>Griya Qur’an</span><span>Bidang Diniyyah</span></header>
@@ -47,7 +66,7 @@
 </tbody></table>
 <p>Hanya Admin yang mengatur alamat layanan AI, kunci API, dan model.</p></article>
 <aside class="gold"><strong>Apakah RPP perlu persetujuan kedua?</strong><br>Tidak. Persetujuan wajib ada pada Promes. Setelah RPP tersimpan dan sesuai dengan penugasan serta pekan Promes, guru dapat memilihnya di jurnal.</aside>
-<footer><span>Perencanaan dan persetujuan</span><span>02 / 03</span></footer>
+<footer><span>Perencanaan dan persetujuan</span><span>03 / 04</span></footer>
 </section>
 <section>
 <header><span>Griya Qur’an</span><span>Bidang Diniyyah</span></header>
@@ -65,7 +84,5 @@
 <article><h3>Jika RPP tidak muncul atau jurnal gagal disimpan</h3><p>Periksa guru pengampu, kelas, mata pelajaran, dan pekan. Untuk RPP lama, hubungkan dahulu dengan pekan Promes yang tepat. Untuk unggahan PDF, pastikan berkas tersedia. Jika belum ada RPP yang sesuai, guru perlu membuatnya dahulu.</p></article>
 <article><h3>Bagaimana dengan RPP lama?</h3><p>Aplikasi sekolah menerima perubahan dari aplikasi RPP lama secara otomatis dan memeriksanya kembali secara berkala. Guru dapat mencari RPP yang sudah ada sebelum membuat dokumen baru. Tersedia juga fitur duplikasi, ekspor PDF, berbagi tautan, dan pemulihan dari tempat sampah.</p></article>
 <aside><strong>Fokus pemantauan Kabag</strong><br>Sistem memeriksa kecocokan pilihan. Kabag tetap perlu membaca materi aktual dan membandingkannya dengan tujuan RPP. Jika suatu kelas tertinggal, konfirmasikan penyebabnya kepada guru pengampu.</aside>
-<footer><span>Jurnal dan pemantauan</span><span>03 / 03</span></footer>
+<footer><span>Jurnal dan pemantauan</span><span>04 / 04</span></footer>
 </section></main></html>
-
-

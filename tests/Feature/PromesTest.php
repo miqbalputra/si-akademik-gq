@@ -28,6 +28,30 @@ class PromesTest extends TestCase
     use RefreshDatabase;
     use WithPresentJournalAttendance;
 
+    public function test_template_for_mustawa_six_uses_its_own_calendar_and_rejects_stale_files(): void
+    {
+        $term = new AcademicTerm;
+        $term->starts_at = '2027-01-01';
+        $plan = new DiniyyahPromes(['mustawa'=>6, 'calendar'=>DiniyyahPromes::calendar(6, $term),
+            'teacher_id'=>1, 'version'=>5, 'subject_id'=>2, 'academic_term_id'=>3, 'jp'=>1,
+            'goal'=>'Tujuan lama', 'weeks'=>[7=>['chapter'=>'Bab April', 'material'=>'Pertemuan April']]]);
+        $excel = new \App\Services\PromesWorkbook;
+        $book = $excel->create($plan, 'Fiqih', 'Genap');
+        $s = $book->getActiveSheet();
+        $this->assertSame('Pembahasan soal', $s->getCell('S11')->getValue());
+        $this->assertSame('Bab April', $s->getCell('A16')->getValue());
+        $this->assertSame('April · P1', $s->getCell('C16')->getValue());
+        $file = \Illuminate\Http\UploadedFile::fake()->create('test.xlsx');
+        (new \PhpOffice\PhpSpreadsheet\Writer\Xlsx($book))->save($file->getRealPath());
+        $result = $excel->preview($plan, $file->getRealPath());
+        $this->assertCount(10, $result['weeks']);
+        $this->assertSame('Pertemuan April', $result['weeks'][7]['material']);
+        $this->assertArrayNotHasKey(13, $result['weeks']);
+        $plan->version = 6;
+        $this->expectException(ValidationException::class);
+        $excel->preview($plan, $file->getRealPath());
+    }
+
     public function test_shared_plan_and_separate_progress(): void
     {
         foreach (['admin', 'kabag_diniyyah', 'guru', 'wali_santri'] as $name) {
@@ -72,7 +96,29 @@ class PromesTest extends TestCase
         $data = ['action' => 'submit', 'version' => 1, 'goal' => 'Tujuan', 'jp' => 2, 'weeks' => array_fill(0, 18, ['chapter' => 'Bab', 'material' => 'Akidah'])];
         $this->actingAs($users['female'])->post($edit, $data)->assertForbidden();
         $this->actingAs($users['male'])->get('/guru/promes')->assertOk()->assertSee('Januari');
+        $this->actingAs($users['female'])->get($edit.'/template')->assertForbidden();
+        $this->post($edit.'/preview')->assertForbidden();
+        $download = $this->actingAs($users['male'])->get($edit.'/template')->assertOk();
+        $file = \Illuminate\Http\UploadedFile::fake()->createWithContent('Promes.xlsx', $download->streamedContent());
+        $book = (new \PhpOffice\PhpSpreadsheet\Reader\Xlsx)->load($file->getRealPath());
+        $sheet = $book->getActiveSheet();
+        $this->assertSame('Akidah Akhlak', $sheet->getCell('B4')->getValue());
+        $sheet->setCellValue('B6', 2)->setCellValue('B7', 'Tujuan impor')->setCellValue('A11','Iman')->setCellValue('B11','Materi pratinjau');
+        $writer = new \PhpOffice\PhpSpreadsheet\Writer\Xlsx($book);
+        $writer->save($file->getRealPath());
+        $preview = $this->post($edit.'/preview', ['template'=>$file])->assertSessionHasNoErrors()->assertSessionHas('promesPreview');
+        $this->get($preview->headers->get('Location'))->assertOk()->assertSee('Materi pratinjau')->assertSee('Belum disimpan');
+        $this->assertSame(1, DiniyyahPromes::sole()->version);
+        $this->assertNull(DiniyyahPromes::sole()->goal);
+        $sheet->setCellValue('B11','=1+1');
+        $writer->save($file->getRealPath());
+        $this->post($edit.'/preview', ['template'=>$file])->assertSessionHasErrors('template');
+        $this->post($edit.'/preview', ['template'=>\Illuminate\Http\UploadedFile::fake()->createWithContent('bad.xlsx','not excel')])->assertSessionHasErrors('template');
+        $data['goal'] = 'Tujuan setelah diedit';
         $this->post($edit, $data)->assertSessionHasNoErrors();
+        $this->assertSame('Tujuan setelah diedit', DiniyyahPromes::sole()->goal);
+        $this->get($edit.'/template')->assertForbidden();
+        $this->post($edit.'/preview', ['template'=>$file])->assertForbidden();
         $a = $subjects['female']->teacherAssignments()->first();
         $b = $subjects['male']->teacherAssignments()->first();
         $this->assertSame([], DiniyyahPromes::options($a->id));

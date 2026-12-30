@@ -58,6 +58,11 @@ use App\Http\Middleware\RequireOpenGradeInput;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Route;
 
+Route::middleware(['auth:web', 'role:guru', 'throttle:20,1'])->prefix('guru/promes')->name('guru.promes.')->group(function () {
+    Route::get('/{cs}/template', [\App\Http\Controllers\PromesController::class, 'template'])->name('template');
+    Route::post('/{cs}/preview', [\App\Http\Controllers\PromesController::class, 'preview'])->name('preview');
+});
+
 Route::view('/docs', 'docs.index')->name('docs.index');
 Route::view('/docs/promes-rpp-jurnal-kbm', 'docs.diniyyah')->name('docs.diniyyah');
 

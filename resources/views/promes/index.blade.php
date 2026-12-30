@@ -72,7 +72,9 @@
             $cs=$row['cs']; $p=$row['plan']; $level=$row['level']; $eligible=$row['eligible'];
             $editable=!$p || in_array($p->status,['draft','returned']);
             $write=$editable && $row['writer'];
-            $retry=$errors->any() && old('source')==$cs->id;
+            $preview = $write && session('promesPreview.id') === $p->id && session('promesPreview.teacher') === $p->teacher_id ? session('promesPreview') : null;
+            $review = $preview && $preview['version'] === $p->version;
+            $retry=$errors->any() && old('source')==$cs->id && old('version')==$p?->version;
         @endphp
         <article id="mapel-{{ $cs->id }}">
             <div class="line">
@@ -111,6 +113,27 @@
                     @endforeach</table></div>
                 </details>
             @endif
+            @if($write)
+                <form class="my-3" method="post" enctype="multipart/form-data" action="{{ route('guru.promes.preview', $cs) }}">
+                    @csrf
+                    <div class="line">
+                        <a class="tag" href="{{ route('guru.promes.template', $cs) }}">↓ Unduh template Excel</a>
+                        <label>Pilih Excel (.xlsx, maks. 2 MB)
+                            <input class="block" required type="file" name="template" accept=".xlsx">
+                        </label>
+                        <button type="submit">Unggah dan tinjau</button>
+                    </div>
+                    <small>Isi sel kuning saja. Draf tersimpan disertakan saat mengunduh. Simpan perubahan di halaman ini sebelum mengunggah agar suntingan Anda tidak hilang.</small>
+                </form>
+                @if($review)
+                    <div class="event" role="status"><strong>Tinjau hasil Excel · Belum disimpan</strong>
+                        <p>Periksa JP, tujuan, bab dan materi tiap pekan. Sel kosong juga akan mengganti isian lama saat disimpan. Lengkapi atau perbaiki di bawah, lalu simpan draf atau ajukan untuk ACC.</p>
+                        <a class="underline" href="{{ request()->fullUrl() }}">Batalkan tinjauan</a>
+                    </div>
+                @elseif($preview)
+                    <p role="alert">Draf sudah berubah. Unduh template terbaru dan ulangi unggahan.</p>
+                @endif
+            @endif
             <form method="post" action="{{ request()->url() }}/{{ $cs->id }}">
                 @csrf
                 <input type="hidden" name="source" value="{{ $cs->id }}">
@@ -128,13 +151,13 @@
                     </div>
                 @endif
                 @if($p)
-                <details @if($retry || ($write && count($rows)===1)) open @endif>
+                <details @if($review || $retry || ($write && count($rows)===1)) open @endif>
                     <summary>{{ $write?'Isi program semester':'Lihat program semester' }}</summary>
                     @if($p->note)<p class="event">Catatan peninjau · {{ $p->note }}</p>@endif
                     @if($write)
                         <label>Jam efektif per pekan
-                        <select name="jp">@foreach([1,2] as $jp)<option @selected(($retry?old('jp'):$p->jp)==$jp)>{{ $jp }}</option>@endforeach</select> JP</label>
-                        <label class="block my-3">Tujuan pembelajaran<textarea name="goal" maxlength="3000">{{ $retry?old('goal'):$p->goal }}</textarea></label>
+                        <select name="jp">@foreach([1,2] as $jp)<option @selected(($retry?old('jp'):($review?$preview['jp']:$p->jp))==$jp)>{{ $jp }}</option>@endforeach</select> JP</label>
+                        <label class="block my-3">Tujuan pembelajaran<textarea name="goal" maxlength="3000">{{ $retry?old('goal'):($review?$preview['goal']:$p->goal) }}</textarea></label>
                     @else
                         <p>{{ $p->jp }} JP / pekan · Tujuan pembelajaran</p><p class="mb-3">{{ $p->goal }}</p>
                     @endif
@@ -144,7 +167,7 @@
                         @else
                             <div class="week"><strong>{{ $week['label'] }}</strong>
                             @foreach(['chapter'=>'Pokok materi / BAB','material'=>'Materi'] as $field=>$label)
-                                @php($value=$retry?old("weeks.$i.$field"):($p->weeks[$i][$field]??''))
+                                @php($value=$retry?old("weeks.$i.$field"):($review?$preview['weeks'][$i][$field]:($p->weeks[$i][$field]??'')))
                                 @if($write)
                                     <textarea name="weeks[{{ $i }}][{{ $field }}]" rows="2" maxlength="1000" aria-label="{{ $label }} {{ $week['label'] }}" placeholder="{{ $label }}">{{ $value }}</textarea>
                                 @else

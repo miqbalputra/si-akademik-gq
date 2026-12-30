@@ -8,6 +8,7 @@ use App\Models\DiniyyahClassSubject;
 use App\Models\DiniyyahPromes as Plan;
 use App\Models\Teacher;
 use App\Services\DiniyyahKkmAssignmentRoster;
+use App\Services\PromesWorkbook;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
@@ -85,6 +86,52 @@ class PromesController extends Controller
         return view('promes.index', compact('terms', 'term', 'rows', 'manager', 'portal', 'subjects', 'classes'));
     }
 
+    private function writerPlan(Request $request, DiniyyahClassSubject $cs, DiniyyahKkmAssignmentRoster $roster): Plan
+    {
+        $key = Plan::scopeKey($cs);
+        abort_unless($key && $cs->is_active && $request->routeIs('guru.*'), 403);
+        $id = $request->user()->teacher?->id;
+        abort_unless($id, 403);
+        $plan = Plan::where($key)->where('teacher_id', $id)->whereIn('status', ['draft','returned'])->first();
+        abort_unless($plan, 403);
+        $this->checkAssignment($id, $key, $cs->classroomTerm->academicTerm, $roster);
+        return $plan;
+    }
+
+    private function checkAssignment($id, array $key, AcademicTerm $term, DiniyyahKkmAssignmentRoster $roster): void
+    {
+        $ids = DiniyyahClassSubject::where('subject_id', $key['subject_id'])->where('is_active', true)
+            ->whereHas('classroomTerm', fn ($q) => $q->where('academic_term_id', $term->id))
+            ->with('classroomTerm.classroom')->get()
+            ->filter(fn ($c) => $c->classroomTerm->classroom?->mustawaLevel() === $key['mustawa'])->modelKeys();
+        abort_unless($id && Teacher::whereKey($id)->where('status', 'active')->whereHas('user', fn ($q) => $q->role('guru'))->exists()
+            && $roster->assignments($term)->whereIn('diniyyah_class_subject_id', $ids)->where('teacher_id', $id)->exists(), 403);
+    }
+
+    public function template(Request $request, DiniyyahClassSubject $cs, DiniyyahKkmAssignmentRoster $roster, PromesWorkbook $excel)
+    {
+        $plan = $this->writerPlan($request, $cs, $roster);
+        $term = $cs->classroomTerm->academicTerm;
+        $book = $excel->create($plan, $cs->subject->name, $term->name.' '.$term->academicYear->name);
+        $name = 'Promes-M'.$plan->mustawa.'-'.\Illuminate\Support\Str::slug($cs->subject->name).'-'.$plan->id.'.xlsx';
+        return response()->streamDownload(function () use ($book) {
+            (new \PhpOffice\PhpSpreadsheet\Writer\Xlsx($book))->save('php://output');
+        }, $name, ['Content-Type'=>'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet','Cache-Control'=>'private, no-store']);
+    }
+
+    public function preview(Request $request, DiniyyahClassSubject $cs, DiniyyahKkmAssignmentRoster $roster, PromesWorkbook $excel)
+    {
+        $plan = $this->writerPlan($request, $cs, $roster);
+        $request->validate(['template'=>'required|file|extensions:xlsx|max:2048'], [
+            'template.required'=>'Pilih template yang sudah diisi.',
+            'template.extensions'=>'Gunakan berkas Excel .xlsx.',
+            'template.max'=>'Ukuran Excel maksimal 2 MB.',
+        ]);
+        $preview = $excel->preview($plan, $request->file('template')->getRealPath());
+        return redirect(route('guru.promes.index', ['term'=>$plan->academic_term_id,'level'=>$plan->mustawa,'subject'=>$plan->subject_id]).'#mapel-'.$cs->id)
+            ->with('promesPreview', $preview + ['id'=>$plan->id,'version'=>$plan->version,'teacher'=>$plan->teacher_id]);
+    }
+
     public function update(Request $request, DiniyyahClassSubject $cs, DiniyyahKkmAssignmentRoster $roster)
     {
         $key = Plan::scopeKey($cs);
@@ -103,8 +150,7 @@ class PromesController extends Controller
             if ($action === 'assign' || $teacher) {
                 abort_unless($editable, 403);
                 $id = $teacher ? $request->user()->teacher?->id : $request->integer('teacher_id');
-                $ids = DiniyyahClassSubject::where('subject_id', $cs->subject_id)->where('is_active', true)->whereHas('classroomTerm', fn ($q) => $q->where('academic_term_id', $term->id))->with('classroomTerm.classroom')->get()->filter(fn ($c) => $c->classroomTerm->classroom?->mustawaLevel() === $key['mustawa'])->modelKeys();
-                abort_unless($id && Teacher::whereKey($id)->where('status', 'active')->whereHas('user', fn ($q) => $q->role('guru'))->exists() && $roster->assignments($term)->whereIn('diniyyah_class_subject_id', $ids)->where('teacher_id', $id)->exists(), 403);
+                $this->checkAssignment($id, $key, $term, $roster);
                 if (! $teacher) {
                     $plan->calendar ??= Plan::calendar($key['mustawa'], $term);
                     if (! $plan->calendar) {
