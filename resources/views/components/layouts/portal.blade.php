@@ -164,10 +164,11 @@
                 @if($isGuruPortal) data-guru-nav data-storage-key="{{ $guruNavigation->storageKey($portalUser) }}" @endif
             >
                 @if($isGuruPortal)
-                    <div class="mb-5">
-                        <label for="guru-menu-search" class="mb-2 block px-1 text-theme-sm font-medium text-heading">Cari menu</label>
+                    <div class="mb-3">
+                        <label for="guru-menu-search" class="sr-only">Cari menu</label>
                         <div class="flex items-center gap-1 rounded-lg border border-line bg-surface px-2">
-                            <input id="guru-menu-search" data-guru-menu-search type="search" placeholder="Contoh: rapor, presensi" autocomplete="off" aria-controls="guru-menu-groups" class="min-h-11 w-full min-w-0 bg-transparent px-1 text-theme-sm text-heading">
+                            <x-heroicon-o-magnifying-glass class="h-5 w-5 shrink-0 text-muted" aria-hidden="true" />
+                            <input id="guru-menu-search" data-guru-menu-search type="text" inputmode="search" placeholder="Cari menu" autocomplete="off" aria-controls="guru-menu-groups" class="min-h-11 w-full min-w-0 bg-transparent px-1 text-theme-sm text-heading">
                             <button type="button" data-guru-menu-clear class="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-lg text-muted hover:bg-surface-subtle" aria-label="Hapus pencarian menu" hidden>
                                 <span aria-hidden="true">×</span>
                             </button>
@@ -175,12 +176,13 @@
                         <p data-guru-menu-status role="status" aria-live="polite" class="mt-2 px-1 text-theme-xs text-muted"></p>
                         <p data-guru-menu-empty class="mt-2 px-1 text-theme-sm text-muted" hidden>Menu tidak ditemukan. Coba kata lain.</p>
                     </div>
+                @else
+                    <p class="mb-2 px-3 ui-menu-group text-soft">{{ $portalLabel ?? 'Ruang GQ' }}</p>
                 @endif
-                <p class="mb-2 px-3 ui-menu-group text-soft">{{ $portalLabel ?? 'Ruang GQ' }}</p>
                 <a
                     href="{{ $portalHomeUrl }}"
                     @if($isGuruPortal) data-guru-home @endif
-                    class="school-sidebar-link mb-5 flex items-center gap-3 rounded-lg px-3 py-2.5 text-theme-sm font-medium transition @if($isHomeActive) bg-brand-soft text-brand-ink dark:bg-surface/5 dark:text-brand-300 @else text-body hover:bg-surface-subtle hover:text-heading dark:text-body dark:hover:bg-surface/5 dark:hover:text-white @endif"
+                    class="school-sidebar-link {{ $isGuruPortal ? 'mb-1' : 'mb-5' }} flex items-center gap-3 rounded-lg px-3 py-2.5 text-theme-sm font-medium transition @if($isHomeActive) bg-brand-soft text-brand-ink dark:bg-surface/5 dark:text-brand-300 @else text-body hover:bg-surface-subtle hover:text-heading dark:text-body dark:hover:bg-surface/5 dark:hover:text-white @endif"
                     @if($isHomeActive) aria-current="page" @endif
                 >
                     <svg class="h-5 w-5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="m3.75 10.5 8.25-6.75 8.25 6.75v9a.75.75 0 0 1-.75.75h-5.25v-6.75h-4.5v6.75H4.5a.75.75 0 0 1-.75-.75v-9Z"/></svg>
@@ -190,14 +192,18 @@
                 <div @if($isGuruPortal) id="guru-menu-groups" @endif>
                 @foreach($portalNavGroups as $group)
                     @php($isGroupActive = $group['active'] ?? collect($group['items'])->contains(fn ($item) => collect($item['match'])->contains(fn ($pattern) => request()->routeIs($pattern))))
-                    <details class="school-sidebar-group school-nav-dropdown mb-4"
+                    @if($isGuruPortal && $group['key'] === 'harian')
+                        <div data-guru-group="harian" class="mb-2 border-b border-line pb-3" role="group" aria-label="Menu harian">
+                    @else
+                    <details class="school-sidebar-group school-nav-dropdown {{ $isGuruPortal ? 'mb-0' : 'mb-4' }}"
                         @if($isGuruPortal) data-guru-group="{{ $group['key'] }}" data-active="{{ $isGroupActive ? 'true' : 'false' }}" data-default-open="{{ $group['default_open'] ? 'true' : 'false' }}" @endif
                         @if($isGroupActive || ($group['default_open'] ?? false)) open @endif
                     >
-                        <summary class="school-nav-dropdown-toggle mb-2 flex cursor-pointer list-none items-center justify-between rounded-lg px-3 py-2 ui-menu-group text-soft hover:bg-surface-subtle dark:hover:bg-surface/5">
+                        <summary class="school-nav-dropdown-toggle flex cursor-pointer list-none items-center justify-between rounded-lg px-3 py-2 {{ $isGuruPortal ? 'text-theme-sm font-medium text-body' : 'mb-2 ui-menu-group text-soft' }} hover:bg-surface-subtle dark:hover:bg-surface/5">
                             <span>{{ $group['label'] }}</span>
                             <svg class="school-nav-chevron h-4 w-4" viewBox="0 0 20 20" fill="none" aria-hidden="true"><path d="m5 7.5 5 5 5-5" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
                         </summary>
+                    @endif
                         <div class="space-y-1">
                             @foreach($group['items'] as $item)
                                 @php($isActive = $item['active'] ?? collect($item['match'])->contains(fn ($pattern) => request()->routeIs($pattern)))
@@ -207,13 +213,21 @@
                                     :class="'school-sidebar-link flex items-center gap-3 rounded-lg px-3 py-2.5 text-theme-sm font-medium transition '.($isActive ? 'bg-brand-soft text-brand-ink dark:bg-surface/5 dark:text-brand-300' : 'text-body hover:bg-surface-subtle hover:text-heading dark:text-body dark:hover:bg-surface/5 dark:hover:text-white')"
                                     :aria-current="$isActive ? 'page' : null"
                                 >
-                                    <span class="h-1.5 w-1.5 shrink-0 rounded-full @if($isActive) bg-brand-500 @else bg-line-strong dark:bg-gray-600 @endif" aria-hidden="true"></span>
+                                    @if(isset($item['icon']))
+                                        <x-dynamic-component :component="'heroicon-o-'.$item['icon']" class="h-5 w-5 shrink-0" aria-hidden="true" />
+                                    @else
+                                        <span class="h-1.5 w-1.5 shrink-0 rounded-full @if($isActive) bg-brand-500 @else bg-line-strong dark:bg-gray-600 @endif" aria-hidden="true"></span>
+                                    @endif
                                     <span class="min-w-0 flex-1">{{ $item['label'] }}</span>
                                 </x-workspace-link>
                                 </div>
                             @endforeach
                         </div>
-                    </details>
+                    @if($isGuruPortal && $group['key'] === 'harian')
+                        </div>
+                    @else
+                        </details>
+                    @endif
                 @endforeach
                 </div>
             </nav>

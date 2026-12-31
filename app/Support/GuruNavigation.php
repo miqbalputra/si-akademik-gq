@@ -18,9 +18,28 @@ class GuruNavigation
             'aliases' => $aliases, 'except' => $except,
         ];
 
-        $teaching = [
-            $item('Jurnal Mengajar', 'guru.diniyyah-journals.index', ['guru.diniyyah-journals.*'], 'Jurnal reguler', ['guru.diniyyah-journals.riwayat']),
+        $daily = [
+            $item('Promes', 'guru.promes.index', ['guru.promes.*'], 'Program Semester') + ['icon' => 'calendar-days'],
         ];
+        if ($teacher) {
+            $daily[] = $item('RPP Saya', 'guru.rpp.index', ['guru.rpp.index', 'guru.rpp.show', 'guru.rpp.edit']) + ['icon' => 'document-text'];
+        }
+        $daily[] = $item('Jurnal Mengajar', 'guru.diniyyah-journals.index', ['guru.diniyyah-journals.*'], 'Jurnal reguler', ['guru.diniyyah-journals.riwayat']) + ['icon' => 'book-open'];
+        $history = [];
+        $canAttend = $user->canAccessAttendance();
+        if ($canAttend) {
+            $daily[] = $item('Presensi Santri', 'attendance.index', ['attendance.*'], 'Absensi kehadiran siswa peserta didik') + ['icon' => 'clipboard-document-check'];
+        }
+        if ($teacher) {
+            $personal = $item($canAttend ? 'Kehadiran Saya' : 'Presensi Saya', 'guru.attendance-report.index', ['guru.attendance-report.*'], 'Kehadiran Saya Presensi Saya GeoPresensi');
+            if ($canAttend) {
+                $history[] = $personal;
+            } else {
+                $daily[] = $personal + ['icon' => 'clipboard-document-check'];
+            }
+        }
+
+        $teaching = [];
         if ($teacher) {
             $teaching[] = $item('Jurnal Guru Pengganti', 'guru.diniyyah-substitute-journals.index', ['guru.diniyyah-substitute-journals.*'], 'Jurnal Pengganti');
         }
@@ -30,23 +49,21 @@ class GuruNavigation
         if ($teacher) {
             $teaching[] = $item('Jurnal Pengganti Tafsir', 'guru.diniyyah-substitute-tafsir-journals.index', ['guru.diniyyah-substitute-tafsir-journals.*']);
         }
-        if ($user->canAccessAttendance()) {
-            $teaching[] = $item('Presensi Santri', 'attendance.index', ['attendance.*'], 'Absensi kehadiran siswa peserta didik');
-        }
-        $teaching[] = $item('Pusat Tutorial Guru', 'guru.tutorials.index', ['guru.tutorials.*'], 'Video panduan');
-        $teaching[] = $item('Kalender Akademik', 'guru.calendar', ['guru.calendar']);
+        $help = [
+            $item('Kalender Akademik', 'guru.calendar', ['guru.calendar']),
+            $item('Pusat Tutorial Guru', 'guru.tutorials.index', ['guru.tutorials.*'], 'Video panduan'),
+        ];
 
         $reports = [
             $item('Alur Nilai & Rapor', 'guru.report-workflow', ['guru.report-workflow']),
             $item('Input Nilai Pelajaran', 'guru.diniyyah-scores.index', ['guru.diniyyah-scores.*'], 'Diniyyah Suluk Praktik Ibadah'),
             $item('KKM Mata Pelajaran', 'guru.kkm.index', ['guru.kkm.*']),
-            $item('Program Semester', 'guru.promes.index', ['guru.promes.*']),
         ];
         $classes = [];
         if ($isHomeroom) {
-            $reports[] = $item('Leger Kelas Saya', 'diniyyah.ledger.index', ['diniyyah.ledger.*'], 'Legger ranking peringkat');
-            $reports[] = $item('Rapor Kelas Saya', 'report-cards.index', ['report-cards.*', 'guru.tahfidz-report.monitor'], 'Cetak kelengkapan rapor');
             $classes = [
+                $item('Leger Kelas Saya', 'diniyyah.ledger.index', ['diniyyah.ledger.*'], 'Legger ranking peringkat'),
+                $item('Rapor Kelas Saya', 'report-cards.index', ['report-cards.*', 'guru.tahfidz-report.monitor'], 'Cetak kelengkapan rapor'),
                 $item('Hasil Tasmi Kelas Saya', 'guru.tasmi-wali.index', ['guru.tasmi-wali.*']),
                 $item('Pantau Jurnal Kelas', 'wali.diniyyah-journals.index', ['wali.diniyyah-journals.*'], 'Monitoring Jurnal Kelas'),
                 $item('Rekap Jam Mengajar Kelas', 'wali.jp-recap.index', ['wali.jp-recap.*'], 'Rekap JP Kelas'),
@@ -65,17 +82,11 @@ class GuruNavigation
             $tahfidz[] = $item('Ujian Tasmi', 'guru.tasmi.index', ['guru.tasmi.*'], 'PJ Tasmi riwayat tasmi');
         }
 
-        $learning = [];
         if ($teacher) {
-            $learning[] = $item('RPP Saya', 'guru.rpp.index', ['guru.rpp.index', 'guru.rpp.show', 'guru.rpp.edit']);
-            $learning[] = $item('Buat RPP', 'guru.rpp.create', ['guru.rpp.create']);
-            $learning[] = $item('Referensi RPP', 'guru.rpp.references', ['guru.rpp.references']);
-            $learning[] = $item('Arsip Promes RPP', 'guru.rpp.promes', ['guru.rpp.promes'], 'Promes Saya');
-            $learning[] = $item('Sampah RPP', 'guru.rpp.trash', ['guru.rpp.trash']);
-        }
-        $history = [];
-        if ($teacher) {
-            $history[] = $item('Kehadiran Saya', 'guru.attendance-report.index', ['guru.attendance-report.*'], 'Presensi Saya GeoPresensi');
+            $teaching[] = $item('Buat RPP', 'guru.rpp.create', ['guru.rpp.create']);
+            $teaching[] = $item('Referensi RPP', 'guru.rpp.references', ['guru.rpp.references']);
+            $teaching[] = $item('Arsip Promes RPP', 'guru.rpp.promes', ['guru.rpp.promes'], 'Promes Saya');
+            $teaching[] = $item('Sampah RPP', 'guru.rpp.trash', ['guru.rpp.trash']);
         }
         $history[] = $item('Rekap Jurnal Mengajar', 'guru.performa', ['guru.performa'], 'Performa Jurnal Saya');
         $history[] = $item('Riwayat Jurnal', 'guru.diniyyah-journals.riwayat', ['guru.diniyyah-journals.riwayat']);
@@ -89,9 +100,14 @@ class GuruNavigation
 
         $groups = [];
         foreach ([
-            'Mengajar' => $teaching, 'Tahfidz & Tasmi' => $tahfidz,
-            'Kelas Saya' => $classes, 'RPP & Program Semester' => $learning,
-            'Riwayat Saya' => $history, 'Koordinasi' => $coordination, 'Rapor' => $reports,
+            'Harian' => $daily,
+            'Wali Kelas' => $classes,
+            'Jurnal & RPP' => $teaching,
+            'Nilai & Rapor' => $reports,
+            'Tahfidz & Tasmi' => $tahfidz,
+            'Koordinasi' => $coordination,
+            'Riwayat Saya' => $history,
+            'Kalender & Panduan' => $help,
         ] as $label => $items) {
             if ($items === []) {
                 continue;
@@ -103,7 +119,7 @@ class GuruNavigation
             $groups[] = [
                 'key' => Str::slug($label), 'label' => $label, 'items' => $items,
                 'active' => collect($items)->contains('active', true),
-                'default_open' => in_array($label, ['Mengajar', 'Rapor'], true),
+                'default_open' => $label === 'Harian',
             ];
         }
 
@@ -119,6 +135,6 @@ class GuruNavigation
     {
         $roles = $user->getRoleNames()->sort()->values()->implode(',');
 
-        return 'gq:guru-navigation:v1:'.$user->id.':'.sha1($roles);
+        return 'gq:guru-navigation:v2:'.$user->id.':'.sha1($roles);
     }
 }

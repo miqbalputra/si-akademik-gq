@@ -7,6 +7,8 @@ test('search finds current labels, former names and their category', () => {
     assert.equal(guruMenuMatches('Program Semester Saya Promes Saya', 'RPP & Program Semester', 'promes'), true);
     assert.equal(guruMenuMatches('Leger Kelas Saya', 'Rapor', 'rapor'), true);
     assert.equal(guruMenuMatches('Jurnal Mengajar', 'Mengajar', 'rapor'), false);
+    assert.equal(guruMenuMatches('Buat RPP', 'Jurnal & RPP', 'jurnal'), false);
+    assert.equal(guruMenuMatches('Jurnal Guru Pengganti', 'Jurnal & RPP', 'rpp'), false);
     assert.equal(guruMenuMatches('Tásmi', 'Tahfidz', 'tasmi'), true);
     assert.equal(guruMenuMatches('Rapor', 'Rapor', '<script>'), false);
     assert.equal(guruMenuMatches('Rapor', 'Rapor', ''), true);

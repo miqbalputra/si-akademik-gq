@@ -131,6 +131,9 @@
     .school-brand small { display: block; margin-top: .2rem; color: var(--ui-muted);  font-size: 12px; line-height: 18px; font-weight: 400; letter-spacing: normal; }
     .school-context { min-width: 0; }
     .school-sidebar-nav { scrollbar-width: thin; scrollbar-color: var(--ui-line-strong) transparent; }
+    [data-guru-nav] { padding-block: 1rem; }
+    [data-guru-nav] [hidden] { display: none; }
+    [data-guru-nav] details[open] > summary { color: var(--ui-brand-ink); }
     .school-sidebar-link[aria-current='page'] {  font-size: 14px; line-height: 20px; font-weight: 500; letter-spacing: normal; }
     .school-nav-dropdown { position: relative; }
     .school-nav-dropdown summary { list-style: none; }

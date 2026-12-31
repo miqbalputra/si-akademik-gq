@@ -50,7 +50,8 @@ class GuruNavigationTest extends TestCase
         config(['rpp_sync.enabled' => false]);
 
         $groups = app(GuruNavigation::class)->groups($user, true);
-        $this->assertSame(['Mengajar', 'Tahfidz & Tasmi', 'Kelas Saya', 'RPP & Program Semester', 'Riwayat Saya', 'Koordinasi', 'Rapor'], array_column($groups, 'label'));
+        $this->assertSame(['Harian', 'Wali Kelas', 'Jurnal & RPP', 'Nilai & Rapor', 'Tahfidz & Tasmi', 'Koordinasi', 'Riwayat Saya', 'Kalender & Panduan'], array_column($groups, 'label'));
+        $this->assertSame(['Promes', 'RPP Saya', 'Jurnal Mengajar', 'Presensi Santri'], array_column($groups[0]['items'], 'label'));
         $items = collect($groups)->pluck('items')->flatten(1);
         $expectedRoutes = [
             'guru.diniyyah-journals.index', 'guru.diniyyah-substitute-journals.index',
@@ -65,7 +66,7 @@ class GuruNavigationTest extends TestCase
         ];
         $this->assertEqualsCanonicalizing(array_map(fn ($route) => route($route), $expectedRoutes), $items->pluck('href')->all());
         $this->assertSame($items->count(), $items->unique('href')->count());
-        $this->assertTrue(collect($groups)->firstWhere('label', 'Rapor')['default_open']);
+        $this->assertSame(['Harian'], collect($groups)->where('default_open', true)->pluck('label')->all());
 
         config(['rpp_sync.enabled' => true]);
         $synced = collect(app(GuruNavigation::class)->groups($user))->pluck('items')->flatten(1)->pluck('href');
@@ -79,7 +80,8 @@ class GuruNavigationTest extends TestCase
         [$user] = $this->teacher();
         $this->classroom();
         $groups = app(GuruNavigation::class)->groups($user);
-        $this->assertSame(['Alur Nilai & Rapor', 'Input Nilai Pelajaran', 'KKM Mata Pelajaran', 'Program Semester'], array_column(collect($groups)->firstWhere('label', 'Rapor')['items'], 'label'));
+        $this->assertSame(['Promes', 'RPP Saya', 'Jurnal Mengajar', 'Presensi Saya'], array_column($groups[0]['items'], 'label'));
+        $this->assertSame(['Alur Nilai & Rapor', 'Input Nilai Pelajaran', 'KKM Mata Pelajaran'], array_column(collect($groups)->firstWhere('label', 'Nilai & Rapor')['items'], 'label'));
         $links = collect($groups)->pluck('items')->flatten(1)->pluck('href');
         $this->assertContains(route('guru.tahfidz-report.index'), $links);
         foreach (['diniyyah.ledger.index', 'report-cards.index', 'guru.tasmi.index', 'attendance.index', 'admin.tasmi-report.index'] as $route) {
@@ -96,7 +98,7 @@ class GuruNavigationTest extends TestCase
         $class = $this->classroom();
         HomeroomAssignment::create(['teacher_id' => $teacher->id, 'classroom_term_id' => $class->id, 'ends_at' => today()->subDay()]);
         $groups = app(GuruNavigation::class)->groups($user);
-        $this->assertContains('Kelas Saya', array_column($groups, 'label'));
+        $this->assertContains('Wali Kelas', array_column($groups, 'label'));
         $this->assertFalse(app(DiniyyahLedgerAccess::class)->allows($user, $class->id));
         $this->assertNotContains(route('attendance.index'), collect($groups)->pluck('items')->flatten(1)->pluck('href'));
     }

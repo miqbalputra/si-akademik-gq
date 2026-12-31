@@ -1,6 +1,11 @@
 export function guruMenuMatches(label, group, query) {
     const normalize = value => value.normalize('NFKD').toLocaleLowerCase('id').replace(/\p{Diacritic}/gu, '').replace(/\s+/g, ' ').trim();
-    return normalize(`${group} ${label}`).includes(normalize(query));
+    const term = normalize(query);
+    const category = normalize(group);
+    if (category === 'jurnal & rpp') {
+        return normalize(label).includes(term) || term === category;
+    }
+    return normalize(`${group} ${label}`).includes(term);
 }
 
 export function groupIsOpen(group, saved) {
@@ -17,12 +22,13 @@ export function initGuruNavigation() {
     const empty = nav.querySelector('[data-guru-menu-empty]');
     const home = nav.querySelector('[data-guru-home]');
     const groups = [...nav.querySelectorAll('[data-guru-group]')];
+    const folders = groups.filter(group => group.matches('details'));
     let saved = {};
     try {
         const parsed = JSON.parse(localStorage.getItem(nav.dataset.storageKey));
         if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) saved = parsed;
     } catch (_) { /* Navigation works when storage is unavailable. */ }
-    const restore = () => groups.forEach(group => {
+    const restore = () => folders.forEach(group => {
         group.open = groupIsOpen({
             key: group.dataset.guruGroup,
             active: group.dataset.active === 'true',
@@ -30,7 +36,7 @@ export function initGuruNavigation() {
         }, saved);
     });
     restore();
-    groups.forEach(group => group.addEventListener('toggle', () => {
+    folders.forEach(group => group.addEventListener('toggle', () => {
         if (input.value.trim()) return;
         if (group.dataset.active === 'true' && !group.open) {
             group.open = true;
@@ -45,12 +51,13 @@ export function initGuruNavigation() {
         let count = 0;
         for (const group of groups) {
             let visible = 0;
+            const category = group.querySelector('summary')?.textContent ?? '';
             for (const item of group.querySelectorAll('[data-guru-item]')) {
-                item.hidden = !guruMenuMatches(item.dataset.searchLabel, group.querySelector('summary').textContent, query);
+                item.hidden = !guruMenuMatches(item.dataset.searchLabel, category, query);
                 if (!item.hidden) visible++;
             }
             group.hidden = visible === 0;
-            if (query && visible) group.open = true;
+            if (query && visible && category) group.open = true;
             count += visible;
         }
         home.hidden = !guruMenuMatches('Beranda', '', query);
