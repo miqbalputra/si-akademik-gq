@@ -33,6 +33,37 @@ jobs:
     with:
       operation: ${{ inputs.operation || 'publish' }}
 
+  update-coolify-tag:
+    needs: publish
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    concurrency:
+      group: sekolah-production
+      cancel-in-progress: false
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - name: Update the Coolify image for manual redeploy
+        env:
+          IMAGE: ${{ needs.publish.outputs.image }}
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          echo "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          docker pull "$IMAGE"
+          # A slower build or a rerun must not replace a newer main release.
+          head_sha=$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/main" --jq '.object.sha')
+          if [[ "$GITHUB_SHA" != "$head_sha" ]]; then
+            echo "Skipped tag update because main has advanced to $head_sha." >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          target="${IMAGE%:*}:coolify"
+          docker tag "$IMAGE" "$target"
+          docker push "$target"
+          echo "Ready for manual redeploy: $target ($GITHUB_SHA)" >> "$GITHUB_STEP_SUMMARY"
+
   deploy:
     needs: publish
     if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.operation == 'deploy' && vars.ENABLE_COOLIFY_DEPLOY == 'true'
