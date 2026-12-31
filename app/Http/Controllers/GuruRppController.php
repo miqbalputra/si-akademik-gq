@@ -136,7 +136,7 @@ class GuruRppController extends Controller
             'kabag_diniyyah', 'RPP baru', "{$rpp->teacher->name} membuat RPP: {$rpp->materi}.", 'rpp_created', route('guru.rpp.show', $rpp), 'info',
         );
 
-        return redirect()->route('guru.rpp.show', $rpp)->with('success', 'RPP berhasil disimpan.');
+        return $this->saved($request, $rpp, 'RPP berhasil disimpan.');
     }
 
     public function show(Request $request, Rpp $rpp): View
@@ -209,7 +209,13 @@ class GuruRppController extends Controller
             GenerateRppExport::dispatch($rpp->id, $type);
         }
 
-        return redirect()->route('guru.rpp.show', $rpp)->with('success', 'RPP berhasil diperbarui.');
+        return $this->saved($request, $rpp, 'RPP berhasil diperbarui.');
+    }
+
+    private function saved(Request $request, Rpp $rpp, string $message): RedirectResponse
+    {
+        return redirect()->route('guru.rpp.show', $rpp)->with('success', $message)
+            ->with('rpp.receipt', $request->only(['draft_key', 'draft_revision']));
     }
 
     public function destroy(Request $request, Rpp $rpp): RedirectResponse
@@ -268,11 +274,15 @@ class GuruRppController extends Controller
         return redirect()->route('guru.rpp.edit', $copy)->with('success', 'RPP referensi disalin. Silakan sesuaikan sebelum digunakan.');
     }
 
-    public function aiDraft(Request $request, RppAiService $ai): RedirectResponse
+    public function aiDraft(Request $request, RppAiService $ai): RedirectResponse|\Illuminate\Http\JsonResponse
     {
         $this->teacher($request);
         $request->validate(['foto_materi' => ['required', 'image', 'mimes:jpg,jpeg,png,webp', 'max:5120']]);
-        $request->session()->put('rpp.ai_draft', $ai->draftFromImage($request->file('foto_materi')));
+        $draft = $ai->draftFromImage($request->file('foto_materi'));
+        if ($request->expectsJson()) {
+            return response()->json(['draft' => $draft]);
+        }
+        $request->session()->put('rpp.ai_draft', $draft);
         return redirect()->route('guru.rpp.create')->with('success', 'Draft AI siap ditinjau dan disimpan.');
     }
 

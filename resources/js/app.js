@@ -1,5 +1,6 @@
 import Chart from 'chart.js/auto';
 import Alpine from 'alpinejs';
+import { rppForm } from './rpp-form';
 import './guru-navigation';
 import { initDiniyyahScoreEditor } from './diniyyah-score-editor';
 import { initDiniyyahLiveLedger } from './diniyyah-live-ledger';
@@ -8,6 +9,7 @@ import { liveUsers } from './live-users';
 window.Chart = Chart;
 window.Alpine = Alpine;
 Alpine.data('liveUsers', liveUsers);
+Alpine.data('rppForm', rppForm);
 Alpine.start();
 
 function syncChartTheme() {

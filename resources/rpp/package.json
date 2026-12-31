@@ -1,0 +1,9 @@
+{
+  "name": "edu-rpp-export",
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "docx": "9.7.1",
+    "puppeteer-core": "25.3.0"
+  }
+}

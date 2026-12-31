@@ -14,28 +14,37 @@ class RppExportService
     {
         abort_unless(in_array($type, ['pdf', 'png', 'docx'], true), 404);
         $rpp->loadMissing(['classSubject.subject', 'classSubject.classroomTerm.academicTerm.academicYear', 'teacher', 'meetings', 'assessment']);
-        $hash = $this->contentHash($rpp);
+        $renderer = app(RppDocumentRenderer::class);
+        $data = $renderer->data($rpp);
+        $useTemplate = app()->isProduction() || is_dir(resource_path('rpp/node_modules'));
+        $hash = $this->contentHash($rpp, $data, $useTemplate);
         $existing = $rpp->exports()->where('type', $type)->first();
 
         if ($existing && $existing->content_hash === $hash && Storage::disk($existing->disk)->exists($existing->path)) {
             return $existing;
         }
 
-        [$content, $extension, $mime] = match ($type) {
-            'pdf' => [app(RppChromiumRenderer::class)->render($rpp, 'pdf') ?? $this->pdf($rpp), 'pdf', 'application/pdf'],
-            'png' => [app(RppChromiumRenderer::class)->render($rpp, 'png') ?? $this->png($rpp), 'png', 'image/png'],
-            'docx' => [$this->docx($rpp), 'docx', 'application/vnd.openxmlformats-officedocument.wordprocessingml.document'],
+        $mime = match ($type) {
+            'pdf' => 'application/pdf',
+            'png' => 'image/png',
+            'docx' => 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+        };
+        $content = $useTemplate ? $renderer->render($data, $type) : match ($type) {
+            'pdf' => app(RppChromiumRenderer::class)->render($rpp, 'pdf') ?? $this->pdf($rpp),
+            'png' => app(RppChromiumRenderer::class)->render($rpp, 'png') ?? $this->png($rpp),
+            'docx' => $this->docx($rpp),
         };
 
-        [$export] = app(RppStorageService::class)->putExport($rpp, $type, $extension, $mime, $content, $hash);
+        [$export] = app(RppStorageService::class)->putExport($rpp, $type, $type, $mime, $content, $hash);
 
         return $export;
     }
 
-    public function contentHash(Rpp $rpp): string
+    public function contentHash(Rpp $rpp, ?array $data = null, bool $useTemplate = true): string
     {
         $payload = [
-            'template' => 'rpp-v1-2026-09',
+            'template' => $useTemplate ? 'edu-rpp-v4' : 'local-fallback',
+            'document' => $data ?? app(RppDocumentRenderer::class)->data($rpp),
             'rpp' => $rpp->only(['no_rpp', 'materi', 'alokasi_waktu', 'tujuan_pembelajaran', 'tanggal_pengesahan', 'input_method']),
             'subject' => $rpp->classSubject?->subject?->name,
             'class' => $rpp->classSubject?->classroomTerm?->name,

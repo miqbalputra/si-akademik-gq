@@ -51,7 +51,14 @@ RUN npm ci --no-audit --no-fund
 COPY --from=application /app/ ./
 RUN npm run build
 
+FROM node:24-alpine AS rpp-dependencies
+WORKDIR /rpp
+COPY resources/rpp/package*.json ./
+RUN npm ci --omit=dev --ignore-scripts --no-audit --no-fund
+
 FROM application AS production
+RUN apk add --no-cache nodejs
+COPY --from=rpp-dependencies /rpp/node_modules/ ./resources/rpp/node_modules/
 COPY docker/php-security.ini /usr/local/etc/php/conf.d/99-security.ini
 COPY --from=frontend /app/public/build/ ./public/build/
 # Set appropriate permissions for directories the runtime must write to.
