@@ -17,7 +17,7 @@ return new class extends Migration
             'report_cards:report_card_id' => 'report_card_attendances report_card_lines report_card_signatures report_card_snapshots report_card_revision_logs',
             'school_events:school_event_id' => 'school_event_targets school_event_responses',
             'student_attendances:student_attendance_id' => 'student_attendance_change_logs',
-            'tasmi_records:tasmi_record_id' => 'tasmi_submissions',
+            'class_enrollments:class_enrollment_id' => 'tasmi_submissions',
             'tahfidz_halaqahs:tahfidz_halaqah_id' => 'tahfidz_halaqah_members tahfidz_validations',
             'tahfidz_weeks:tahfidz_week_id' => 'tahfidz_weekly_scores',
             'diniyyah_ledger_snapshots:ledger_id' => 'diniyyah_ledger_revisions diniyyah_ledger_versions',
