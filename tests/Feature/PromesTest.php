@@ -170,10 +170,17 @@ class PromesTest extends TestCase
         $session = ClassSession::where('session_name', '1')->firstOrFail();
         DiniyyahTeachingSchedule::create(['class_session_id' => $session->id, 'diniyyah_teacher_assignment_id' => $b->id, 'day_of_week' => 1]);
         $query = ['classroom_term_id' => $room->id, 'date' => '2027-01-18'];
-        $this->actingAs($users['male'], 'web')->get(route('guru.diniyyah-journals.index', $query))->assertOk()->assertSee('0x terlaksana');
+        $this->actingAs($users['male'], 'web')->get(route('guru.diniyyah-journals.index', $query))->assertOk()->assertSee('0x terlaksana')
+            ->assertDontSee('RPP guru pengampu')->assertDontSee('Belum ada RPP');
         $post = $query + ['session_hour' => '1', 'material' => 'Akidah', 'diniyyah_teacher_assignment_id' => $b->id];
         $this->post(route('guru.diniyyah-journals.store'), $post)->assertSessionHasErrors('promes_slot');
         $post['promes'] = [$b->id => $slot];
+        $this->post(route('guru.diniyyah-journals.store'), $post)->assertSessionHas('success');
+        $withoutRpp = DiniyyahClassJournal::where('diniyyah_teacher_assignment_id', $b->id)->firstOrFail();
+        $this->assertNull($withoutRpp->rpp_id);
+        $withoutRpp->delete();
+
+        config(['rpp.journal_required' => true]);
         $this->post(route('guru.diniyyah-journals.store'), $post)->assertSessionHasErrors('rpp_id');
         $this->post(route('guru.diniyyah-journals.store'), $post + ['rpp' => [$b->id => $plan->id]])->assertSessionHasErrors('rpp_id');
         config()->set('rpp_sync.enabled', true);

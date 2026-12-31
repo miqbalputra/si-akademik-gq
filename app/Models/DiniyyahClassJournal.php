@@ -31,7 +31,11 @@ class DiniyyahClassJournal extends Model
         static::saving(function (self $journal): void {
             if (!$journal->exists || $journal->isDirty(['rpp_id', 'promes_slot','diniyyah_teacher_assignment_id','material','date','session_hour','jp_count'])) {
                 DiniyyahPromes::checkSlot($journal->diniyyah_teacher_assignment_id, $journal->promes_slot);
-                if ($journal->promes_slot !== null || $journal->rpp_id !== null) {
+                $requireRpp = config('rpp.journal_required');
+                if (! $requireRpp && $journal->exists && $journal->isDirty(['promes_slot', 'diniyyah_teacher_assignment_id'])) {
+                    $journal->rpp_id = null;
+                }
+                if (($requireRpp && $journal->promes_slot !== null) || $journal->rpp_id !== null) {
                     if (! $journal->promes_slot || ! $journal->rpp_id || ! Rpp::journalChoices(
                         $journal->diniyyah_teacher_assignment_id, $journal->promes_slot
                     )->whereKey($journal->rpp_id)->exists()) {

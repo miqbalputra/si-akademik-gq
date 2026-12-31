@@ -368,7 +368,9 @@ class GuruDiniyyahJournalController extends Controller
 
         DB::transaction(function () use ($diniyyah_journal, $validated, $validEnrollmentIds, $absences): void {
             $diniyyah_journal->promes_slot = $validated['promes'][$diniyyah_journal->diniyyah_teacher_assignment_id] ?? null;
-            $diniyyah_journal->rpp_id = $validated['rpp'][$diniyyah_journal->diniyyah_teacher_assignment_id] ?? null;
+            if (config('rpp.journal_required')) {
+                $diniyyah_journal->rpp_id = $validated['rpp'][$diniyyah_journal->diniyyah_teacher_assignment_id] ?? null;
+            }
             $diniyyah_journal->material = $validated['material'];
             $diniyyah_journal->save();
 
