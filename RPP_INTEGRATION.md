@@ -6,7 +6,9 @@ Project RPP tetap menjadi sumber dokumen yang disinkronkan. Aplikasi sekolah men
 
 Untuk semester mulai Januari 2027 dengan Mustawa yang dikenali, guru membuka Program Semester yang disetujui lalu memilih Buat RPP dari Promes ini. Pilih kelas dan pekan, periksa materi, lalu lengkapi RPP manual, draf AI atau unggahan PDF. Untuk dokumen lama yang sudah dipetakan ke penugasan aktif, buka detail di RPP Saya dan pilih Hubungkan ke Promes. Penautan pertama tidak menimpa isi dokumen. Periksa pekan sebelum menyimpan, terutama untuk PDF dan dokumen sinkron yang tidak bisa diedit melalui formulir lokal.
 
-Saat mencatat jurnal, pilih pekan dan RPP pengampu tiap kelas. Guru pengganti memakai RPP pengampu. Perubahan dari sumber untuk RPP yang sudah digunakan ditahan sebagai konflik sinkronisasi. Tinjau konflik sebelum menindaklanjuti, termasuk riwayat jurnal yang diarsipkan.
+Admin dapat membuka **Diniyyah → Jurnal KBM → Pengaturan RPP**, mengatur **Wajibkan RPP di jurnal**, lalu memilih **Simpan**. Sebelum pengaturan pertama disimpan, aplikasi mengikuti `RPP_JOURNAL_REQUIRED` (default `false`). Setelah itu, pengaturan database berlaku tanpa redeploy. Muat ulang formulir yang sudah terbuka.
+
+Saat aktif, pilih pekan Promes dan RPP pengampu tiap kelas. Guru pengganti memakai RPP pengampu. Saat nonaktif, pilihan RPP disembunyikan. Perubahan dari sumber untuk RPP yang sudah digunakan ditahan sebagai konflik sinkronisasi. Tinjau konflik sebelum menindaklanjuti, termasuk riwayat jurnal yang diarsipkan.
 
 ## Pemeriksaan sebelum penerapan
 

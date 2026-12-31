@@ -180,7 +180,7 @@ class PromesTest extends TestCase
         $this->assertNull($withoutRpp->rpp_id);
         $withoutRpp->delete();
 
-        config(['rpp.journal_required' => true]);
+        \App\Support\JournalSettings::setRppRequired(true);
         $this->post(route('guru.diniyyah-journals.store'), $post)->assertSessionHasErrors('rpp_id');
         $this->post(route('guru.diniyyah-journals.store'), $post + ['rpp' => [$b->id => $plan->id]])->assertSessionHasErrors('rpp_id');
         config()->set('rpp_sync.enabled', true);

@@ -57,7 +57,7 @@ class DiniyyahClassJournalForm
                     ->required()->columnSpanFull(),
                 Select::make('rpp_id')
                     ->label('RPP guru pengampu')
-                    ->visible(fn (Get $get) => config('rpp.journal_required') && filled($get('promes_slot')))
+                    ->visible(fn (Get $get) => filled($get('promes_slot')) && \App\Support\JournalSettings::requiresRpp())
                     ->options(fn (Get $get) => \App\Models\Rpp::journalChoices($get('diniyyah_teacher_assignment_id'), $get('promes_slot'))->pluck('materi', 'id'))
                     ->required()->columnSpanFull(),
 

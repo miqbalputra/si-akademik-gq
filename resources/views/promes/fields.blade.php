@@ -1,3 +1,4 @@
+@php($requireRpp = \App\Support\JournalSettings::requiresRpp())
 @foreach($items as $task)
     @php($choices = \App\Models\DiniyyahPromes::options($task, $mode==='edit' ? $journal->id : null))
     @if($choices !== null)
@@ -6,7 +7,7 @@
             @elseif($mode==='multi') x-show="selectedAssignments.map(String).includes('{{ $task->id }}')" @endif>
             <label class="block text-theme-sm font-medium">
                 Promes · {{ $task->classSubject->classroomTerm->name }} · {{ $task->classSubject->subject->name }} *
-                <select x-model="week" @if(config('rpp.journal_required')) @change="$refs.plan.value = ''" @endif name="promes[{{ $task->id }}]" required class="mt-2 block w-full rounded-xl border-line-strong"
+                <select x-model="week" @if($requireRpp) @change="$refs.plan.value = ''" @endif name="promes[{{ $task->id }}]" required class="mt-2 block w-full rounded-xl border-line-strong"
                     @if($mode==='single') disabled
                     @elseif($mode==='multi') :disabled="!selectedAssignments.map(String).includes('{{ $task->id }}')" @endif>
                     <option value="">{{ $choices ? 'Pilih pekan dan materi' : 'Belum ada Promes yang disetujui' }}</option>
@@ -15,7 +16,7 @@
                     @endforeach
                 </select>
             </label>
-            @if(config('rpp.journal_required'))
+            @if($requireRpp)
                 @php($plans = \App\Models\Rpp::journalChoices($task->id)->get(['id','no_rpp','materi','promes_slot']))
                 <label class="mt-3 block text-theme-sm font-medium">
                     RPP guru pengampu *
