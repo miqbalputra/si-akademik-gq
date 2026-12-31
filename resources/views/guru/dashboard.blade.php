@@ -76,7 +76,7 @@
                 <a href="{{ route('guru.performa', ['month' => $performaMonth, 'year' => $performaYear]) }}" class="group rounded-2xl border border-warning-line bg-surface p-4 shadow-sm transition-all hover:-translate-y-0.5 hover:border-warning-line hover:shadow-md focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-warning-600">
                     <span class="flex h-9 w-9 items-center justify-center rounded-xl bg-warning-soft text-warning-ink" aria-hidden="true">▥</span>
                     <span class="mt-3 block text-theme-sm font-medium text-heading">Rekap Jurnal Mengajar</span>
-                    <span class="mt-1 block text-theme-xs font-normal text-muted">Cek jurnal kosong dan download laporan.</span>
+                    <span class="mt-1 block text-theme-xs font-normal text-muted">Lihat rekap dan unduh laporan.</span>
                 </a>
                 @if($teacher)
                     <a href="{{ route('guru.attendance-report.index') }}" class="group rounded-2xl border border-info-line bg-surface p-4 shadow-sm transition-all hover:-translate-y-0.5 hover:border-info-line hover:shadow-md focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-info-600">
@@ -102,19 +102,25 @@
 
         {{-- Highest-priority task --}}
         @if($performa !== null)
-            <section class="rounded-2xl border {{ $performa['stats']['kosong'] > 0 ? 'border-danger-line bg-danger-soft/70' : 'border-success-line bg-success-soft/70' }} p-5 shadow-sm sm:p-6" aria-labelledby="performa-heading">
+            @php
+                $archived = $performa['journal_archived'];
+                $needsJournal = ! $archived && $performa['stats']['kosong'] > 0;
+            @endphp
+            <section class="rounded-2xl border {{ $needsJournal ? 'border-danger-line bg-danger-soft/70' : 'border-success-line bg-success-soft/70' }} p-5 shadow-sm sm:p-6" aria-labelledby="performa-heading">
                 <div class="flex flex-col gap-5 lg:flex-row lg:items-center lg:justify-between">
                     <div class="flex items-start gap-4">
-                        <div class="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl {{ $performa['stats']['kosong'] > 0 ? 'bg-danger-soft-strong text-danger-ink' : 'bg-success-soft-strong text-success-ink' }}">
+                        <div class="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl {{ $needsJournal ? 'bg-danger-soft-strong text-danger-ink' : 'bg-success-soft-strong text-success-ink' }}">
                             <svg class="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor" aria-hidden="true">
                                 <path stroke-linecap="round" stroke-linejoin="round" d="M9 19v-6a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v6a2 2 0 0 0 2 2h2a2 2 0 0 0 2-2Zm0 0V9a2 2 0 0 1 2-2h2a2 2 0 0 1 2 2v10m0 0a2 2 0 0 0 2 2h2a2 2 0 0 0 2-2V5a2 2 0 0 0-2-2h-2a2 2 0 0 0-2 2v14Z" />
                             </svg>
                         </div>
                         <div>
-                            <p class="text-theme-xs font-normal uppercase {{ $performa['stats']['kosong'] > 0 ? 'text-danger-ink' : 'text-success-ink' }}">Performa mengajar</p>
+                            <p class="text-theme-xs font-normal uppercase {{ $needsJournal ? 'text-danger-ink' : 'text-success-ink' }}">Performa mengajar</p>
                             <h2 id="performa-heading" class="mt-1 text-heading ui-card-title">Performa Mengajar Saya <span class="font-semibold text-muted">— Jurnal {{ $performa['month_label'] }}</span></h2>
                             <p class="mt-1 text-theme-sm text-body">
-                                @if($performa['stats']['kosong'] > 0)
+                                @if($archived)
+                                    Arsip jurnal mengajar.
+                                @elseif($needsJournal)
                                     Ada jurnal yang perlu dilengkapi agar rekap mengajar tetap rapi.
                                 @else
                                     Semua jurnal yang sudah lewat pada bulan ini telah tercatat.
@@ -124,11 +130,13 @@
                     </div>
 
                     <div class="flex items-center gap-5 rounded-2xl bg-surface/70 px-4 py-3 lg:min-w-64 lg:justify-center">
-                        <div>
-                            <p class="{{ $performa['stats']['kosong'] > 0 ? 'text-danger-ink' : 'text-success-ink' }} ui-metric-value">{{ $performa['stats']['kosong'] }}</p>
-                            <p class="text-theme-xs font-normal text-muted">slot belum diisi</p>
-                        </div>
-                        <div class="h-9 w-px bg-surface-muted"></div>
+                        @if(! $archived)
+                            <div>
+                                <p class="{{ $needsJournal ? 'text-danger-ink' : 'text-success-ink' }} ui-metric-value">{{ $performa['stats']['kosong'] }}</p>
+                                <p class="text-theme-xs font-normal text-muted">slot belum diisi</p>
+                            </div>
+                            <div class="h-9 w-px bg-surface-muted"></div>
+                        @endif
                         <div>
                             <p class="text-heading ui-metric-value">{{ $performa['stats']['sudah_diisi'] }}</p>
                             <p class="text-theme-xs font-normal text-muted">slot selesai</p>
@@ -147,8 +155,8 @@
                         <input type="hidden" name="year" value="{{ $performaYear }}">
                         <noscript><button type="submit" class="btn btn-sm text-theme-sm font-medium">Tampilkan</button></noscript>
                     </form>
-                    <a href="{{ route('guru.performa', ['month' => $performaMonth, 'year' => $performaYear]) }}" class="inline-flex items-center gap-2 {{ $performa['stats']['kosong'] > 0 ? 'text-danger-ink hover:text-danger-ink' : 'text-success-ink hover:text-success-ink' }} focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-warning-500 text-theme-sm font-medium">
-                        {{ $performa['stats']['kosong'] > 0 ? 'Isi jurnal yang kosong' : 'Lihat detail performa' }}
+                    <a href="{{ route('guru.performa', ['month' => $performaMonth, 'year' => $performaYear]) }}" class="inline-flex items-center gap-2 {{ $needsJournal ? 'text-danger-ink hover:text-danger-ink' : 'text-success-ink hover:text-success-ink' }} focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-warning-500 text-theme-sm font-medium">
+                        {{ $needsJournal ? 'Isi jurnal yang kosong' : 'Lihat detail performa' }}
                         <svg class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke-width="2.5" stroke="currentColor" aria-hidden="true">
                             <path stroke-linecap="round" stroke-linejoin="round" d="M13.5 4.5 21 12m0 0-7.5 7.5M21 12H3" />
                         </svg>
@@ -170,6 +178,8 @@
                             <p class="mt-1 text-theme-sm text-info-ink">{{ $reconciliation['message'] }}</p>
                         @elseif(! ($reconciliation['available'] ?? false))
                             <p class="mt-1 text-theme-sm text-warning-ink">{{ $reconciliation['message'] ?? 'Status presensi belum dapat diverifikasi.' }}</p>
+                        @elseif($archived)
+                            <p class="mt-1 text-theme-sm text-body">Arsip presensi dan jurnal.</p>
                         @elseif($reconciliationCount > 0)
                             <p class="mt-1 text-theme-sm text-brand-ink">Ada {{ $reconciliationCount }} slot yang perlu dicek setelah sesi berakhir.</p>
                         @else
@@ -180,7 +190,7 @@
                         Lihat rincian
                     </a>
                 </div>
-                @if(($reconciliation['available'] ?? false))
+                @if(! $archived && ($reconciliation['available'] ?? false))
                     <div class="mt-4 grid gap-2 sm:grid-cols-3">
                         <div class="rounded-xl border border-brand-line bg-surface/80 px-3 py-2.5"><p class="text-xl font-semibold text-brand-ink">{{ $reconciliationStats['hadir_tanpa_jurnal'] ?? 0 }}</p><p class="text-theme-xs font-normal text-brand-ink">hadir tanpa jurnal</p></div>
                         <div class="rounded-xl border border-brand-line bg-surface/80 px-3 py-2.5"><p class="text-xl font-semibold text-brand-ink">{{ $reconciliationStats['presensi_belum_tercatat'] ?? 0 }}</p><p class="text-theme-xs font-normal text-brand-ink">presensi belum tercatat</p></div>

@@ -128,7 +128,7 @@
                                 <td class="px-4 py-3 text-body">{{ $result['attendance_label'] }}</td>
                                 <td class="px-4 py-3"><span class="font-medium text-brand-ink">{{ $result['journal_label'] }}</span><span class="block text-theme-xs text-brand-ink font-normal">{{ $result['label'] }}</span></td>
                                 <td class="px-4 py-3">
-                                    @if(in_array($result['state'], [\App\Services\TeachingAttendanceReconciliationService::HADIR_TANPA_JURNAL, \App\Services\TeachingAttendanceReconciliationService::PRESENSI_DAN_JURNAL_BELUM_TERCATAT], true))
+                                    @if(! $performa['journal_archived'] && in_array($result['state'], [\App\Services\TeachingAttendanceReconciliationService::HADIR_TANPA_JURNAL, \App\Services\TeachingAttendanceReconciliationService::PRESENSI_DAN_JURNAL_BELUM_TERCATAT], true))
                                         <a href="{{ $slot['fill_url'] }}" class="inline-flex rounded-lg bg-brand-700 px-3 py-2 text-white hover:bg-brand-800 text-theme-sm font-medium">Isi jurnal</a>
                                     @else
                                         <a href="{{ route('guru.attendance-report.index') }}" class="inline-flex rounded-lg border border-brand-line bg-brand-soft px-3 py-2 text-brand-ink hover:bg-brand-soft-strong text-theme-sm font-medium">Lihat presensi</a>
@@ -269,7 +269,7 @@
     {{-- Daftar slot kosong --}}
     <div class="glass-card rounded-2xl p-6 border border-line">
         <div class="flex items-center justify-between mb-4">
-            <h2 class="text-heading ui-card-title">Slot Jurnal Kosong</h2>
+            <h2 class="text-heading ui-card-title">{{ $performa['journal_archived'] ? 'Arsip jadwal tanpa jurnal' : 'Slot Jurnal Kosong' }}</h2>
             <span class="text-danger-ink bg-danger-soft-strong px-3 py-1 rounded-full text-theme-xs font-medium">{{ $stats['kosong'] }} slot</span>
         </div>
 
@@ -310,14 +310,16 @@
                                         </div>
                                         <p class="text-theme-xs font-normal text-muted mt-0.5">Kelas: {{ $slot['classroom_names'] }}</p>
                                     </div>
-                                    <div class="shrink-0">
-                                        <a href="{{ $slot['fill_url'] }}" class="inline-flex items-center gap-1 rounded-lg {{ $slot['is_tafsir'] ? 'bg-info-600 hover:bg-info-700' : 'bg-info-600 hover:bg-info-700' }} px-3 py-2 text-white transition-colors text-theme-sm font-medium">
-                                            <svg class="h-3.5 w-3.5" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor">
-                                                <path stroke-linecap="round" stroke-linejoin="round" d="M16.862 4.487l1.687-1.688a1.875 1.875 0 112.652 2.652L10.582 16.07a4.5 4.5 0 01-1.897 1.13L6 18l.8-2.685a4.5 4.5 0 011.13-1.897l8.932-8.931z" />
-                                            </svg>
-                                            {{ $slot['is_tafsir'] ? 'Isi Jurnal Tafsir' : 'Isi Jurnal' }}
-                                        </a>
-                                    </div>
+                                    @if(! $performa['journal_archived'])
+                                        <div class="shrink-0">
+                                            <a href="{{ $slot['fill_url'] }}" class="inline-flex items-center gap-1 rounded-lg {{ $slot['is_tafsir'] ? 'bg-info-600 hover:bg-info-700' : 'bg-info-600 hover:bg-info-700' }} px-3 py-2 text-white transition-colors text-theme-sm font-medium">
+                                                <svg class="h-3.5 w-3.5" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor">
+                                                    <path stroke-linecap="round" stroke-linejoin="round" d="M16.862 4.487l1.687-1.688a1.875 1.875 0 112.652 2.652L10.582 16.07a4.5 4.5 0 01-1.897 1.13L6 18l.8-2.685a4.5 4.5 0 011.13-1.897l8.932-8.931z" />
+                                                </svg>
+                                                {{ $slot['is_tafsir'] ? 'Isi Jurnal Tafsir' : 'Isi Jurnal' }}
+                                            </a>
+                                        </div>
+                                    @endif
                                 </div>
                             @endforeach
                         </div>

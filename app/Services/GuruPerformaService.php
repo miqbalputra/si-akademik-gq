@@ -36,6 +36,8 @@ use Illuminate\Support\Collection;
  */
 class GuruPerformaService
 {
+    private const JOURNAL_REMINDERS_FROM = '2027-01-01';
+
     public function __construct(
         private readonly AttendanceStatusClient $attendanceStatusClient,
         private readonly DiniyyahNoKbmAgendaService $noKbmAgendaService,
@@ -50,6 +52,7 @@ class GuruPerformaService
      *   month: int,
      *   year: int,
      *   is_current_month: bool,
+     *   journal_archived: bool,
      *   month_label: string,
      *   stats: array{jp_berhasil_terlaksana: int, sudah_diisi: int, kosong: int, digantikan: int, menggantikan_guru_lain: int, dibebaskan: int, agenda: int, total: int, total_jurnal: int},
      *   journal_rows: Collection<int, array<string, mixed>>,
@@ -88,6 +91,7 @@ class GuruPerformaService
             'month' => $month,
             'year' => $year,
             'is_current_month' => $isCurrentMonth,
+            'journal_archived' => $startDate->toDateString() < self::JOURNAL_REMINDERS_FROM,
             'month_label' => $this->monthLabel($month, $year),
             'stats' => [
                 // Realisasi JP memakai jurnal aktual milik guru. Tafsir
@@ -160,6 +164,8 @@ class GuruPerformaService
             : ($term->academicYear?->starts_at
                 ? Carbon::parse($term->academicYear->starts_at, 'Asia/Jakarta')->startOfDay()
                 : $now->copy()->startOfMonth());
+        // Batasi pengingat saja. Rekap bulanan tetap menghitung seluruh riwayat.
+        $startDate = $startDate->max(Carbon::parse(self::JOURNAL_REMINDERS_FROM, 'Asia/Jakarta'));
         $endDate = $now->copy()->subDay()->endOfDay();
 
         if ($term->ends_at) {

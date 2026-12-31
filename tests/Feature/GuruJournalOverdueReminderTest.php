@@ -8,6 +8,7 @@ use App\Models\Classroom;
 use App\Models\ClassroomTerm;
 use App\Models\ClassSession;
 use App\Models\DiniyyahClassJournal;
+use App\Models\DiniyyahPromes;
 use App\Models\DiniyyahClassSubject;
 use App\Models\DiniyyahSubject;
 use App\Models\DiniyyahTeacherAssignment;
@@ -32,9 +33,9 @@ class GuruJournalOverdueReminderTest extends TestCase
     use RefreshDatabase;
     use WithPresentJournalAttendance;
 
-    private const TODAY = '2026-08-10';
+    private const TODAY = '2027-02-08';
 
-    private const OVERDUE_DATE = '2026-08-04';
+    private const OVERDUE_DATE = '2027-02-02';
 
     protected function setUp(): void
     {
@@ -53,29 +54,48 @@ class GuruJournalOverdueReminderTest extends TestCase
         parent::tearDown();
     }
 
+    public function test_old_slots_remain_in_reports_but_never_prompt_the_teacher(): void
+    {
+        $this->setNowAt('2026-12-31 12:00:00');
+        $context = $this->makeRegularContext('2026-12-29');
+        $service = app(GuruPerformaService::class);
+        $this->assertNotEmpty($service->calculate($context['teacher'], 12, 2026)['empty_slots']);
+        $this->actingAs($context['user'])->get(route('guru.dashboard'))
+            ->assertOk()
+            ->assertSee('Arsip jurnal mengajar')
+            ->assertDontSee('data-journal-overdue-reminder', false)
+            ->assertDontSee('slot belum diisi')
+            ->assertDontSee('Isi jurnal yang kosong');
+
+        $this->setNowAt('2027-01-06 12:00:00');
+        $reminder = $service->overdueForActiveTerm($context['teacher']);
+        $this->assertSame(['2027-01-05'], array_column($reminder['empty_slots'], 'date'));
+    }
+
     public function test_active_term_reminder_includes_previous_month_and_excludes_other_terms(): void
     {
         $this->setNow();
-        $context = $this->makeRegularContext('2026-07-28');
+        $context = $this->makeRegularContext('2027-01-26');
 
-        // Selasa 28 Juli dan 4 Agustus sama-sama punya jadwal. Isi slot Agustus
-        // sehingga bukti tunggakan lintas bulan yang tersisa adalah Juli.
+        // Selasa 26 Januari dan 2 Februari sama-sama punya jadwal. Isi slot Februari
+        // sehingga bukti tunggakan lintas bulan yang tersisa adalah Januari.
         DiniyyahClassJournal::create([
             'diniyyah_teacher_assignment_id' => $context['assignment']->id,
             'date' => self::OVERDUE_DATE,
             'session_hour' => '1',
+            'promes_slot' => $this->approvedSlot($context['assignment']),
             'material' => 'Materi sudah dicatat',
             'jp_count' => 1,
         ]);
 
-        $this->makeRegularAssignment($context['teacher'], $this->makeTerm('Genap', false, '2026-07-01'), 'Kelas Lama');
+        $this->makeRegularAssignment($context['teacher'], $this->makeTerm('Ganjil', false, '2026-07-01'), 'Kelas Lama');
 
         $reminder = app(GuruPerformaService::class)->overdueForActiveTerm($context['teacher']);
 
         $this->assertNotNull($reminder);
         $this->assertSame(1, $reminder['count']);
         $this->assertSame(1, $reminder['class_count']);
-        $this->assertSame('2026-07-28', $reminder['empty_slots'][0]['date']);
+        $this->assertSame('2027-01-26', $reminder['empty_slots'][0]['date']);
         $this->assertSame('Mustawa 2 Ikhwan', $reminder['empty_slots'][0]['classroom_names']);
         $this->assertStringContainsString('assignment_id='.$context['assignment']->id, $reminder['empty_slots'][0]['fill_url']);
         $this->assertStringContainsString('session_hour=1', $reminder['empty_slots'][0]['fill_url']);
@@ -84,7 +104,7 @@ class GuruJournalOverdueReminderTest extends TestCase
     public function test_dashboard_renders_required_reminder_and_direct_form_bypasses_it(): void
     {
         $this->setNow();
-        $context = $this->makeRegularContext('2026-08-01');
+        $context = $this->makeRegularContext('2027-02-01');
 
         $dashboard = $this->actingAs($context['user'])->get(route('guru.dashboard'));
 
@@ -115,7 +135,7 @@ class GuruJournalOverdueReminderTest extends TestCase
     public function test_reminder_excludes_holidays_and_future_schedule_slots(): void
     {
         $this->setNow();
-        $context = $this->makeRegularContext('2026-08-01');
+        $context = $this->makeRegularContext('2027-02-01');
         SchoolHoliday::create([
             'school_id' => $context['term']->academicYear->school_id,
             'academic_term_id' => $context['term']->id,
@@ -133,7 +153,7 @@ class GuruJournalOverdueReminderTest extends TestCase
     public function test_reminder_disappears_after_last_regular_journal_is_saved(): void
     {
         $this->setNow();
-        $context = $this->makeRegularContext('2026-08-01');
+        $context = $this->makeRegularContext('2027-02-01');
 
         $this->actingAs($context['user'])
             ->postJson(route('guru.journal-reminder.snooze'))
@@ -145,6 +165,7 @@ class GuruJournalOverdueReminderTest extends TestCase
                 'classroom_term_id' => $context['classroomTerm']->id,
                 'date' => self::OVERDUE_DATE,
                 'session_hour' => '1',
+                'promes' => [$context['assignment']->id => $this->approvedSlot($context['assignment'])],
                 'material' => 'Materi pengganti yang lengkap',
                 'absences' => [],
             ])
@@ -162,7 +183,7 @@ class GuruJournalOverdueReminderTest extends TestCase
     public function test_teacher_can_snooze_reminder_for_three_hours(): void
     {
         $this->setNow();
-        $context = $this->makeRegularContext('2026-08-01');
+        $context = $this->makeRegularContext('2027-02-01');
 
         $response = $this->actingAs($context['user'])
             ->postJson(route('guru.journal-reminder.snooze'));
@@ -180,7 +201,7 @@ class GuruJournalOverdueReminderTest extends TestCase
     public function test_snoozed_reminder_renders_banner_until_the_snooze_expires(): void
     {
         $this->setNow();
-        $context = $this->makeRegularContext('2026-08-01');
+        $context = $this->makeRegularContext('2027-02-01');
 
         $this->actingAs($context['user'])
             ->postJson(route('guru.journal-reminder.snooze'))
@@ -202,7 +223,7 @@ class GuruJournalOverdueReminderTest extends TestCase
             $dashboard->getContent(),
         );
 
-        $this->setNowAt('2026-08-10 15:01:00');
+        $this->setNowAt('2027-02-08 15:01:00');
         $expired = $this->actingAs($context['user'])->get(route('guru.dashboard'));
 
         $expired->assertOk()
@@ -266,7 +287,7 @@ class GuruJournalOverdueReminderTest extends TestCase
         $user = User::factory()->create(['name' => 'Ustadz Pengingat']);
         $user->assignRole('guru');
         $teacher = Teacher::create(['user_id' => $user->id, 'name' => 'Ustadz Pengingat']);
-        $term = $this->makeTerm('Ganjil', true, $termStartsAt);
+        $term = $this->makeTerm('Genap', true, $termStartsAt);
         [$assignment, $classroomTerm] = $this->makeRegularAssignment($teacher, $term, 'Mustawa 2 Ikhwan');
 
         return compact('user', 'teacher', 'term', 'classroomTerm', 'assignment');
@@ -279,7 +300,7 @@ class GuruJournalOverdueReminderTest extends TestCase
         $user = User::factory()->create(['name' => 'Ustadz Tafsir']);
         $user->assignRole('guru');
         $teacher = Teacher::create(['user_id' => $user->id, 'name' => 'Ustadz Tafsir']);
-        $term = $this->makeTerm('Ganjil', true, '2026-08-01');
+        $term = $this->makeTerm('Genap', true, '2027-02-01');
         $subject = DiniyyahSubject::firstOrCreate(['code' => 'tafsir'], [
             'code' => 'tafsir',
             'name' => 'Tafsir Al Quran',
@@ -310,7 +331,7 @@ class GuruJournalOverdueReminderTest extends TestCase
                 'diniyyah_class_subject_id' => $classSubject->id,
                 'teacher_id' => $teacher->id,
                 'assignment_role' => 'primary',
-                'starts_at' => '2026-08-01',
+                'starts_at' => '2027-02-01',
             ]);
             DiniyyahTeachingSchedule::create([
                 'diniyyah_teacher_assignment_id' => $assignment->id,
@@ -337,7 +358,7 @@ class GuruJournalOverdueReminderTest extends TestCase
             'name' => $name,
             'semester' => strtolower($name),
             'starts_at' => $startsAt,
-            'ends_at' => '2026-12-31',
+            'ends_at' => '2027-06-30',
             'is_active' => $active,
         ]);
     }
@@ -378,6 +399,18 @@ class GuruJournalOverdueReminderTest extends TestCase
         ]);
 
         return [$assignment, $classroomTerm];
+    }
+
+    private function approvedSlot(DiniyyahTeacherAssignment $assignment): string
+    {
+        $plan = DiniyyahPromes::create(DiniyyahPromes::scopeKey($assignment->classSubject) + [
+            'teacher_id' => $assignment->teacher_id,
+            'status' => 'approved',
+            'calendar' => [['label' => 'Februari P1', 'event' => null]],
+            'weeks' => [['chapter' => 'Bab 1', 'material' => 'Fiqih']],
+        ]);
+
+        return $plan->id.'-0';
     }
 
     private function setNow(): void

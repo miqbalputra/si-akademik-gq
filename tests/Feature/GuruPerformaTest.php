@@ -479,7 +479,7 @@ class GuruPerformaTest extends TestCase
         $this->assertSame(1, $performa['stats']['kosong'], 'Setelah clamp, slot Agustus yang lewat tetap dihitung.');
     }
 
-    public function test_performa_detail_page_lists_empty_slots(): void
+    public function test_archived_performa_keeps_history_without_fill_actions(): void
     {
         $this->setNow(self::TODAY);
         $guru = $this->makeGuru('Guru A');
@@ -490,9 +490,9 @@ class GuruPerformaTest extends TestCase
 
         $response->assertOk()
             ->assertSee('Performa Mengajar Saya')
-            ->assertSee('Slot Jurnal Kosong')
+            ->assertSee('Arsip jadwal tanpa jurnal')
             ->assertSee('Fiqih')
-            ->assertSee('Isi Jurnal');
+            ->assertDontSee('Isi Jurnal');
     }
 
     public function test_performa_detail_renders_status_chart_and_accessible_summary(): void
