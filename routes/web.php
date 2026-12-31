@@ -55,6 +55,7 @@ use App\Http\Controllers\WorkspaceSelectionController;
 use App\Http\Controllers\WorkspaceTransitionController;
 use App\Http\Middleware\PreventStaleKkmPages;
 use App\Http\Middleware\RequireOpenGradeInput;
+use App\Services\WorkspaceRedirectService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Route;
 

@@ -49,6 +49,11 @@ class SemesterRolloverTest extends TestCase
         $this->data = ['starts_at' => '2027-01-01', 'ends_at' => '2027-06-30', 'copy' => array_keys(SemesterRollover::OPTIONS), 'confirm' => true];
     }
 
+    public function test_admin_can_reach_the_panel_from_the_application_entry_point(): void
+    {
+        $this->get(route('app.start'))->assertRedirect(url('/admin'));
+    }
+
     public function test_admin_rollover_and_archive_print(): void
     {
         $old = $this->old;
