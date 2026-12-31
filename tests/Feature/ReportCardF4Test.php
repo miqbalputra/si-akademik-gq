@@ -103,6 +103,29 @@ class ReportCardF4Test extends TestCase
         }
     }
 
+    public function test_rollover_preserves_the_published_f4_page_and_snapshot(): void
+    {
+        [$ledger, $wali] = $this->context('Ganjil');
+        $ledger->academicTerm->update(['is_active' => true]);
+        app(ReportCardAutomation::class)->createMissing($ledger, $wali->id);
+        $card = ReportCard::sole();
+        app(ReportCardWorkflow::class)->lock($card, $wali);
+        app(ReportCardWorkflow::class)->publish($card, $wali);
+        $print = app(ReportCardPrintService::class);
+        $before = $print->page($card->fresh());
+        $snapshot = $card->snapshots()->latest('id')->firstOrFail();
+        Role::findOrCreate('admin', 'web');
+        $admin = User::factory()->create()->assignRole('admin');
+        app(\App\Services\SemesterRollover::class)->run($admin, $ledger->academic_term_id, [
+            'starts_at' => '2027-01-01', 'ends_at' => '2027-06-30', 'copy' => ['classes', 'students'],
+        ]);
+        $this->actingAs($admin, 'admin')->get(route('admin.archive.print', $card))->assertOk();
+        $this->assertSame($before, $print->page($card->fresh()));
+        $this->assertSame($snapshot->snapshot_data, $snapshot->fresh()->snapshot_data);
+        $this->expectException(\Illuminate\Database\QueryException::class);
+        $snapshot->update(['snapshot_data' => []]);
+    }
+
     public function test_archived_semester_variants_drive_readiness_and_print_without_rewriting_the_snapshot(): void
     {
         [$ledger, $wali] = $this->context('Ganjil');

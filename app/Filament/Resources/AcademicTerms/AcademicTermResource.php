@@ -14,10 +14,25 @@ use Filament\Resources\Resource;
 use Filament\Schemas\Schema;
 use Filament\Support\Icons\Heroicon;
 use Filament\Tables\Table;
+use Illuminate\Database\Eloquent\Model;
 
 class AcademicTermResource extends Resource
 {
-    use HasRoleBasedResourceAccess;
+    use HasRoleBasedResourceAccess {
+        canEdit as private allowsEdit;
+        canDelete as private allowsDelete;
+    }
+
+    public static function canEdit(Model $record): bool
+    {
+        return ! $record->archived_at && static::allowsEdit($record);
+    }
+
+    public static function canDelete(Model $record): bool
+    {
+        return ! $record->archived_at && ! $record->is_active && ! $record->classroomTerms()->exists()
+            && static::allowsDelete($record);
+    }
 
     protected const NAVIGATION_GROUP = 'Data Sekolah';
 
@@ -32,8 +47,8 @@ class AcademicTermResource extends Resource
     protected static ?string $model = AcademicTerm::class;
 
     protected static ?string $modelLabel = 'Periode Akademik';
-    protected static ?string $pluralModelLabel = 'Periode Akademik';
 
+    protected static ?string $pluralModelLabel = 'Periode Akademik';
 
     protected static string|BackedEnum|null $navigationIcon = Heroicon::OutlinedCalendarDays;
 

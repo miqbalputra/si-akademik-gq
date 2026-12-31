@@ -122,7 +122,7 @@ class DiniyyahKkmController extends Controller
             'academic_term_id' => ['nullable', 'integer', 'exists:academic_terms,id'],
             'mustawa' => ['nullable', 'integer', 'between:1,6'],
             'subject_id' => ['nullable', 'integer', 'exists:diniyyah_subjects,id'],
-            'gender' => ['nullable', 'in:male,female'],
+            'gender' => ['nullable', 'in:male,female,previous'],
         ]);
         $terms = AcademicTerm::with('academicYear')->latest('id')->get();
         $term = $terms->firstWhere('id', (int) ($filters['academic_term_id'] ?? 0)) ?? $terms->firstWhere('is_active', true) ?? $terms->first();

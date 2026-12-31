@@ -39,6 +39,7 @@ class AcademicTerm extends Model
     protected function casts(): array
     {
         return [
+            'archived_at' => 'datetime',
             'starts_at' => 'date',
             'ends_at' => 'date',
             'report_issue_date' => 'date',

@@ -37,5 +37,12 @@ return Application::configure(basePath: dirname(__DIR__))
         $middleware->append(ApplySecurityHeaders::class);
     })
     ->withExceptions(function (Exceptions $exceptions): void {
-        //
+        $exceptions->render(function (\Illuminate\Database\QueryException $e, \Illuminate\Http\Request $request) {
+            $message = 'Semester sudah diarsipkan. Data hanya dapat dibaca.';
+            if (str_contains($e->errorInfo[2] ?? '', $message)) {
+                return $request->expectsJson()
+                    ? response()->json(['message' => $message], 409)
+                    : response($message, 409);
+            }
+        });
     })->create();

@@ -2,6 +2,7 @@
 
 namespace App\Filament\Resources\ReportCards\Tables;
 
+use App\Models\AcademicTerm;
 use App\Services\ReportCardAutomation;
 use App\Services\ReportCardBulkWorkflow;
 use App\Services\ReportCardWorkflow;
@@ -15,6 +16,7 @@ use Filament\Actions\EditAction;
 use Filament\Forms\Components\Textarea;
 use Filament\Notifications\Notification;
 use Filament\Tables\Columns\TextColumn;
+use Filament\Tables\Filters\SelectFilter;
 use Filament\Tables\Table;
 use Illuminate\Database\Eloquent\Collection;
 
@@ -35,9 +37,14 @@ class ReportCardsTable
                 TextColumn::make('rank_in_class')->label('Peringkat Kelas')->numeric(),
             ])
             ->filters([
-                //
+                SelectFilter::make('academic_term_id')->label('Periode')
+                    ->options(fn () => AcademicTerm::with('academicYear')->get()->pluck('kkm_label', 'id')),
             ])
+            ->checkIfRecordIsSelectableUsing(fn ($record) => ! $record->academicTerm?->archived_at)
             ->recordActions([
+                Action::make('printArchive')->label('Cetak ulang')
+                    ->visible(fn ($record) => (bool) $record->academicTerm?->archived_at)
+                    ->url(fn ($record) => route('admin.archive.print', $record))->openUrlInNewTab(),
                 Action::make('preview')
                     ->label('Preview')
                     ->url(fn ($record): string => route('report-cards.show', $record))
@@ -46,7 +53,7 @@ class ReportCardsTable
                     ->label('Lock')
                     ->authorize(fn (): bool => self::canManageReportCards())
                     ->requiresConfirmation()
-                    ->visible(fn ($record): bool => self::canManageReportCards() && $record->status === 'draft')
+                    ->visible(fn ($record): bool => ! $record->academicTerm?->archived_at && self::canManageReportCards() && $record->status === 'draft')
                     ->action(function ($record): void {
                         try {
                             app(ReportCardWorkflow::class)->lock($record, auth()->user());
@@ -60,7 +67,7 @@ class ReportCardsTable
                     ->label('Publish')
                     ->authorize(fn (): bool => self::canManageReportCards())
                     ->requiresConfirmation()
-                    ->visible(fn ($record): bool => self::canManageReportCards() && $record->status === 'locked')
+                    ->visible(fn ($record): bool => ! $record->academicTerm?->archived_at && self::canManageReportCards() && $record->status === 'locked')
                     ->action(function ($record): void {
                         try {
                             app(ReportCardWorkflow::class)->publish($record, auth()->user());
@@ -73,7 +80,7 @@ class ReportCardsTable
                     ->label('Buka revisi')
                     ->color('warning')
                     ->authorize(fn (): bool => self::canManageReportCards())
-                    ->visible(fn ($record): bool => self::canManageReportCards() && app(ReportCardWorkflow::class)->canOpenRevision($record))
+                    ->visible(fn ($record): bool => ! $record->academicTerm?->archived_at && self::canManageReportCards() && app(ReportCardWorkflow::class)->canOpenRevision($record))
                     ->requiresConfirmation()
                     ->form([
                         Textarea::make('reason')->label('Alasan revisi')->required()->minLength(10)->maxLength(1000),
@@ -99,7 +106,7 @@ class ReportCardsTable
                 Action::make('refreshRevision')
                     ->label('Perbarui Nilai Revisi dari Leger')
                     ->authorize(fn (): bool => self::canManageReportCards())
-                    ->visible(fn ($record): bool => self::canManageReportCards() && $record->status === 'draft' && $record->revisionLogs()->latest('id')->first()?->action === 'opened')
+                    ->visible(fn ($record): bool => ! $record->academicTerm?->archived_at && self::canManageReportCards() && $record->status === 'draft' && $record->revisionLogs()->latest('id')->first()?->action === 'opened')
                     ->requiresConfirmation()
                     ->action(function ($record): void {
                         try {
@@ -109,7 +116,7 @@ class ReportCardsTable
                             Notification::make()->title($exception->getMessage())->danger()->send();
                         }
                     }),
-                EditAction::make()->visible(fn ($record): bool => $record->status === 'draft'),
+                EditAction::make()->visible(fn ($record): bool => ! $record->academicTerm?->archived_at && $record->status === 'draft'),
             ])
             ->toolbarActions([
                 BulkActionGroup::make([

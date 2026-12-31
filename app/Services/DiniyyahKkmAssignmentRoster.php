@@ -78,6 +78,15 @@ class DiniyyahKkmAssignmentRoster
     /** Derived data only: visiting this roster must never create scopes or assignments. */
     public function forTerm(AcademicTerm $term, ?int $mustawa = null, ?int $subjectId = null): array
     {
+        $previous = ReportCardTemplateData::semester($term->semester) === 'genap'
+            ? AcademicTerm::where('academic_year_id', $term->academic_year_id)->get()
+                ->first(fn ($candidate) => ReportCardTemplateData::semester($candidate->semester) === 'ganjil')
+            : ($term->starts_at ? AcademicTerm::whereDate('ends_at', '<', $term->starts_at)
+                ->whereHas('academicYear', fn ($q) => $q->where('school_id', $term->academicYear->school_id))
+                ->latest('ends_at')->first() : null);
+        $history = $previous ? DiniyyahKkmScope::where('academic_term_id', $previous->id)
+            ->with(['activeRevision.submitter.teacher', 'workingRevision.submitter.teacher', 'assignedTeacher'])
+            ->get()->keyBy(fn ($s) => $s->subject_id.':'.$s->mustawa) : collect();
         $subjects = DiniyyahClassSubject::with(['subject', 'classroomTerm.classroom'])
             ->where('is_active', true)->whereHas('classroomTerm', fn ($q) => $q->where('academic_term_id', $term->id))
             ->when($subjectId, fn ($q) => $q->where('subject_id', $subjectId))->orderBy('id')->get();
@@ -104,15 +113,23 @@ class DiniyyahKkmAssignmentRoster
                 $scope = $scopes->get($key) ?? new DiniyyahKkmScope(['academic_term_id' => $term->id, 'subject_id' => $subject->subject_id, 'mustawa' => $level]);
                 $frozen = $frozenByScope[$key] ?? [];
                 $schoolManaged = $subject->subject?->schoolKkm() !== null || $scope->activeRevision?->is_school_fixed;
+                $past = $history->get($key);
+                $submission = $past?->activeRevision ?? $past?->workingRevision;
+                $author = $submission?->submitter;
+                $writer = $author ? $author->teacher : $past?->assignedTeacher;
                 $rows[$key] = [
+                    'previous_term' => $previous?->kkm_label,
+                    'previous_id' => $writer?->id,
+                    'previous_name' => $writer?->name ?? $author?->name,
+                    'previous_role' => $author ? 'Pengaju KKM' : 'Guru yang ditugaskan',
                     'key' => $key, 'class_subject_id' => $subject->id, 'subject_id' => $subject->subject_id,
                     'subject' => $subject->subject?->name, 'mustawa' => $level, 'scope_id' => $scope->id,
                     'assigned_teacher_id' => $scope->assigned_teacher_id, 'assigned_teacher' => $scope->assignedTeacher?->name,
                     'classes' => [], 'teachers' => [], 'frozen' => $frozen,
                     'school_managed' => $schoolManaged,
-                    'blocked' => $schoolManaged
+                    'blocked' => $term->archived_at ? 'Semester sudah diarsipkan.' : ($schoolManaged
                         ? (($frozen || ! $term->kkm_workflow_enabled) ? 'Ketetapan sekolah: KKM 70. Data historis yang sudah terkunci tetap dipertahankan.' : 'KKM tetap 70 — ditetapkan Sekolah/Kabag Diniyyah. Tidak memerlukan penyusun atau ACC guru.')
-                        : (! $term->kkm_workflow_enabled ? 'Alur KKM semester ini belum aktif.' : ($frozen ? 'Terkunci oleh: '.implode(', ', $frozen) : null)),
+                        : (! $term->kkm_workflow_enabled ? 'Alur KKM semester ini belum aktif.' : ($frozen ? 'Terkunci oleh: '.implode(', ', $frozen) : null))),
                 ];
             }
             $rows[$key]['classes'][$ct->id] = $ct->name;

@@ -1,6 +1,9 @@
 <section class="rounded-2xl border border-line bg-surface p-5">
     <div class="flex flex-wrap items-start justify-between gap-3">
         <div><h2 class="ui-card-title text-heading">Tetapkan guru penyusun</h2><p class="mt-1 text-theme-sm text-muted">{{ $rosterTerm?->kkm_label }} · {{ count($roster['rows']) }} kelompok mapel–mustawa. Satu penyusun untuk seluruh kelas paralel sejenjang.</p></div>
+        @if($rosterTerm && ! $rosterTerm->archived_at && collect($roster['rows'])->contains('previous_name', '!=', null))
+            <a class="btn" href="{{ route($prefix.'bulk.preview', ['academic_term_id' => $rosterTerm->id, 'mustawa' => request('mustawa'), 'subject_id' => request('subject_id'), 'gender' => 'previous']) }}">Salin penyusun semester lalu</a>
+        @endif
         <a class="btn btn-primary" href="{{ route($prefix.'bulk.preview', ['academic_term_id' => $rosterTerm?->id, 'mustawa' => request('mustawa')]) }}">Tetapkan Massal</a>
     </div>
     <div class="mt-4">@include('kkm.partials.issues')</div>
@@ -12,6 +15,7 @@
                     <div class="min-w-0"><h3 class="font-semibold text-heading">{{ $row['subject'] }}</h3><p class="mt-1 text-muted">Mustawa {{ $row['mustawa'] }}</p></div>
                     <div class="min-w-0"><p class="mb-1 text-theme-xs text-muted lg:hidden">Kelas dan pengajar</p><p>{{ implode(', ', $row['classes']) }}</p>@include('kkm.partials.candidates', ['teachers' => $row['teachers']])</div>
                     <div class="min-w-0">
+                        @include('kkm.partials.previous-writer')
                         @if(! $row['school_managed'])<p class="mb-2">Penyusun: <strong>{{ $row['assigned_teacher'] ?? ($row['assigned_teacher_id'] ? 'Guru sebelumnya tidak tersedia' : 'Belum ditugaskan') }}</strong></p>@endif
                         @if($row['blocked'])<p class="text-muted">{{ $row['blocked'] }}</p>
                         @elseif($row['teachers'])

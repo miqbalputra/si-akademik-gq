@@ -410,6 +410,9 @@ Route::middleware('auth:admin')->prefix('admin/rekap-jp-bulanan')->name('admin.m
     Route::post('/tafsir-normalizations/revert', [AdminMonthlyJpReportController::class, 'revertTafsirNormalization'])->name('tafsir-normalizations.revert');
 });
 
+Route::get('/admin/arsip-rapor/{reportCard}/cetak', [ReportCardController::class, 'print'])
+    ->middleware(['auth:admin', 'role:admin|kabag_diniyyah|kepala_sekolah'])->name('admin.archive.print');
+
 // Rekap yang siap dibagikan untuk mengingatkan guru dengan jurnal KBM kosong.
 Route::middleware('auth:admin')->prefix('admin/pengingat-jurnal')->name('admin.journal-reminders.')->group(function () {
     Route::get('/', [JournalReminderReportController::class, 'index'])->name('index');

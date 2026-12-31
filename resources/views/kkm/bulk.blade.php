@@ -6,9 +6,12 @@
             <label class="ui-field"><span>Semester</span><select name="academic_term_id" class="form-input" required>@foreach($terms as $option)<option value="{{ $option->id }}" @selected($term?->id === $option->id)>{{ $option->kkm_label }}</option>@endforeach</select></label>
             <label class="ui-field"><span>Mustawa</span><select name="mustawa" class="form-input"><option value="">Semua mustawa</option>@for($i=1;$i<=6;$i++)<option value="{{ $i }}" @selected(request('mustawa') == $i)>Mustawa {{ $i }}</option>@endfor</select></label>
             <label class="ui-field"><span>Mapel</span><select name="subject_id" class="form-input"><option value="">Semua mapel</option>@foreach($subjects as $subject)<option value="{{ $subject['subject_id'] }}" @selected(request('subject_id') == $subject['subject_id'])>{{ $subject['subject'] }}</option>@endforeach</select></label>
-            <label class="ui-field"><span>Gender penyusun awal</span><select name="gender" class="form-input"><option value="female" @selected($gender === 'female')>Guru Perempuan</option><option value="male" @selected($gender === 'male')>Guru Laki-laki</option></select></label>
+            <label class="ui-field"><span>Pilihan awal</span><select name="gender" class="form-input"><option value="previous" @selected($gender === 'previous')>Penyusun semester lalu</option><option value="female" @selected($gender === 'female')>Guru Perempuan</option><option value="male" @selected($gender === 'male')>Guru Laki-laki</option></select></label>
             <div class="flex items-end"><button type="submit" class="btn btn-primary">Tampilkan Pratinjau</button></div>
         </form>
+        @if($gender === 'previous')
+            <p class="text-theme-sm">Guru semester lalu yang masih memenuhi syarat sudah dipilih. Anda bisa mengganti guru atau menghapus centang sebelum menekan Terapkan Penugasan. Penugasan yang sudah ada tidak ditimpa.</p>
+        @endif
         @include('kkm.partials.issues')
         @if($term && ! $term->kkm_workflow_enabled)<p role="status" class="rounded-xl border border-line bg-surface p-4">Alur KKM semester ini belum aktif. Penetapan massal tidak mengaktifkan semester lama.</p>@endif
         <form method="POST" action="{{ route($prefix.'bulk.apply') }}" class="space-y-4">@csrf
@@ -19,15 +22,17 @@
                 @forelse($roster['rows'] as $row)
                     @php
                         $id = $row['class_subject_id'];
-                        $initialGender = old('genders.'.$id, $gender);
+                        $prior = $gender === 'previous' ? collect($row['teachers'])->firstWhere('id', $row['previous_id']) : null;
+                        $initialGender = old('genders.'.$id, $gender === 'previous' ? ($prior['gender'] ?? 'female') : $gender);
                         $candidates = array_values(array_filter($row['teachers'], fn($t) => $t['gender'] === $initialGender));
                         $editable = ! $row['assigned_teacher_id'] && ! $row['blocked'];
-                        $initialTeacher = (string) old('teachers.'.$id, count($candidates) === 1 ? $candidates[0]['id'] : '');
-                        $initialSelected = old('selected') !== null ? in_array($id, old('selected', [])) : count($candidates) === 1;
+                        $suggestion = $gender === 'previous' ? ($prior['id'] ?? null) : (count($candidates) === 1 ? $candidates[0]['id'] : null);
+                        $initialTeacher = (string) old('teachers.'.$id, $suggestion);
+                        $initialSelected = old('selected') !== null ? in_array($id, old('selected', [])) : $suggestion !== null && count($candidates) > 0;
                     @endphp
                     <section class="rounded-2xl border border-line bg-surface p-5" @if($editable) x-data="{ teachers: @js($row['teachers']), gender: @js($initialGender), teacher: @js($initialTeacher), selected: @js($initialSelected), get candidates() { return this.teachers.filter(t => t.gender === this.gender); }, changeGender() { this.teacher = this.candidates.length === 1 ? String(this.candidates[0].id) : ''; this.selected = this.candidates.length === 1; } }" @endif>
                         <div class="grid gap-4 lg:grid-cols-2">
-                            <div><h3 class="font-semibold text-heading">{{ $row['subject'] }} · Mustawa {{ $row['mustawa'] }}</h3><p class="mt-1 text-theme-sm text-muted">{{ implode(', ', $row['classes']) }}</p>@include('kkm.partials.candidates', ['teachers' => $row['teachers']])</div>
+                            <div><h3 class="font-semibold text-heading">{{ $row['subject'] }} · Mustawa {{ $row['mustawa'] }}</h3><p class="mt-1 text-theme-sm text-muted">{{ implode(', ', $row['classes']) }}</p>@include('kkm.partials.previous-writer')@include('kkm.partials.candidates', ['teachers' => $row['teachers']])</div>
                             <div>
                                 @if($row['school_managed'])<p class="font-medium">{{ $row['blocked'] }}</p>
                                 @elseif($row['assigned_teacher_id'])<p class="font-medium">Sudah ditetapkan: {{ $row['assigned_teacher'] ?? 'Guru sebelumnya tidak tersedia' }}</p><p class="mt-1 text-theme-sm text-muted">Dilewati pada penetapan massal.</p>
@@ -37,7 +42,7 @@
                                         <label class="ui-field"><span>Gender guru · {{ $row['subject'] }} M{{ $row['mustawa'] }}</span><select class="form-input" name="genders[{{ $id }}]" x-model="gender" @change="changeGender()"><option value="female">Perempuan</option><option value="male">Laki-laki</option></select></label>
                                         <label class="ui-field"><span>Penyusun · {{ $row['subject'] }} M{{ $row['mustawa'] }}</span><select class="form-input" name="teachers[{{ $id }}]" x-model="teacher" :required="selected" :disabled="!candidates.length"><option value="">Pilih guru</option><template x-for="candidate in candidates" :key="candidate.id"><option :value="String(candidate.id)" x-text="candidate.name"></option></template></select></label>
                                     </div>
-                                    <p class="mt-2 text-theme-sm text-muted" x-text="candidates.length === 0 ? 'Tidak ada calon dengan gender ini. Lengkapi penugasan/akun atau pilih gender lain.' : (candidates.length === 1 ? 'Satu calon terdeteksi dan dipilih otomatis.' : 'Beberapa calon terdeteksi. Pilih satu guru secara manual.')"></p>
+                                    <p class="mt-2 text-theme-sm text-muted" x-text="candidates.length === 0 ? 'Tidak ada calon dengan gender ini. Lengkapi penugasan/akun atau pilih gender lain.' : (teacher ? 'Periksa guru yang dipilih sebelum menyimpan.' : 'Pilih guru dan centang Sertakan jika ingin menugaskannya.')"></p>
                                     <label class="mt-3 flex items-center gap-2 text-theme-sm"><input type="checkbox" name="selected[]" value="{{ $id }}" x-model="selected" :disabled="!candidates.length"><span>Sertakan {{ $row['subject'] }} Mustawa {{ $row['mustawa'] }}</span></label>
                                 @endif
                             </div>

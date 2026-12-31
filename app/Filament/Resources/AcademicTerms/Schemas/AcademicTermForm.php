@@ -34,6 +34,12 @@ class AcademicTermForm
                     ->required()
                     ->helperText('Pilih cara guru mendapat daftar santri untuk semester ini. Nilai Tahfidz yang sudah disimpan tetap tersedia.'),
                 Toggle::make('is_active')->label('Status Aktif')
+                    ->helperText('Untuk beralih dari Ganjil ke Genap, gunakan Pergantian Semester di daftar Periode.')
+                    ->rules([fn (?AcademicTerm $record) => function (string $attribute, mixed $value, \Closure $fail) use ($record) {
+                        if ($value && AcademicTerm::where('is_active', true)->when($record, fn ($query) => $query->whereKeyNot($record->id))->exists()) {
+                            $fail('Masih ada periode aktif. Gunakan Pergantian Semester untuk beralih ke Genap.');
+                        }
+                    }])
                     ->required(),
             ]);
     }
