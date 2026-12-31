@@ -45,6 +45,9 @@ class ReportCardsTable
                 Action::make('printArchive')->label('Cetak ulang')
                     ->visible(fn ($record) => (bool) $record->academicTerm?->archived_at)
                     ->url(fn ($record) => route('admin.archive.print', $record))->openUrlInNewTab(),
+                Action::make('correctArchive')->label('Revisi arsip')
+                    ->visible(fn ($record) => auth()->user()->hasRole('admin') && $record->academicTerm?->archived_at && $record->status === 'locked' && ! $record->published_at)
+                    ->url(fn ($record) => route('admin.archive.edit', $record))->openUrlInNewTab(),
                 Action::make('preview')
                     ->label('Preview')
                     ->url(fn ($record): string => route('report-cards.show', $record))

@@ -36,7 +36,7 @@ class SemesterRollover
         }
     }
 
-    public function run(User $actor, int $sourceId, array $data): AcademicTerm
+    public function run(User $actor, int $sourceId, array $data, bool $scheduled = false): AcademicTerm
     {
         abort_unless($actor->hasRole('admin'), 403);
         $validated = Validator::make($data, [
@@ -49,13 +49,19 @@ class SemesterRollover
         $this->check(isset($copy['classes']) || ! array_intersect(array_keys($copy), ['students', 'subjects', 'calendar']), 'Pilih kelas untuk menyalin santri, mapel atau kalender.');
         $this->check(isset($copy['subjects']) || ! isset($copy['teachers']) && ! isset($copy['kkm']), 'Pilih mata pelajaran untuk menyalin guru atau KKM.');
 
-        return DB::transaction(function () use ($actor, $sourceId, $validated, $copy) {
+        return DB::transaction(function () use ($actor, $sourceId, $validated, $copy, $scheduled) {
             $terms = AcademicTerm::orderBy('id')->lockForUpdate()->get();
             $old = $terms->find($sourceId);
             $this->check($old && $old->is_active && ! $old->archived_at && $terms->where('is_active', true)->count() === 1, 'Pastikan hanya semester sumber yang aktif. Muat ulang halaman.');
             $this->check(ReportCardTemplateData::semester($old->semester) === 'ganjil', 'Pergantian ini khusus Ganjil ke Genap dalam tahun ajaran yang sama.');
             $this->check(! $terms->where('academic_year_id', $old->academic_year_id)->contains(fn ($t) => ReportCardTemplateData::semester($t->semester) === 'genap'), 'Semester Genap sudah ada. Data tidak ditimpa.');
             $start = $validated['starts_at'];
+            $pending = DB::table('semester_transitions')->where('source_id', $old->id)->whereNull('target_id')->first();
+            if ($pending) {
+                $this->check($pending->starts_at === $start && $pending->ends_at === $validated['ends_at']
+                    && $scheduled,
+                    'Pergantian sudah terjadwal. Tunggu aktivasi otomatis pada tanggal mulai.');
+            }
             $end = $validated['ends_at'];
             $this->check(! ($old->ends_at ?? $old->starts_at)?->gte($start), 'Tanggal mulai harus sesudah semester Ganjil.');
             $this->check(! DB::table('diniyyah_ledger_revisions')->whereNull('closed_at')->whereIn('ledger_id', $old->diniyyahLedgerSnapshots()->select('id'))->exists(), 'Tutup revisi dan kunci ulang leger sebelum pergantian agar rapor bisa dicetak.');

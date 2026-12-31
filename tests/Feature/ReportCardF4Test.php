@@ -103,6 +103,52 @@ class ReportCardF4Test extends TestCase
         }
     }
 
+    public function test_scheduled_rollover_and_admin_only_corrections_preserve_original(): void
+    {
+        $this->travelTo(\Carbon\Carbon::parse('2026-12-31 21:00:00', 'Asia/Jakarta'));
+        [$ledger, $wali] = $this->context('Ganjil');
+        $term = $ledger->academicTerm;
+        $term->update(['is_active'=>true]);
+        app(ReportCardAutomation::class)->createMissing($ledger, $wali->id);
+        $card = ReportCard::sole();
+        Role::findOrCreate('admin', 'web');
+        $admin = User::factory()->create()->assignRole('admin');
+        $cmd = "semester:prepare {$term->id} {$admin->id} 2027-01-01 2027-06-30 1";
+        $this->artisan($cmd)->assertSuccessful();
+        $this->assertSame('draft',$card->fresh()->status);
+        $this->assertDatabaseCount('semester_transitions',0);
+        $this->artisan($cmd.' --commit')->assertSuccessful();
+        $this->assertSame('locked',$card->refresh()->status);
+        $this->assertNull($card->published_at);
+        $snapshot = $card->snapshots()->latest('id')->firstOrFail();
+        $service = app(\App\Services\ScheduledSemesterTransition::class);
+        $this->assertNull($service->activate($term->id));
+        $this->assertTrue($term->fresh()->is_active);
+        $this->travelTo(\Carbon\Carbon::parse('2027-01-01 00:00:00', 'Asia/Jakarta'));
+        $this->assertNotNull($service->activate($term->id));
+        $this->assertNull($service->activate($term->id));
+        $this->assertNotNull($term->fresh()->archived_at);
+        $printer = app(ReportCardPrintService::class);
+        $data = $printer->data($card->fresh());
+        $values = [];
+        foreach (app(\App\Services\ArchiveReportCorrection::class)->fields($data) as $key=>$_) {
+            data_set($values,$key,(string)data_get($data,$key));
+        }
+        $values['student_name']='Nama Revisi';
+        $values['subjects'][0]['score']='89';
+        $payload = ['version'=>0,'reason'=>'Koreksi nama dan nilai','values'=>$values];
+        $url = route('admin.archive.update',$card);
+        $this->actingAs($wali,'admin')->put($url,$payload)->assertForbidden();
+        $this->actingAs($admin,'admin')->get(route('admin.archive.edit',$card))->assertOk();
+        $this->actingAs($admin,'admin')->put($url,$payload)->assertSessionHasNoErrors()->assertRedirect(route('admin.archive.edit',$card));
+        $this->assertSame(89,$printer->data($card->fresh())['subjects'][0]['score']);
+        $this->actingAs($admin,'admin')->get(route('admin.archive.print',$card))->assertOk()->assertSee('Nama Revisi');
+        $this->actingAs($admin,'admin')->put($url,$payload)->assertSessionHasErrors('reason');
+        $this->assertSame($snapshot->snapshot_data,$snapshot->fresh()->snapshot_data);
+        $this->assertSame('locked',$card->fresh()->status);
+        $this->assertDatabaseCount('archive_report_corrections',1);
+    }
+
     public function test_rollover_preserves_the_published_f4_page_and_snapshot(): void
     {
         [$ledger, $wali] = $this->context('Ganjil');

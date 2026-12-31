@@ -22,6 +22,9 @@ class ReportCardPrintService
 
     public function data(ReportCard $card): ?array
     {
+        if ($card->academicTerm?->archived_at && ($correction = app(ArchiveReportCorrection::class)->latest($card))) {
+            return json_decode($correction->print_data, true, 512, JSON_THROW_ON_ERROR);
+        }
         $data = $card->snapshots()->latest('id')->first()?->snapshot_data['print'] ?? null;
         if ($data && $card->status === 'draft') {
             // Presentation only: never rewrite an existing snapshot while viewing it.

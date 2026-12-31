@@ -410,6 +410,11 @@ Route::middleware('auth:admin')->prefix('admin/rekap-jp-bulanan')->name('admin.m
     Route::post('/tafsir-normalizations/revert', [AdminMonthlyJpReportController::class, 'revertTafsirNormalization'])->name('tafsir-normalizations.revert');
 });
 
+Route::middleware(['auth:admin', 'role:admin'])->prefix('admin/arsip-rapor/{reportCard}')->group(function () {
+    Route::get('revisi', [\App\Http\Controllers\ArchiveCorrectionController::class, 'edit'])->name('admin.archive.edit');
+    Route::put('revisi', [\App\Http\Controllers\ArchiveCorrectionController::class, 'update'])->name('admin.archive.update');
+});
+
 Route::get('/admin/arsip-rapor/{reportCard}/cetak', [ReportCardController::class, 'print'])
     ->middleware(['auth:admin', 'role:admin|kabag_diniyyah|kepala_sekolah'])->name('admin.archive.print');
 
