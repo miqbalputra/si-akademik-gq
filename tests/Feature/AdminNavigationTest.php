@@ -35,6 +35,18 @@ class AdminNavigationTest extends TestCase
         ];
     }
 
+    public function test_admin_sidebar_identifies_the_running_image(): void
+    {
+        $commit = str_repeat('abcdef01', 5);
+        config(['release' => ['commit' => $commit, 'version' => '17.1', 'built_at' => '2026-12-30T20:15:00Z']]);
+        $this->actingAs($this->user('admin'), 'admin')->get('/admin')->assertOk()
+            ->assertSee('Versi #17.1')->assertSee('abcdef0')
+            ->assertSee("https://github.com/miqbalputra/si-akademik-gq/commit/$commit")
+            ->assertSee('31 Des 2026, 03:15 WIB');
+        $this->actingAs($this->user('kabag_diniyyah'), 'admin')->get('/admin')->assertOk()
+            ->assertDontSee($commit);
+    }
+
     #[DataProvider('roles')]
     public function test_navigation_is_complete_ordered_and_uses_existing_permissions(string $role, array $expectedGroups): void
     {

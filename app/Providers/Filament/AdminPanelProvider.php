@@ -93,6 +93,12 @@ class AdminPanelProvider extends PanelProvider
                 fn (): string => view('filament.partials.navigation-search')->render(),
             )
             ->renderHook(
+                PanelsRenderHook::SIDEBAR_FOOTER,
+                fn (): string => auth('admin')->user()?->hasRole('admin')
+                    ? view('filament.partials.release')->render()
+                    : '',
+            )
+            ->renderHook(
                 PanelsRenderHook::TOPBAR_END,
                 fn (): string => view('filament.partials.notifications')->render(),
             )

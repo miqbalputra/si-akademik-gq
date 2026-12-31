@@ -35,6 +35,9 @@ jobs:
           platforms: linux/amd64
           load: true
           tags: sekolah:verified
+          build-args: |
+            RELEASE_SHA=${{ github.sha }}
+            RELEASE_VERSION=${{ github.run_number }}.${{ github.run_attempt }}
           labels: |
             org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
             org.opencontainers.image.revision=${{ github.sha }}
@@ -45,6 +48,10 @@ jobs:
         run: |
           set -euo pipefail
           export APP_KEY="base64:$(openssl rand -base64 32)"
+          docker run --rm --network none --entrypoint php sekolah:verified -r '
+            $release = json_decode(file_get_contents("/app/release.json"), true, flags: JSON_THROW_ON_ERROR);
+            exit($release["commit"] === $argv[1] && $release["version"] === $argv[2] && strtotime($release["built_at"]) ? 0 : 1);
+          ' "$GITHUB_SHA" "$GITHUB_RUN_NUMBER.$GITHUB_RUN_ATTEMPT"
           docker run --rm --network none --entrypoint sh -e APP_KEY -e APP_ENV=testing \
             -e DB_CONNECTION=sqlite -e DB_DATABASE=:memory: -e CACHE_STORE=array \
             -e SESSION_DRIVER=array -e QUEUE_CONNECTION=sync sekolah:verified -ec '

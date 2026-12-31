@@ -65,6 +65,14 @@ EXPOSE 8000
 # Octane server is configured in config/octane.php (default: frankenphp).
 ENV OCTANE_SERVER=frankenphp
 
+# Keep the release identity with this image even when the registry tag moves.
+ARG RELEASE_SHA
+ARG RELEASE_VERSION
+RUN if [ -n "$RELEASE_SHA" ]; then \
+    printf '{"commit":"%s","version":"%s","built_at":"%s"}\n' \
+        "$RELEASE_SHA" "$RELEASE_VERSION" "$(date -u +%Y-%m-%dT%H:%M:%SZ)" > /app/release.json; \
+    fi
+
 # Runtime entrypoint builds caches against the real (injected) env, optionally runs
 # migrations, then starts Octane/FrankenPHP.
 CMD ["/sbin/tini", "--", "/app/docker-entrypoint.sh"]
