@@ -1,8 +1,9 @@
 const emptyMeeting = () => ({ isi_kegiatan: '', tanggal_kbm: '' });
 
-export function rppForm(initial, key, hasErrors) {
+export function rppForm(initial, key, hasErrors, maxMeetings = 4) {
     return {
         fields: initial,
+        maxMeetings,
         saved: null,
         revision: '',
         status: 'Draf tersimpan otomatis di browser ini saat Anda mengetik.',
@@ -71,13 +72,32 @@ export function rppForm(initial, key, hasErrors) {
             }
         },
 
+        resizeMeetings(select) {
+            const count = Number(select.value);
+            const meetings = this.fields.meetings;
+            if (!Number.isInteger(count) || count < 1 || count > maxMeetings) {
+                select.value = meetings.length;
+                return;
+            }
+            if (meetings.slice(count).some(m => m.isi_kegiatan || m.tanggal_kbm)
+                && !confirm('Isian setelah pertemuan ke-' + count + ' akan dihapus. Kurangi jumlah pertemuan?')) {
+                select.value = meetings.length;
+                return;
+            }
+            meetings.splice(count);
+            while (meetings.length < count) meetings.push(emptyMeeting());
+            this.fields.meetingCountChosen = true;
+        },
+
         addMeeting() {
-            if (this.fields.meetings.length < 12) this.fields.meetings.push(emptyMeeting());
+            this.fields.meetingCountChosen = true;
+            if (this.fields.meetings.length < maxMeetings) this.fields.meetings.push(emptyMeeting());
         },
 
         removeMeeting(index) {
             const meeting = this.fields.meetings[index];
             if ((meeting.isi_kegiatan || meeting.tanggal_kbm) && !confirm('Hapus pertemuan ini?')) return;
+            this.fields.meetingCountChosen = true;
             this.fields.meetings.splice(index, 1);
         },
 
@@ -106,7 +126,11 @@ export function rppForm(initial, key, hasErrors) {
                 if (!this.fields[name] && draft[name]) this.fields[name] = draft[name];
             }
             if (!this.fields.meetings.some(m => m.isi_kegiatan || m.tanggal_kbm) && draft.meetings?.length) {
-                this.fields.meetings = draft.meetings.map(m => ({ ...emptyMeeting(), ...m }));
+                const count = this.fields.meetingCountChosen || this.fields.meetings.length > 1
+                    ? this.fields.meetings.length : Math.min(draft.meetings.length, maxMeetings);
+                this.fields.meetings = Array.from({ length: count }, (_, i) => ({
+                    ...emptyMeeting(), ...draft.meetings[i],
+                }));
             }
         },
     };

@@ -1,15 +1,17 @@
 <x-layouts.portal title="{{ $rpp ? 'Edit RPP' : 'Buat RPP' }}" portalLabel="Portal Guru" breadcrumb="RPP">
     @php
         $key = 'edu:rpp:'.auth()->id().':'.($rpp ? 'edit:'.$rpp->id.':'.$rpp->updated_at?->timestamp : 'new:'.request()->integer('plan'));
+        $maxMeetings = \App\Models\Rpp::MAX_MEETINGS;
         $initial = [
             'method' => $rpp?->input_method ?? old('input_method', $draft ? 'ai' : 'manual'),
             'subject' => (string) old('diniyyah_class_subject_id', $rpp?->diniyyah_class_subject_id ?? ''),
             'week' => old('promes_slot', $rpp?->promes_slot ?? ''),
             'no_rpp' => old('no_rpp', $rpp?->no_rpp ?? ''),
             'tanggal_pengesahan' => old('tanggal_pengesahan', $rpp?->tanggal_pengesahan?->toDateString() ?? today()->toDateString()),
+            'meetingCountChosen' => old('meeting_count') !== null,
             'meetings' => old('meetings', $rpp?->meetings->map(fn($m) => [
                 'isi_kegiatan' => $m->isi_kegiatan, 'tanggal_kbm' => $m->tanggal_kbm?->toDateString() ?? '',
-            ])->all() ?? $draft['meetings'] ?? []) ?: [['isi_kegiatan' => '', 'tanggal_kbm' => '']],
+            ])->all() ?? $draft['meetings'] ?? array_fill(0, min($maxMeetings, max(1, (int) old('meeting_count', 1))), ['isi_kegiatan' => '', 'tanggal_kbm' => ''])) ?: [['isi_kegiatan' => '', 'tanggal_kbm' => '']],
         ];
         foreach (['materi','alokasi_waktu','tujuan_pembelajaran','pengetahuan','keterampilan','sikap'] as $field) {
             $initial[$field] = old($field, $rpp?->$field ?? $rpp?->assessment?->$field ?? $draft[$field] ?? '');
@@ -44,7 +46,7 @@
     @if($assignments->isEmpty())
         <p class="ui-card p-5">Belum ada penugasan yang tersedia. Periksa semester dan penugasan Anda bersama Kabag Diniyyah.</p>
     @endif
-    <div class="rpp-editor mx-auto max-w-4xl space-y-5" x-data="rppForm(@js($initial), @js($key), @js($errors->any()))">
+    <div class="rpp-editor mx-auto max-w-4xl space-y-5" x-data="rppForm(@js($initial), @js($key), @js($errors->any()), {{ $maxMeetings }})">
         <div x-show="saved" x-cloak class="ui-card space-y-3 p-5">
             <h2 class="ui-form-title">Lanjutkan draf terakhir?</h2>
             <p class="text-muted" x-text="(saved?.fields.materi || 'RPP tanpa judul') + ' · ' + saved?.time"></p>
@@ -108,6 +110,18 @@
                             </label>
                         @endif
                     @endforeach
+                    <div class="sm:col-span-2 rounded-xl border border-line bg-surface-subtle p-4">
+                        <label class="block ui-form-label" for="meeting-count">Jumlah pertemuan * <span class="text-muted">(maksimal {{ $maxMeetings }})</span></label>
+                        <select id="meeting-count" name="meeting_count" class="form-input mt-2" required
+                            aria-describedby="meeting-help" :value="fields.meetings.length" @change="resizeMeetings($event.target)">
+                            @for($count = 1; $count <= $maxMeetings; $count++)
+                                <option value="{{ $count }}" @selected(count($initial['meetings']) === $count)>{{ $count }} pertemuan</option>
+                            @endfor
+                        </select>
+                        <p x-cloak x-show="fields.meetings.length > maxMeetings" role="alert" class="mt-2 text-danger-ink">Isian lama masih lengkap. Pilih maksimal {{ $maxMeetings }} pertemuan sebelum menyimpan. Salin kegiatan lainnya ke RPP terpisah terlebih dahulu.</p>
+                        <p class="mt-2 text-theme-sm text-muted" id="meeting-help" aria-live="polite"
+                            x-text="fields.method === 'upload' ? 'Pilih berapa kali RPP ini akan digunakan sesuai isi PDF.' : 'Lengkapi kegiatan untuk ' + fields.meetings.length + ' pertemuan di bawah.'"></p>
+                    </div>
                     <label class="ui-form-label">Nomor RPP (opsional)
                         <input class="form-input mt-1" name="no_rpp" x-model="fields.no_rpp" maxlength="50">
                     </label>
@@ -147,7 +161,7 @@
                                 </label>
                             </div>
                         </template>
-                        <button type="button" class="btn btn-outline" @click="addMeeting()" x-show="fields.meetings.length < 12">+ Tambah pertemuan</button>
+                        <button type="button" class="btn btn-outline" @click="addMeeting()" x-show="fields.meetings.length < maxMeetings">+ Tambah pertemuan</button>
                     </section>
                     <section class="ui-card space-y-4 rounded-2xl p-5">
                         <h2 class="ui-form-title">Penilaian</h2>

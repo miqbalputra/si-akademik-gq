@@ -62,6 +62,7 @@ class GuruRppController extends Controller
         abort_unless(in_array($method, ['manual', 'ai', 'upload'], true), 422);
 
         $rules = [
+            'meeting_count' => ['sometimes', 'integer', 'between:1,'.Rpp::MAX_MEETINGS],
             'promes_slot' => ['nullable', 'string', 'max:64'],
             'diniyyah_class_subject_id' => ['required', 'integer'],
             'no_rpp' => ['nullable', 'string', 'max:50'],
@@ -74,7 +75,7 @@ class GuruRppController extends Controller
                 'materi' => ['required', 'string', 'max:255'],
                 'alokasi_waktu' => ['required', 'string', 'max:100'],
                 'tujuan_pembelajaran' => ['required', 'string'],
-                'meetings' => ['required', 'array', 'min:1', 'max:12'],
+                'meetings' => ['required', 'array', 'min:1', 'max:'.Rpp::MAX_MEETINGS],
                 'meetings.*.isi_kegiatan' => ['required', 'string'],
                 'meetings.*.tanggal_kbm' => ['nullable', 'date'],
                 'pengetahuan' => ['required', 'string'],
@@ -107,6 +108,9 @@ class GuruRppController extends Controller
             ]);
 
             if ($method === 'upload') {
+                for ($number = 1; $number <= ($data['meeting_count'] ?? 1); $number++) {
+                    $rpp->meetings()->create(['urutan' => $number, 'isi_kegiatan' => 'Lihat kegiatan pada PDF RPP.']);
+                }
                 app(RppStorageService::class)->storeUpload($rpp, $request->file('file'));
             } else {
                 foreach ($data['meetings'] as $index => $meeting) {
@@ -177,11 +181,12 @@ class GuruRppController extends Controller
         abort_unless($request->user()->can('update', $rpp), 403);
         abort_unless($rpp->isStructured(), 422);
         $data = $request->validate([
+            'meeting_count' => ['sometimes', 'integer', 'between:1,'.Rpp::MAX_MEETINGS],
             'promes_slot' => ['nullable', 'string', 'max:64'],
             'diniyyah_class_subject_id' => ['required', 'integer'], 'no_rpp' => ['nullable', 'string', 'max:50'],
             'materi' => ['required', 'string', 'max:255'], 'alokasi_waktu' => ['required', 'string', 'max:100'],
             'tujuan_pembelajaran' => ['required', 'string'], 'tanggal_pengesahan' => ['nullable', 'date'],
-            'meetings' => ['required', 'array', 'min:1', 'max:12'], 'meetings.*.isi_kegiatan' => ['required', 'string'], 'meetings.*.tanggal_kbm' => ['nullable', 'date'],
+            'meetings' => ['required', 'array', 'min:1', 'max:'.Rpp::MAX_MEETINGS], 'meetings.*.isi_kegiatan' => ['required', 'string'], 'meetings.*.tanggal_kbm' => ['nullable', 'date'],
             'pengetahuan' => ['required', 'string'], 'keterampilan' => ['required', 'string'], 'sikap' => ['required', 'string'],
         ]);
         $assignment = $this->access->assignmentFor($request->user(), (int) $data['diniyyah_class_subject_id']);
@@ -260,6 +265,10 @@ class GuruRppController extends Controller
         abort_unless($rpp->isStructured() && $rpp->teacher_id !== $teacher->id, 422, 'RPP ini tidak dapat diduplikasi.');
         $assignment = $this->access->assignmentFor($request->user(), $rpp->diniyyah_class_subject_id);
         $rpp->load(['meetings', 'assessment']);
+
+        if ($rpp->meetings->count() > Rpp::MAX_MEETINGS) {
+            return back()->withErrors(['meetings' => 'RPP ini melebihi batas 4 pertemuan. Buat RPP baru untuk membagi kegiatan.']);
+        }
 
         $copy = DB::transaction(function () use ($rpp, $assignment, $request): Rpp {
             \App\Models\DiniyyahPromes::checkSlot($assignment->id, $rpp->promes_slot);

@@ -15,7 +15,7 @@
 .pm .week span{overflow-wrap:anywhere}.pm .event{padding:8px;background:#94a3b815}
 @media(max-width:650px){.pm .week{grid-template-columns:1fr}.pm article{padding:12px}}
 </style>
-<x-teaching-space :enabled="!$manager" title="Rencana per pekan" hint="Satu Promes berlaku untuk semua kelas Ikhwan dan Akhwat pada Mustawa dan mata pelajaran yang sama.">
+<x-teaching-space :enabled="!$manager" title="Rencana per pekan" hint="Materi yang Anda susun berlaku untuk kelas Ikhwan dan Akhwat pada Mustawa yang sama.">
 <div class="pm">
     @if($manager)
     <header>
@@ -173,6 +173,11 @@
                     <summary>{{ $write?'Isi program semester':'Lihat program semester' }}</summary>
                     @if($p->note)<p class="event">Catatan peninjau · {{ $p->note }}</p>@endif
                     @if($write)
+                        <div class="week-progress" hidden>
+                            <span role="status"></span>
+                            <progress aria-label="Pekan dengan bab dan materi lengkap"></progress>
+                            <button class="secondary" type="button">Isi pekan yang belum lengkap ↓</button>
+                        </div>
                         <label>Jam efektif per pekan
                         <select style="width:auto" name="jp">@foreach([1,2] as $jp)<option @selected(($retry?old('jp'):($review?$preview['jp']:$p->jp))==$jp)>{{ $jp }}</option>@endforeach</select> JP</label>
                         <label class="block my-3">Tujuan pembelajaran<textarea name="goal" maxlength="3000">{{ $retry?old('goal'):($review?$preview['goal']:$p->goal) }}</textarea></label>
@@ -196,6 +201,39 @@
                         @endif
                     @endforeach
                     @if($write)
+                        <script>
+                            (() => {
+                                const editor = document.currentScript.closest('details');
+                                const weeks = Array.from(editor.querySelectorAll('.week'));
+                                const panel = editor.querySelector('.week-progress');
+                                if (!weeks.length) return;
+                                const progress = panel.querySelector('progress');
+                                const jump = panel.querySelector('button');
+                                const status = panel.querySelector('[role="status"]');
+                                const missing = week => Array.from(week.querySelectorAll('textarea')).find(field => !field.value.trim());
+                                progress.max = weeks.length;
+                                panel.hidden = false;
+                                function updateProgress() {
+                                    let count = 0;
+                                    weeks.forEach(week => {
+                                        const complete = !missing(week);
+                                        week.classList.toggle('complete', complete);
+                                        if (complete) count++;
+                                    });
+                                    if (progress.hasAttribute('value') && progress.value === count) return;
+                                    progress.value = count;
+                                    status.textContent = count + ' dari ' + weeks.length + ' pekan lengkap';
+                                    jump.hidden = count === weeks.length;
+                                }
+                                jump.addEventListener('click', () => {
+                                    const field = weeks.map(missing).find(Boolean);
+                                    field?.focus({preventScroll:true});
+                                    field?.scrollIntoView({block:'center'});
+                                });
+                                editor.addEventListener('input', updateProgress);
+                                updateProgress();
+                            })();
+                        </script>
                         <div class="line teach-save">
                             <button class="secondary" name="action" value="save">Simpan draf</button>
                             <button name="action" value="submit">Ajukan untuk disetujui</button>

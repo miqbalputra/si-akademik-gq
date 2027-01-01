@@ -17,7 +17,7 @@
                 </select>
             </label>
             @if($requireRpp)
-                @php($plans = \App\Models\Rpp::journalChoices($task->id)->get(['id','no_rpp','materi','promes_slot']))
+                @php($plans = \App\Models\Rpp::journalChoices($task->id)->select(['id','no_rpp','materi','promes_slot'])->withCount('meetings')->get())
                 <label class="mt-3 block text-theme-sm font-medium">
                     RPP guru pengampu *
                     <select x-ref="plan" name="rpp[{{ $task->id }}]" required class="mt-2 block w-full rounded-xl border-line-strong"
@@ -27,7 +27,7 @@
                         @foreach($plans as $plan)
                             <option value="{{ $plan->id }}" :hidden="week !== @js($plan->promes_slot)" :disabled="week !== @js($plan->promes_slot)"
                                 @selected(old('rpp.'.$task->id, $mode==='edit' ? $journal->rpp_id : null) == $plan->id)>
-                                #{{ $plan->id }} · {{ $plan->no_rpp }} {{ $plan->materi }}
+                                #{{ $plan->id }} · {{ $plan->no_rpp }} {{ $plan->materi }} @if($plan->meetings_count) · {{ $plan->meetings_count }} pertemuan @endif
                             </option>
                         @endforeach
                     </select>

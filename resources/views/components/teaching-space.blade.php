@@ -3,13 +3,14 @@
 <style>
 .teach {min-width:0;container-type:inline-size;color:var(--ui-text);font-size:14px}
 .teach :is(a,button,summary,input,textarea,select):focus-visible {outline:3px solid var(--ui-brand-ink);outline-offset:3px}
-.teach-nav {display:flex;gap:24px;border-bottom:1px solid var(--ui-line);margin-bottom:22px}
-.teach-nav a {display:flex;align-items:center;justify-content:center;gap:8px;color:var(--ui-muted);padding:10px 6px 14px;border-bottom:3px solid transparent;font-weight:500}
-.teach-nav a:hover,.teach-nav [aria-current] {color:var(--ui-brand-ink);border-color:var(--color-brand-500)}
+.teach-nav {display:grid;grid-template-columns:repeat(3,1fr);gap:4px;background:var(--ui-surface-muted);padding:5px;border:1px solid var(--ui-line);border-radius:15px;margin-bottom:22px}
+.teach-nav a {display:flex;align-items:center;justify-content:center;gap:8px;color:var(--ui-text);min-height:44px;border-radius:10px;font-weight:500}
+.teach-nav a:hover {background:var(--ui-surface-subtle)}
+.teach-nav [aria-current] {background:var(--ui-surface);color:var(--ui-brand-ink);font-weight:600;box-shadow:0 1px 4px #10182820,inset 0 0 0 1px var(--ui-brand-line)}
 .teach-nav svg,.teach .btn svg {width:19px;height:19px;flex:none}
 .teach-top,.teach-tools {display:flex;align-items:center;gap:12px;flex-wrap:wrap}
 .teach-top {justify-content:space-between;margin-bottom:20px}
-.teach-top>div:first-child {flex:1 1 320px}
+.teach-top>div:first-child {flex:1 1 210px}
 .teach h2.teach-title {font-size:21px;line-height:1.35;font-weight:600;color:var(--ui-heading);margin-bottom:5px}
 .teach-top p,.teach-empty p {color:var(--ui-muted);line-height:1.6}
 .teach .btn,.teach .pm button {min-height:44px;font-weight:600;cursor:pointer;text-align:center}
@@ -54,7 +55,67 @@
 .teach .pm textarea {scroll-margin-block:150px}
 .teach .pm .teach-filter {--fields:3}
 .teach .pm .teach-filter select {width:100%}
-.teach .teach-search {--fields:1}
+.teach .teach-search {--fields:1;flex:1 1 300px;gap:8px}
+.teach .library-tools {display:flex;gap:8px 20px;flex-wrap:wrap;align-items:center;padding:14px 16px}
+.teach .library-tools .teach-tools {flex-wrap:wrap;gap:12px}
+.teach .library-tools a {gap:6px;font-weight:500;color:var(--ui-brand-ink)}
+.teach .library-tools a:hover {text-decoration:underline}
+.teach .library-tools svg,.teach .day-step svg {width:18px;height:18px}
+.teach .library-tools input {padding-left:40px}
+.teach .library-tools label {position:relative}
+.teach .library-tools label svg {position:absolute;top:14px;left:12px;color:var(--ui-muted)}
+.teach .library-title {display:flex;align-items:center;gap:10px;font-size:16px;font-weight:600;color:var(--ui-heading);margin-bottom:12px}
+.teach .library-title span {background:var(--ui-brand-soft);color:var(--ui-brand-ink);font-size:13px;padding:3px 10px;border-radius:18px}
+.teach .class-options {display:flex;flex-wrap:wrap;gap:8px}
+.teach .class-options legend {margin-bottom:7px;font-weight:500}
+.teach .teach-filter .class-choice {display:flex;align-items:center;padding:10px 12px;min-height:46px;border:1px solid var(--ui-line-strong);border-radius:10px;cursor:pointer;overflow-wrap:anywhere}
+.teach .class-choice:has(:checked) {border-color:var(--ui-brand-ink);color:var(--ui-brand-ink);background:var(--ui-brand-soft)}
+.teach .teach-filter .class-choice input {appearance:auto;min-height:0;width:17px;height:17px;padding:0;accent-color:var(--ui-brand-ink);flex:none}
+.teach .day-step {display:grid;grid-template-columns:44px minmax(0,1fr) 44px;gap:6px}
+.teach .day-step button {padding:0}
+.teach .day-field {display:grid;gap:7px;min-width:0}
+.teach .day-field label {display:flex;justify-content:space-between}
+.teach .day-field label span {color:var(--ui-brand-ink)}
+.teach .journal-filter {grid-template-columns:minmax(0,1fr) minmax(275px,.8fr) auto}
+.teach .journal-guide {display:flex;align-items:center;justify-content:center;gap:12px;flex-wrap:wrap;color:var(--ui-muted);padding:8px 0}
+.teach .journal-guide span {display:flex;align-items:center;gap:7px}
+.teach .journal-guide b {display:grid;place-items:center;width:26px;height:26px;background:var(--ui-surface-muted);border-radius:50%;font-size:13px}
+.teach .journal-guide span:first-child b {background:var(--ui-brand-soft);color:var(--ui-brand-ink)}
+.teach .pm .week-progress {display:flex;align-items:center;flex-wrap:wrap;gap:8px 14px;padding:10px 14px;background:var(--ui-surface-subtle);border-radius:12px;margin-bottom:16px}
+.teach .week-progress progress {flex:1;min-width:80px;height:8px;appearance:none;background:var(--ui-line);border:0;border-radius:8px;overflow:hidden}
+.teach .week-progress progress::-webkit-progress-bar {background:var(--ui-line)}
+.teach .week-progress progress::-webkit-progress-value {background:var(--ui-brand-ink);border-radius:8px}
+.teach .week-progress progress::-moz-progress-bar {background:var(--ui-brand-ink);border-radius:8px}
+.teach .pm .week-progress[hidden] {display:none}
+.teach .pm .week-progress button.secondary {background:transparent;border:0;color:var(--ui-brand-ink);padding:4px 0}
+.teach .pm .week-progress button[hidden] {display:none}
+.teach .pm .week.complete strong {color:var(--ui-success-ink)}
+.teach .pm .week.complete strong::before {content:'✓ '}
+.teach .pm .teach-save {box-shadow:0 -6px 14px -12px #10182850}
+.teach .pm .teach-save button {line-height:1.3}
+.teach .pm summary {list-style:none;display:flex;align-items:center;justify-content:space-between;gap:8px}
+.teach .pm summary::-webkit-details-marker {display:none}
+.teach .pm summary::after {content:'';width:8px;height:8px;border:solid currentColor;border-width:0 2px 2px 0;transform:rotate(45deg);margin:0 5px 3px;flex:none}
+.teach .pm details[open]>summary::after {transform:rotate(225deg);margin-bottom:-3px}
+@container (max-width:520px) {
+    .teach .journal-guide {align-items:start;flex-direction:column;gap:15px;padding:12px 6px}
+    .teach .library-tools .teach-tools {width:100%;justify-content:space-between}
+    .teach .library-tools {padding-bottom:6px}
+    .teach .week-progress button {width:100%;text-align:left}
+    .teach .teach-top {display:grid;grid-template-columns:1fr auto;gap:10px;align-items:center}
+    .teach .teach-top>div:first-child {display:contents}
+    .teach .teach-top p {grid-row:2;grid-column:1/-1}
+    .teach .teach-top .btn {padding:8px 12px}
+    .teach .teach-top h2.teach-title {margin:0;font-size:19px;grid-column:1/-1}
+    .teach .teach-top:has(.btn) h2.teach-title {grid-column:1}
+    .teach .long-action {display:none}
+    .teach .class-choice {flex:1 1 140px}
+}
+@container (max-width:360px) {
+    .teach .day-step {grid-template-columns:44px minmax(0,1fr) 44px;gap:4px}
+    .teach .teach-filter .day-step input {padding-inline:4px;font-size:14px}
+    .teach .teach-top .btn {font-size:13px;padding:8px}
+}
 .teach .teach-filter .btn {align-self:end}
 .teach .teach-list td {overflow-wrap:anywhere}
 .teach .teach-list tr:hover {background:var(--ui-surface-subtle)}
@@ -64,17 +125,23 @@
     .teach .teach-box,.teach .pm article,.teach .pm section {padding:16px}
     .teach .teach-list :is(table,tbody,tr,td) {display:block;width:100%;min-width:0}
     .teach .teach-list thead {position:absolute;clip-path:inset(50%);width:1px;height:1px;overflow:hidden}
-    .teach .teach-list tr {padding:16px}
+    .teach .teach-list tr {display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:2px 8px;padding:16px}
+    .teach .teach-list td:nth-child(2) {grid-column:1/-1}
+    .teach .teach-list td:nth-child(2) span {display:inline;font-size:13px}
+    .teach .teach-list td:nth-child(2) span::before {content:' · '}
+    .teach .teach-list td:nth-child(3) {grid-row:1;grid-column:2;justify-self:end}
+    .teach .teach-list td:nth-child(4) {font-size:12px;color:var(--ui-muted)}
+    .teach .teach-list td:nth-child(5) {justify-self:end;min-width:96px}
     .teach .teach-list td {padding:4px 0}
-    .teach .teach-list td[data-label] {display:flex;justify-content:space-between;gap:12px}
-    .teach .teach-list td[data-label]::before {content:attr(data-label);color:var(--ui-muted)}
-    .teach .teach-list td .btn {width:100%;margin-top:10px}
+    .teach .teach-list td[data-label] {display:flex;flex-wrap:wrap;gap:4px}
+    .teach .teach-list td[data-label="Diperbarui"]::before {content:attr(data-label);color:var(--ui-muted)}
+    .teach .teach-list td .btn {width:100%;padding:8px 12px;color:var(--ui-brand-ink);border-color:var(--ui-brand-line)}
     .teach .teach-list td:first-child {font-size:17px}
 }
 @container (max-width:520px) {
-    .teach-nav {gap:0;margin-bottom:18px}
+    .teach-nav {gap:2px;margin-bottom:16px}
     .teach-nav a {flex:1;padding-inline:0;gap:5px}
-    .teach-top>.btn,.teach .pm .line :is(button,a.btn) {width:100%}
+    .teach .pm .line :is(button,a.btn) {width:100%}
     .teach .teach-tools {justify-content:space-between}
     .teach .teach-empty {padding:26px 14px}
     .teach .pm .line.teach-save {gap:8px}

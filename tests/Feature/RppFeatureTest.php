@@ -41,6 +41,39 @@ class RppFeatureTest extends TestCase
         $this->assertDatabaseCount('rpp_assessments', 1);
     }
 
+    public function test_teacher_can_plan_multiple_meetings_and_change_the_count(): void
+    {
+        $ctx = $this->context();
+        $this->actingAs($ctx['user'])->get(route('guru.rpp.create'))
+            ->assertOk()->assertSee('Jumlah pertemuan')->assertSee('4 pertemuan')->assertDontSee('5 pertemuan');
+        $data = $this->payload($ctx['classSubject']->id);
+        $data['meetings'][] = ['isi_kegiatan' => 'Praktik'];
+        $tooMany = array_fill(0, 5, $data['meetings'][0]);
+        $this->post(route('guru.rpp.store'), ['meetings' => $tooMany] + $data)->assertSessionHasErrors('meetings');
+        $this->post(route('guru.rpp.store'), $data)->assertSessionHasNoErrors();
+        $rpp = Rpp::sole();
+        $this->assertSame([1, 2], $rpp->meetings()->pluck('urutan')->all());
+        $this->get(route('guru.rpp.show', $rpp))->assertOk()->assertSee('2 pertemuan');
+        $this->get(route('guru.rpp.edit', $rpp))->assertOk()->assertSee('Jumlah pertemuan');
+        $this->put(route('guru.rpp.update', $rpp), ['meetings' => $tooMany] + $data)->assertSessionHasErrors('meetings');
+        $this->assertSame(2, $rpp->meetings()->count());
+        array_pop($data['meetings']);
+        $this->put(route('guru.rpp.update', $rpp), $data)->assertSessionHasNoErrors();
+        $this->assertSame(1, $rpp->meetings()->count());
+    }
+
+    public function test_pdf_meeting_count_is_bounded_and_saved(): void
+    {
+        Storage::fake('rpp');
+        $ctx = $this->context();
+        $data = ['input_method' => 'upload', 'diniyyah_class_subject_id' => $ctx['classSubject']->id,
+            'file' => \Illuminate\Http\UploadedFile::fake()->createWithContent('uji.pdf', "%PDF-1.4\n%%EOF")];
+        $this->actingAs($ctx['user'])->post(route('guru.rpp.store'), $data + ['meeting_count' => 5])
+            ->assertSessionHasErrors('meeting_count');
+        $this->post(route('guru.rpp.store'), $data + ['meeting_count' => 3])->assertSessionHasNoErrors();
+        $this->assertSame(3, Rpp::sole()->meetings()->count());
+    }
+
     public function test_rpp_portal_pages_render_for_assigned_teacher(): void
     {
         $ctx = $this->context();

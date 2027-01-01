@@ -1,9 +1,9 @@
 <x-layouts.portal title="Jurnal Kelas Diniyyah" portalLabel="Portal Guru" breadcrumb="Jurnal Kelas">
-    <x-teaching-space title="Isi jurnal mengajar" hint="Pilih kelas dan tanggal untuk melihat jadwal, mencatat materi, dan mengisi presensi santri.">
+    <x-teaching-space title="Jurnal mengajar" hint="Pilih kelas dan tanggal, lalu buka jadwal mengajar Anda.">
         <x-slot:actions>
-            <a href="{{ route('guru.diniyyah-journals.riwayat') }}" class="btn btn-outline">
+            <a href="{{ route('guru.diniyyah-journals.riwayat') }}" aria-label="Riwayat Jurnal Saya" class="btn btn-outline">
                 <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M3 11a9 9 0 1 1 2 7M3 5v6h6m3-4v5l3 2"/></svg>
-                Riwayat Jurnal Saya
+                <span>Riwayat<span class="long-action"> Jurnal Saya</span></span>
             </a>
         </x-slot:actions>
 
@@ -20,7 +20,19 @@
     @endif
 
     <section class="teach-box">
-        <form method="GET" action="{{ route('guru.diniyyah-journals.index') }}" class="teach-filter" id="filter-form" onchange="document.getElementById('journal-results').hidden = true; document.getElementById('journal-hint').hidden = false">
+        <form method="GET" action="{{ route('guru.diniyyah-journals.index') }}" class="teach-filter journal-filter" id="filter-form" onchange="document.getElementById('journal-results').hidden = true; document.getElementById('journal-hint').hidden = false">
+            @if($classes->count() >= 1 && $classes->count() <= 4)
+                <fieldset class="class-options">
+                    <legend>Kelas</legend>
+                    @foreach($classes as $classTerm)
+                        <label class="class-choice">
+                            <input type="radio" name="classroom_term_id" value="{{ $classTerm->id }}" required
+                                @checked($selectedClassroomTermId == $classTerm->id || (!$selectedClassroomTermId && $classes->count() === 1))>
+                            {{ $classTerm->name }}
+                        </label>
+                    @endforeach
+                </fieldset>
+            @else
             <label for="classroom_term_id">Kelas
                 <select id="classroom_term_id" name="classroom_term_id" required>
                     <option value="">Pilih kelas</option>
@@ -29,12 +41,33 @@
                     @endforeach
                 </select>
             </label>
-            <label for="date"><span>Tanggal mengajar · <span id="journal-day" aria-live="polite">{{ \Carbon\Carbon::parse($selectedDate)->locale('id')->translatedFormat('l') }}</span></span>
-                <input id="date" type="date" name="date" value="{{ $selectedDate }}" required
+            @endif
+            <div class="day-field">
+                <label for="date">Tanggal mengajar <span id="journal-day" aria-live="polite">{{ \Carbon\Carbon::parse($selectedDate)->locale('id')->translatedFormat('l') }}</span></label>
+                <div class="day-step">
+                    <button type="button" class="btn btn-outline" aria-label="Hari sebelumnya" data-days="-1">
+                        <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m15 5-7 7 7 7"/></svg>
+                    </button>
+                    <input id="date" type="date" name="date" value="{{ $selectedDate }}" required
                     oninput="document.getElementById('journal-day').textContent = this.valueAsDate?.toLocaleDateString('id-ID', { weekday: 'long', timeZone: 'UTC' }) || ''">
-            </label>
+                    <button type="button" class="btn btn-outline" aria-label="Hari berikutnya" data-days="1">
+                        <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m9 5 7 7-7 7"/></svg>
+                    </button>
+                </div>
+            </div>
             <button type="submit" class="btn btn-primary" @disabled($classes->isEmpty())>Lihat jadwal</button>
         </form>
+        <script>
+            document.querySelectorAll('#filter-form [data-days]').forEach(button => {
+                button.addEventListener('click', () => {
+                    const date = button.form.elements.date;
+                    if (!date.value) date.value = date.defaultValue;
+                    date.stepUp(Number(button.dataset.days));
+                    date.dispatchEvent(new Event('input', {bubbles:true}));
+                    date.dispatchEvent(new Event('change', {bubbles:true}));
+                });
+            });
+        </script>
         <p id="journal-hint" role="status" hidden class="mt-3 text-muted">Pilih “Lihat jadwal” untuk menampilkan pilihan baru.</p>
     </section>
     <div id="journal-results">
@@ -342,16 +375,18 @@
         @endif
 
     @else
-        <div class="teach-box teach-empty">
-            <svg class="mx-auto h-12 w-12 text-soft mb-3" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z" />
-            </svg>
-            @if($classes->isEmpty())
-                <strong>Belum ada kelas yang ditugaskan</strong><p>Hubungi Kabag Diniyyah untuk memeriksa penugasan semester ini.</p>
-            @else
-                <strong>Jadwal kelas akan muncul di sini</strong><p>Setelah memilih “Lihat jadwal”, pilih jam pelajaran yang akan Anda isi.</p>
-            @endif
-        </div>
+        @if($classes->isEmpty())
+            <div class="teach-box teach-empty">
+                <strong>Belum ada kelas yang ditugaskan</strong>
+                <p>Hubungi Kabag Diniyyah untuk memeriksa penugasan semester ini.</p>
+            </div>
+        @else
+            <div class="journal-guide" aria-label="Urutan pengisian jurnal">
+                <span><b>1</b>Lihat jadwal</span>
+                <span><b>2</b>Pilih jam pelajaran</span>
+                <span><b>3</b>Isi materi dan presensi</span>
+            </div>
+        @endif
     @endif
     </div>
     </x-teaching-space>

@@ -3,6 +3,9 @@
         <span hidden data-rpp-key="{{ session('rpp.receipt.draft_key') }}" data-rpp-receipt="{{ session('rpp.receipt.draft_revision') }}"></span>
     @endif
     <header class="portal-page-header"><div><p class="school-index">Perangkat Pembelajaran</p><h1 class="text-heading ui-page-title">{{ $rpp->materi }}</h1><p class="mt-2 text-theme-sm text-muted">{{ $rpp->classSubject?->subject?->name }} · {{ $rpp->classSubject?->classroomTerm?->name }}</p>@if($rpp->legacy_source_id)<p class="mt-2 text-theme-xs font-normal text-success-ink">Disinkron dari Project RPP · {{ $rpp->source_synced_at?->diffForHumans() }}</p>@endif</div><a href="{{ route('guru.rpp.index') }}" class="btn btn-outline text-theme-sm font-medium">Kembali</a></header>
+    @if($rpp->meetings->isNotEmpty())
+        <p class="mb-3 text-theme-sm font-medium text-heading">Rencana penggunaan · {{ $rpp->meetings->count() }} pertemuan</p>
+    @endif
     @if($rpp->teacher_id == auth()->user()->teacher?->id && $rpp->teacherAssignment)
         @php($weeks = \App\Models\DiniyyahPromes::options($rpp->teacherAssignment))
         @if($rpp->promes_slot)
