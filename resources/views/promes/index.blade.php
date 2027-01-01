@@ -13,6 +13,7 @@
 .pm .track i{display:block;height:100%;background:#0d9488}.pm .track.jp i{background:#5266cd}
 .pm .week{display:grid;grid-template-columns:155px 1fr 2fr;gap:9px;align-items:center;border-top:1px solid #94a3b833;padding:10px 0;white-space:pre-line}
 .pm .week span{overflow-wrap:anywhere}.pm .event{padding:8px;background:#94a3b815}
+.pm .pm-goal{white-space:pre-wrap;overflow-wrap:anywhere}
 @media(max-width:650px){.pm .week{grid-template-columns:1fr}.pm article{padding:12px}}
 </style>
 <x-teaching-space :enabled="!$manager" title="Rencana per pekan" hint="Materi yang Anda susun berlaku untuk kelas Ikhwan dan Akhwat pada Mustawa yang sama.">
@@ -180,9 +181,10 @@
                         </div>
                         <label>Jam efektif per pekan
                         <select style="width:auto" name="jp">@foreach([1,2] as $jp)<option @selected(($retry?old('jp'):($review?$preview['jp']:$p->jp))==$jp)>{{ $jp }}</option>@endforeach</select> JP</label>
-                        <label class="block my-3">Tujuan pembelajaran<textarea name="goal" maxlength="3000">{{ $retry?old('goal'):($review?$preview['goal']:$p->goal) }}</textarea></label>
+                        <label class="block my-3">Tujuan pembelajaran<textarea name="goal" rows="5" maxlength="3000" aria-describedby="goal-help-{{ $cs->id }}">{{ $retry?old('goal'):($review?$preview['goal']:$p->goal) }}</textarea></label>
+                        <small id="goal-help-{{ $cs->id }}">Tekan Enter untuk baris baru. Maksimal 3.000 karakter untuk semua tujuan.</small>
                     @else
-                        <p>{{ $p->jp }} JP / pekan · Tujuan pembelajaran</p><p class="mb-3">{{ $p->goal }}</p>
+                        <p>{{ $p->jp }} JP / pekan · Tujuan pembelajaran</p><p class="mb-3 pm-goal">{{ $p->goal }}</p>
                     @endif
                     @foreach($p->calendar as $i=>$week)
                         @if($week['event'])

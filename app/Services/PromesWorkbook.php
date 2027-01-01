@@ -60,7 +60,14 @@ final class PromesWorkbook
                 $s->mergeCells("B$r:C$r");
             }
         }
-        $s->getRowDimension(7)->setRowHeight(75);
+        // Excel cannot auto-fit merged cells. Allow for wrapping and manual line breaks.
+        $lines = 0;
+        foreach (preg_split('/\R/u', (string) $plan->goal) as $line) {
+            $lines += max(1, (int) ceil(mb_strwidth($line) / 48));
+        }
+        $s->getRowDimension(7)->setRowHeight(min(409, max(144, 18 * $lines + 12)));
+        $s->getStyle('B7:C7')->getAlignment()->setVertical('top')->setWrapText(true);
+        $put('A7', "Tujuan pembelajaran\n\nAlt + Enter untuk baris baru.\nMaks. 3.000 karakter.\nTarik batas bawah baris 7 jika teks terpotong.");
         $input('B6');
         $input('B7:C7');
         $s->getCell('B6')->getDataValidation()->setType(DataValidation::TYPE_LIST)->setFormula1('"1,2"')
@@ -118,7 +125,7 @@ final class PromesWorkbook
         $put('D1', $this->stamp($plan));
         $s->getStyle('D1')->getFont()->getColor()->setRGB('12394A');
         $s->freezePane('B1');
-        $s->getProtection()->setSheet(true);
+        $s->getProtection()->setSheet(true)->setFormatRows(false);
         $s->getPageSetup()->setOrientation('landscape')->setFitToWidth(1)->setFitToHeight(1);
 
         return $book;
