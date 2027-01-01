@@ -154,7 +154,7 @@ class TasmiReportFeatureTest extends TestCase
         $this->assertSame(0, $service->applyFilters($service->forExaminer($ctx['pj']), ['juz' => 24])->count());
     }
 
-    public function test_examiner_report_covers_own_history_and_exports_without_other_examiner_data(): void
+    public function test_examiner_report_only_shows_own_current_semester_and_allows_export(): void
     {
         $ctx = $this->context();
         $ownCurrent = Student::create(['name' => 'Santri PJ Kini', 'gender' => 'male', 'nis' => '101', 'status' => 'active']);
@@ -167,7 +167,7 @@ class TasmiReportFeatureTest extends TestCase
         $this->actingAs($ctx['pjUser'])->get(route('guru.tasmi.records'))
             ->assertOk()
             ->assertSee('Santri PJ Kini')
-            ->assertSee('Santri PJ Lama')
+            ->assertDontSee('Santri PJ Lama')
             ->assertDontSee('Santri PJ Lain');
 
         $this->actingAs($ctx['pjUser'])->get(route('guru.tasmi.export', 'xlsx'))

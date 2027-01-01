@@ -280,7 +280,7 @@ class DiniyyahKkmAssignmentTest extends TestCase
         $this->qa('teacher-kkm-filters.html', $response->getContent());
     }
 
-    public function test_teacher_levels_follow_selected_semester_without_showing_other_teachers_terms(): void
+    public function test_teacher_levels_only_include_active_semester_even_with_explicit_filter(): void
     {
         $c = $this->context();
         $nextTerm = AcademicTerm::create(['academic_year_id' => $c['term']->academic_year_id, 'name' => 'Genap', 'semester' => 'genap', 'starts_at' => '2027-01-01', 'ends_at' => '2027-06-30', 'kkm_workflow_enabled' => true]);
@@ -292,11 +292,11 @@ class DiniyyahKkmAssignmentTest extends TestCase
         DiniyyahTeacherAssignment::create(['diniyyah_class_subject_id' => $m4->id, 'teacher_id' => $c['male']->id]);
         $this->actingAs($c['female']->user, 'web');
         $all = $this->get(route('guru.kkm.index'))->assertOk()->assertDontSee('Semester guru lain');
-        $this->assertSame([1, 3], $all->viewData('mustawaOptions'));
-        $this->assertSame([(string) $nextTerm->id, (string) $c['term']->id], $this->filterOptionValues($all->getContent(), 'academic_term_id'));
+        $this->assertSame([1], $all->viewData('mustawaOptions'));
+        $this->assertSame([(string) $c['term']->id], $this->filterOptionValues($all->getContent(), 'academic_term_id'));
         $this->assertSame([1], $this->get(route('guru.kkm.index', ['academic_term_id' => $c['term']->id]))->assertOk()->viewData('mustawaOptions'));
         $next = $this->get(route('guru.kkm.index', ['academic_term_id' => $nextTerm->id]))->assertOk();
-        $this->assertSame(['3'], $this->filterOptionValues($next->getContent(), 'mustawa'));
+        $this->assertSame([], $this->filterOptionValues($next->getContent(), 'mustawa'));
     }
 
     public function test_teacher_filter_ignores_expired_inactive_deleted_and_unknown_level_assignments(): void
