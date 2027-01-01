@@ -1,66 +1,55 @@
 <x-layouts.portal title="Jurnal Kelas Diniyyah" portalLabel="Portal Guru" breadcrumb="Jurnal Kelas">
-    <header class="portal-page-header">
-        <div>
-            <p class="school-index">Catatan Pengajaran</p>
-            <h1 class="text-heading ui-page-title">Isi Jurnal Kelas</h1>
-            <p class="mt-2 text-theme-sm font-normal text-muted">Pilih kelas dan tanggal, lalu catat materi serta presensi sesi mengajar.</p>
-        </div>
-        <a href="{{ route('guru.dashboard') }}" class="btn btn-outline btn-sm text-theme-sm font-medium">Ke Dashboard</a>
-    </header>
+    <x-teaching-space title="Isi jurnal mengajar" hint="Pilih kelas dan tanggal untuk melihat jadwal, mencatat materi, dan mengisi presensi santri.">
+        <x-slot:actions>
+            <a href="{{ route('guru.diniyyah-journals.riwayat') }}" class="btn btn-outline">
+                <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M3 11a9 9 0 1 1 2 7M3 5v6h6m3-4v5l3 2"/></svg>
+                Riwayat Jurnal Saya
+            </a>
+        </x-slot:actions>
 
     @if(session('success'))
-        <div class="mb-6 p-4 rounded-xl bg-success-soft border border-success-line text-theme-sm font-medium text-success-ink">
+        <div role="status" class="mb-6 p-4 rounded-xl bg-success-soft border border-success-line text-theme-sm font-medium text-success-ink">
             {{ session('success') }}
         </div>
     @endif
 
     @if(session('error'))
-        <div class="mb-6 p-4 rounded-xl bg-danger-soft border border-danger-line text-theme-sm font-medium text-danger-ink">
+        <div role="alert" class="mb-6 p-4 rounded-xl bg-danger-soft border border-danger-line text-theme-sm font-medium text-danger-ink">
             {{ session('error') }}
         </div>
     @endif
 
-    <!-- Akses cepat ke Riwayat Jurnal Saya (halaman terpisah, on-demand) -->
-    <div class="mb-6 flex justify-end">
-        <a href="{{ route('guru.diniyyah-journals.riwayat') }}" class="btn btn-primary text-theme-sm font-medium">
-            <svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2m-6 9l2 2 4-4" />
-            </svg>
-            Riwayat Jurnal Saya
-        </a>
-    </div>
-
-    <!-- Filter Kelas dan Tanggal -->
-    <section class="ui-card rounded-2xl p-5 sm:p-6 mb-6">
-        <form method="GET" action="{{ route('guru.diniyyah-journals.index') }}" class="flex flex-col sm:flex-row gap-4 items-end" id="filter-form">
-            <div class="flex-1 w-full">
-                <label for="classroom_term_id" class="block text-body mb-1.5 ui-form-label">Kelas</label>
-                <select id="classroom_term_id" name="classroom_term_id" class="form-input py-2.5 text-theme-sm font-normal" onchange="document.getElementById('filter-form').submit()">
-                    <option value="">-- Pilih Kelas --</option>
+    <section class="teach-box">
+        <form method="GET" action="{{ route('guru.diniyyah-journals.index') }}" class="teach-filter" id="filter-form" onchange="document.getElementById('journal-results').hidden = true; document.getElementById('journal-hint').hidden = false">
+            <label for="classroom_term_id">Kelas
+                <select id="classroom_term_id" name="classroom_term_id" required>
+                    <option value="">Pilih kelas</option>
                     @foreach($classes as $classTerm)
-                        <option value="{{ $classTerm->id }}" {{ $selectedClassroomTermId == $classTerm->id ? 'selected' : '' }}>
-                            {{ $classTerm->name }}
-                        </option>
+                        <option value="{{ $classTerm->id }}" @selected($selectedClassroomTermId == $classTerm->id)>{{ $classTerm->name }}</option>
                     @endforeach
                 </select>
-            </div>
-            <div class="flex-1 w-full">
-                <label for="date" class="block text-body mb-1.5 ui-form-label">Tanggal</label>
-                <input id="date" type="date" name="date" value="{{ $selectedDate }}" class="form-input py-2.5 text-theme-sm font-normal" onchange="document.getElementById('filter-form').submit()">
-                <p class="mt-1.5 text-theme-xs font-normal text-body">{{ \Carbon\Carbon::parse($selectedDate)->locale('id')->translatedFormat('l, d F Y') }}</p>
-            </div>
-            <div class="w-full sm:w-auto">
-                <button type="submit" class="btn btn-primary w-full sm:w-auto text-theme-sm font-medium">Pilih</button>
-            </div>
+            </label>
+            <label for="date"><span>Tanggal mengajar · <span id="journal-day" aria-live="polite">{{ \Carbon\Carbon::parse($selectedDate)->locale('id')->translatedFormat('l') }}</span></span>
+                <input id="date" type="date" name="date" value="{{ $selectedDate }}" required
+                    oninput="document.getElementById('journal-day').textContent = this.valueAsDate?.toLocaleDateString('id-ID', { weekday: 'long', timeZone: 'UTC' }) || ''">
+            </label>
+            <button type="submit" class="btn btn-primary" @disabled($classes->isEmpty())>Lihat jadwal</button>
         </form>
+        <p id="journal-hint" role="status" hidden class="mt-3 text-muted">Pilih “Lihat jadwal” untuk menampilkan pilihan baru.</p>
     </section>
+    <div id="journal-results">
+        @if($selectedClassroomTermId && $classAssignments->isNotEmpty() && $sessionSlots->isNotEmpty() && $hasScheduleOnDay && $hasFillableSchedule)
+            <div class="teach-tools mb-3">
+                <a class="teach-link" href="#isi-jurnal">Langsung ke formulir jurnal ↓</a>
+            </div>
+        @endif
 
     @if($selectedClassroomTermId)
         <!-- Tabel Jurnal (Seperti Excel) -->
         <section class="ui-card rounded-2xl overflow-hidden mb-8">
             <div class="border-b border-line bg-school-50 px-4 py-4 text-center">
                 <p class="school-index justify-center">Rekap Kelas</p>
-                <h2 class="mt-2 text-ink ui-card-title">Jurnal Kelas Pembelajaran Diniyyah</h2>
+                <h2 class="mt-2 text-ink ui-card-title">{{ $classes->firstWhere('id', $selectedClassroomTermId)?->name ?? 'Jurnal Kelas Pembelajaran Diniyyah' }}</h2>
                 <p class="mt-1 text-theme-sm font-normal text-muted">{{ \Carbon\Carbon::parse($selectedDate)->locale('id')->translatedFormat('l, d F Y') }}</p>
             </div>
             <!-- Desktop Table View -->
@@ -233,7 +222,7 @@
         <!-- Form Tambah Jurnal (Hanya untuk kelas/mapel yang diajarkan guru ini,
              dan hanya di hari yang guru benar-benar dijadwalkan mengajar kelas itu) -->
         @if($classAssignments->isNotEmpty() && $sessionSlots->isNotEmpty() && $hasScheduleOnDay)
-        <section class="ui-card rounded-2xl p-5 sm:p-6">
+        <section id="isi-jurnal" tabindex="-1" class="ui-card rounded-2xl p-5 sm:p-6" style="scroll-margin-top:110px">
             <p class="school-index">Jurnal Baru</p>
             <h3 class="mt-2 text-heading mb-1 ui-card-title">Isi Jam Pelajaran Anda</h3>
             <p class="text-theme-sm text-muted mb-5">Lengkapi sesi, mata pelajaran, materi, dan presensi santri untuk satu jam pelajaran.</p>
@@ -353,11 +342,17 @@
         @endif
 
     @else
-        <div class="text-center p-16 glass-card rounded-2xl text-muted font-medium border border-line">
+        <div class="teach-box teach-empty">
             <svg class="mx-auto h-12 w-12 text-soft mb-3" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                 <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z" />
             </svg>
-            Pilih Kelas dan Tanggal di atas untuk mulai mengisi jurnal KBM.
+            @if($classes->isEmpty())
+                <strong>Belum ada kelas yang ditugaskan</strong><p>Hubungi Kabag Diniyyah untuk memeriksa penugasan semester ini.</p>
+            @else
+                <strong>Jadwal kelas akan muncul di sini</strong><p>Setelah memilih “Lihat jadwal”, pilih jam pelajaran yang akan Anda isi.</p>
+            @endif
         </div>
     @endif
+    </div>
+    </x-teaching-space>
 </x-layouts.portal>

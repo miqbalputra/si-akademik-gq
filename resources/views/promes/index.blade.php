@@ -15,27 +15,38 @@
 .pm .week span{overflow-wrap:anywhere}.pm .event{padding:8px;background:#94a3b815}
 @media(max-width:650px){.pm .week{grid-template-columns:1fr}.pm article{padding:12px}}
 </style>
+<x-teaching-space :enabled="!$manager" title="Rencana per pekan" hint="Satu Promes berlaku untuk semua kelas Ikhwan dan Akhwat pada Mustawa dan mata pelajaran yang sama.">
 <div class="pm">
+    @if($manager)
     <header>
         <h1 class="ui-page-title">Program Semester</h1>
         <p>Satu rencana per Mustawa dan mapel untuk seluruh kelas Ikhwan dan Akhwat.</p>
     </header>
+    @endif
     @if(session('status'))<p role="status" class="text-success-ink">{{ session('status') }}</p>@endif
     @if($errors->any())<p role="alert" class="text-danger-ink">{{ $errors->first() }}</p>@endif
     @if(!$term)
         <section>Promes tersedia setelah periode dengan tanggal mulai 1 Januari 2027 atau sesudahnya dibuat.</section>
     @else
     <section>
-        <form class="line">
+        @unless($manager)
+            <details class="teach-filters" @if(request()->filled('level') || request()->filled('subject')) open @endif>
+                <summary>Filter Promes · {{ $term->academicYear->name }} {{ $term->name }}</summary>
+        @endunless
+        <form class="{{ $manager ? 'line' : 'teach-filter' }}">
+            @unless($manager)<label>Semester @endunless
             <select name="term" aria-label="Semester" onchange="this.form.elements.room && (this.form.elements.room.value=''); this.form.elements.subject.value=''; this.form.submit()">
                 @foreach($terms as $t)<option value="{{ $t->id }}" @selected($term->is($t))>{{ $t->academicYear->name }} · {{ $t->name }}</option>@endforeach
             </select>
+            @unless($manager)</label><label>Mustawa @endunless
             <select name="level" aria-label="Mustawa"><option value="">Semua Mustawa</option>
                 @foreach(range(1,6) as $l)<option value="{{ $l }}" @selected(request('level')==$l)>Mustawa {{ $l }}</option>@endforeach
             </select>
+            @unless($manager)</label><label>Mata pelajaran @endunless
             <select name="subject" aria-label="Mapel"><option value="">Semua mapel</option>
                 @foreach($subjects as $id=>$name)<option value="{{ $id }}" @selected(request('subject')==$id)>{{ $name }}</option>@endforeach
             </select>
+            @unless($manager)</label>@endunless
             @if($manager)
             <select name="state" aria-label="Status"><option value="">Semua status</option>
                 @foreach(['unassigned'=>'Belum ditugaskan'] + \App\Models\DiniyyahPromes::STATUS as $state=>$label)
@@ -46,8 +57,12 @@
                 @foreach($classes->pluck('classroomTerm.name','classroom_term_id')->sort() as $id=>$name)<option value="{{ $id }}" @selected(request('room')==$id)>{{ $name }}</option>@endforeach
             </select>
             @endif
-            <button>Tampilkan</button>
+            <button type="submit">Tampilkan</button>
         </form>
+        @if(!$manager && (request()->filled('level') || request()->filled('subject')))
+            <div class="teach-tools"><a class="teach-link" href="{{ route('guru.promes.index') }}">Hapus filter</a></div>
+        @endif
+        @unless($manager)</details>@endunless
     </section>
     @if($manager && $rows)
         @php
@@ -79,13 +94,13 @@
         <article id="mapel-{{ $cs->id }}">
             <div class="line">
                 <div><h2>Mustawa {{ $level }} · {{ $cs->subject->name }}</h2>
-                <small>{{ $p ? ($eligible[$p->teacher_id]??'Penyusun tidak aktif') : 'Belum ditugaskan' }}</small></div>
+                <small>@if(!$manager && $p) Penyusun · @endif{{ $p ? ($eligible[$p->teacher_id]??'Penyusun tidak aktif') : 'Belum ditugaskan' }}</small></div>
                 @if($p)<span class="tag">{{ \App\Models\DiniyyahPromes::STATUS[$p->status] }}</span>@endif
             </div>
             @if(!$manager && $p?->status === 'approved')
-                <div class="line">
-                    <a href="{{ route('guru.rpp.create', ['plan' => $p->id]) }}">Buat RPP dari Promes ini</a>
-                    <a href="{{ route('guru.rpp.index') }}">Tautkan RPP yang sudah ada</a>
+                <div class="line teach-actions">
+                    <a class="btn btn-primary" href="{{ route('guru.rpp.create', ['plan' => $p->id]) }}">Buat RPP dari Promes ini</a>
+                    <a class="btn btn-outline" href="{{ route('guru.rpp.index') }}">Tautkan RPP yang sudah ada</a>
                 </div>
             @endif
             @if($row['stats'])
@@ -114,6 +129,8 @@
                 </details>
             @endif
             @if($write)
+                <details class="teach-import" @if($errors->has('template')) open @endif>
+                <summary>Isi dari Excel (opsional)</summary>
                 <form class="my-3" method="post" enctype="multipart/form-data" action="{{ route('guru.promes.preview', $cs) }}">
                     @csrf
                     <div class="line">
@@ -125,6 +142,7 @@
                     </div>
                     <small>Isi sel kuning saja. Draf tersimpan disertakan saat mengunduh. Simpan perubahan di halaman ini sebelum mengunggah agar suntingan Anda tidak hilang.</small>
                 </form>
+                </details>
                 @if($review)
                     <div class="event" role="status"><strong>Tinjau hasil Excel · Belum disimpan</strong>
                         <p>Periksa JP, tujuan, bab dan materi tiap pekan. Sel kosong juga akan mengganti isian lama saat disimpan. Lengkapi atau perbaiki di bawah, lalu simpan draf atau ajukan untuk ACC.</p>
@@ -156,7 +174,7 @@
                     @if($p->note)<p class="event">Catatan peninjau · {{ $p->note }}</p>@endif
                     @if($write)
                         <label>Jam efektif per pekan
-                        <select name="jp">@foreach([1,2] as $jp)<option @selected(($retry?old('jp'):($review?$preview['jp']:$p->jp))==$jp)>{{ $jp }}</option>@endforeach</select> JP</label>
+                        <select style="width:auto" name="jp">@foreach([1,2] as $jp)<option @selected(($retry?old('jp'):($review?$preview['jp']:$p->jp))==$jp)>{{ $jp }}</option>@endforeach</select> JP</label>
                         <label class="block my-3">Tujuan pembelajaran<textarea name="goal" maxlength="3000">{{ $retry?old('goal'):($review?$preview['goal']:$p->goal) }}</textarea></label>
                     @else
                         <p>{{ $p->jp }} JP / pekan · Tujuan pembelajaran</p><p class="mb-3">{{ $p->goal }}</p>
@@ -169,7 +187,7 @@
                             @foreach(['chapter'=>'Pokok materi / BAB','material'=>'Materi'] as $field=>$label)
                                 @php($value=$retry?old("weeks.$i.$field"):($review?$preview['weeks'][$i][$field]:($p->weeks[$i][$field]??'')))
                                 @if($write)
-                                    <textarea name="weeks[{{ $i }}][{{ $field }}]" rows="2" maxlength="1000" aria-label="{{ $label }} {{ $week['label'] }}" placeholder="{{ $label }}">{{ $value }}</textarea>
+                                    <label>{{ $label }}<textarea name="weeks[{{ $i }}][{{ $field }}]" rows="2" maxlength="1000" aria-label="{{ $label }} {{ $week['label'] }}">{{ $value }}</textarea></label>
                                 @else
                                     <span>{{ $value }}</span>
                                 @endif
@@ -178,7 +196,10 @@
                         @endif
                     @endforeach
                     @if($write)
-                        <div class="line"><button class="secondary" name="action" value="save">Simpan draf</button><button name="action" value="submit">Ajukan untuk ACC</button></div>
+                        <div class="line teach-save">
+                            <button class="secondary" name="action" value="save">Simpan draf</button>
+                            <button name="action" value="submit">Ajukan untuk disetujui</button>
+                        </div>
                     @elseif($manager && $p->status==='submitted')
                         <label>Catatan (wajib untuk revisi)<textarea name="note" maxlength="2000"></textarea></label>
                         <div class="line"><button class="secondary" name="action" value="return">Minta revisi</button><button name="action" value="approve">ACC dan kunci Promes</button></div>
@@ -188,8 +209,14 @@
             </form>
         </article>
     @empty
-        <section>Belum ada program atau penugasan yang sesuai.</section>
+        <section class="teach-empty">
+            <strong>Belum ada program atau penugasan yang sesuai.</strong>
+            @unless($manager)
+                <p>{{ request()->filled('level') || request()->filled('subject') ? 'Hapus filter untuk melihat semua Promes Anda.' : 'Promes muncul setelah Anda ditunjuk sebagai penyusun atau Promes mata pelajaran Anda disetujui.' }}</p>
+            @endunless
+        </section>
     @endforelse
     @endif
 </div>
+</x-teaching-space>
 </x-layouts.portal>

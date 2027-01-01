@@ -15,9 +15,26 @@
             $initial[$field] = old($field, $rpp?->$field ?? $rpp?->assessment?->$field ?? $draft[$field] ?? '');
         }
     @endphp
+    <style>
+        .rpp-methods {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
+        .rpp-methods .btn {display:grid;gap:4px;text-align:left;justify-content:start;padding:14px}
+        .rpp-methods small {font-size:13px;font-weight:400}
+        .rpp-methods .btn[aria-pressed="true"] {background:var(--ui-brand-soft);color:var(--ui-brand-ink);border-color:var(--ui-brand-ink)}
+        .rpp-methods .btn[aria-pressed="true"] strong::before {content:"✓ ";font-weight:700}
+        .rpp-save span {flex:1 1 140px}
+        .rpp-save button {background:var(--ui-brand-ink);color:var(--ui-surface);border-color:transparent}
+        .rpp-editor :is(input,select,textarea) {scroll-margin-block:150px;min-width:0;max-width:100%}
+        @media(max-width:700px){
+            .rpp-methods {grid-template-columns:1fr}
+            .rpp-methods .btn {gap:0;padding:9px 12px}
+            .rpp-editor .form-input {font-size:16px}
+            .rpp-save {padding:10px;gap:6px}
+            .rpp-save span {font-size:12px}
+        }
+    </style>
     <header class="portal-page-header">
         <h1 class="text-heading ui-page-title">{{ $rpp ? 'Edit RPP' : 'Buat RPP Baru' }}</h1>
-        <a href="{{ route('guru.rpp.index') }}" class="btn btn-outline">Kembali</a>
+        <a href="{{ route('guru.rpp.index') }}" class="btn btn-outline">Kembali ke RPP Saya</a>
     </header>
     @if($errors->any())
         <ul role="alert" class="mb-4 rounded-xl bg-danger-soft p-4 text-danger-ink">
@@ -27,7 +44,7 @@
     @if($assignments->isEmpty())
         <p class="ui-card p-5">Belum ada penugasan yang tersedia. Periksa semester dan penugasan Anda bersama Kabag Diniyyah.</p>
     @endif
-    <div class="mx-auto max-w-4xl space-y-5" x-data="rppForm(@js($initial), @js($key), @js($errors->any()))">
+    <div class="rpp-editor mx-auto max-w-4xl space-y-5" x-data="rppForm(@js($initial), @js($key), @js($errors->any()))">
         <div x-show="saved" x-cloak class="ui-card space-y-3 p-5">
             <h2 class="ui-form-title">Lanjutkan draf terakhir?</h2>
             <p class="text-muted" x-text="(saved?.fields.materi || 'RPP tanpa judul') + ' · ' + saved?.time"></p>
@@ -38,10 +55,14 @@
             @if(!$rpp)
                 <section class="ui-card rounded-2xl p-5">
                     <h2 class="ui-form-title mb-3">Cara membuat RPP</h2>
-                    <div class="flex flex-wrap gap-2">
+                    <p class="mb-3 text-theme-sm text-muted">Pilih satu cara untuk memulai. Periksa kembali materi sebelum menyimpan RPP.</p>
+                    <div class="rpp-methods" role="group" aria-label="Cara membuat RPP">
                         @foreach(['manual'=>'Tulis manual','ai'=>'Bantu dengan AI','upload'=>'Unggah PDF'] as $method=>$label)
                             <button type="button" class="btn" :class="fields.method === '{{ $method }}' ? 'btn-primary' : 'btn-outline'"
-                                :aria-pressed="fields.method === '{{ $method }}'" @click="fields.method = '{{ $method }}'" :disabled="busy">{{ $label }}</button>
+                                :aria-pressed="fields.method === '{{ $method }}'" @click="fields.method = '{{ $method }}'" :disabled="busy">
+                                <strong>{{ $label }}</strong>
+                                <small>{{ ['manual'=>'Isi materi dan kegiatan sendiri.', 'ai'=>'Buat draf dari foto materi.', 'upload'=>'Gunakan berkas RPP yang sudah jadi.'][$method] }}</small>
+                            </button>
                         @endforeach
                     </div>
                     <form x-show="fields.method === 'ai'" x-cloak class="mt-4 space-y-3" method="POST"
@@ -115,7 +136,7 @@
                             <div class="space-y-3 rounded-xl border border-line p-4">
                                 <div class="flex items-center justify-between">
                                     <h3 class="font-semibold" x-text="'Pertemuan ' + (i + 1)"></h3>
-                                    <button type="button" class="text-danger-ink" x-show="fields.meetings.length > 1" @click="removeMeeting(i)">Hapus</button>
+                                    <button type="button" class="text-danger-ink" x-show="fields.meetings.length > 1" @click="removeMeeting(i)">Hapus pertemuan</button>
                                 </div>
                                 <label class="block ui-form-label">Tanggal KBM (opsional)
                                     <input class="form-input mt-1" type="date" :name="'meetings['+i+'][tanggal_kbm]'" x-model="meeting.tanggal_kbm">
@@ -137,7 +158,7 @@
                         @endforeach
                     </section>
                 </fieldset>
-                <div class="ui-card sticky bottom-0 z-10 flex flex-wrap items-center justify-between gap-3 rounded-xl p-4">
+                <div class="rpp-save ui-card sticky bottom-0 z-10 flex flex-wrap items-center justify-between gap-3 rounded-xl p-4">
                     <span class="text-theme-sm text-muted" role="status" x-text="status"></span>
                     <button class="btn btn-primary" type="submit" :disabled="busy || saved !== null">{{ $rpp ? 'Simpan perubahan' : 'Simpan RPP' }}</button>
                 </div>
