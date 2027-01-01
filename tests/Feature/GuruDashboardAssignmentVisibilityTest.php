@@ -113,6 +113,40 @@ class GuruDashboardAssignmentVisibilityTest extends TestCase
         $response->assertDontSee('Jadwal Mengajar');
     }
 
+    public function test_teacher_only_sees_current_copy_of_the_same_class(): void
+    {
+        $ctx = $this->makeContext();
+        $old = $ctx['term']->replicate();
+        $old->forceFill([
+            'name' => 'Ganjil', 'semester' => 'ganjil', 'is_active' => false,
+            'starts_at' => '2026-01-01', 'ends_at' => '2026-06-30',
+        ])->save();
+        $oldClass = $ctx['classroomTerm']->replicate();
+        $oldClass->academic_term_id = $old->id;
+        $oldClass->save();
+        $oldSubject = $ctx['classSubject']->replicate();
+        $oldSubject->classroom_term_id = $oldClass->id;
+        $oldSubject->save();
+        foreach ([$oldSubject, $ctx['classSubject']] as $subject) {
+            DiniyyahTeacherAssignment::create([
+                'diniyyah_class_subject_id' => $subject->id,
+                'teacher_id' => $ctx['teacher']->id,
+                'assignment_role' => 'primary',
+            ]);
+        }
+        $old->archived_at = now();
+        $old->save();
+
+        $this->actingAs($ctx['user'])->get(route('guru.dashboard'))->assertOk()
+            ->assertViewHas('diniyyahAssignments', fn ($rows) =>
+                $rows->pluck('diniyyah_class_subject_id')->all() === [$ctx['classSubject']->id]);
+        $this->get(route('guru.diniyyah-journals.index'))->assertOk()
+            ->assertViewHas('classes', fn ($rows) => $rows->pluck('id')->all() === [$ctx['classroomTerm']->id]);
+
+        $this->get('/');
+        $this->assertSame(2, DiniyyahTeacherAssignment::count());
+    }
+
     private function makeContext(): array
     {
         Role::firstOrCreate(['name' => 'guru', 'guard_name' => 'web']);

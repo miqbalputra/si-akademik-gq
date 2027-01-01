@@ -185,7 +185,7 @@ class GuruDiniyyahTafsirJournalTest extends TestCase
     public function test_individual_tafsir_is_hidden_from_simultaneous_form_and_available_in_regular_journal(): void
     {
         $ctx = $this->makeTafsirTeacher(['Mustawa 2 Akhwat', 'Mustawa 3 Akhwat']);
-        $individual = $this->makeIndividualTafsirAssignment($ctx['teacher'], 'Mustawa 1 Akhwat');
+        $individual = $this->makeIndividualTafsirAssignment($ctx['teacher'], 'Mustawa 1 Akhwat', $ctx['termId']);
 
         $this->actingAs($ctx['user'])
             ->get(route('guru.diniyyah-tafsir-journals.index', ['date' => self::KAMIS]))
@@ -330,15 +330,16 @@ class GuruDiniyyahTafsirJournalTest extends TestCase
             'user' => $user,
             'teacher' => $teacher,
             'assignments' => $assignments,
+            'termId' => $termId,
         ];
     }
 
-    private function makeIndividualTafsirAssignment(Teacher $teacher, string $name): array
+    private function makeIndividualTafsirAssignment(Teacher $teacher, string $name, int $termId): array
     {
         $classroom = Classroom::create(['name' => $name]);
         SessionTimetable::seedForClassroom($classroom);
         $classroomTerm = ClassroomTerm::create([
-            'academic_term_id' => $this->academicTermId(),
+            'academic_term_id' => $termId,
             'classroom_id' => $classroom->id,
             'name' => $name,
         ]);

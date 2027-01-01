@@ -68,6 +68,8 @@ class AppServiceProvider extends ServiceProvider
      */
     public function boot(): void
     {
+        \App\Support\GuruSemesterScope::register();
+
         Event::listen(Logout::class, function (Logout $event): void {
             if ($event->user instanceof User && request()->hasSession()) {
                 app(UserPresence::class)->forget($event->user, request()->session()->getId());
