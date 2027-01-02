@@ -141,12 +141,12 @@
                         </label>
                         <button type="submit">Unggah dan tinjau</button>
                     </div>
-                    <small>Isi sel kuning saja. Draf tersimpan disertakan saat mengunduh. Simpan perubahan di halaman ini sebelum mengunggah agar suntingan Anda tidak hilang.</small>
+                    <small>Isi sel kuning dan ketik X di kolom pekan. Periksa sel merah dan pekan bertanda “Isi” di baris 8. Baris cadangan boleh kosong. Draf tersimpan disertakan saat mengunduh. Simpan perubahan di halaman ini sebelum mengunggah agar suntingan Anda tidak hilang.</small>
                 </form>
                 </details>
                 @if($review)
                     <div class="event" role="status"><strong>Tinjau hasil Excel · Belum disimpan</strong>
-                        <p>Periksa JP, tujuan, bab dan materi tiap pekan. Sel kosong juga akan mengganti isian lama saat disimpan. Lengkapi atau perbaiki di bawah, lalu simpan draf atau ajukan untuk ACC.</p>
+                        <p>Periksa JP, tujuan, BAB, materi, dan posisi tanda X. Sel kosong juga akan mengganti isian lama saat disimpan. Lengkapi atau perbaiki di bawah, lalu simpan draf atau ajukan untuk ACC.</p>
                         <a class="underline" href="{{ request()->fullUrl() }}">Batalkan tinjauan</a>
                     </div>
                 @elseif($preview)
@@ -186,56 +186,8 @@
                     @else
                         <p>{{ $p->jp }} JP / pekan · Tujuan pembelajaran</p><p class="mb-3 pm-goal">{{ $p->goal }}</p>
                     @endif
-                    @foreach($p->calendar as $i=>$week)
-                        @if($week['event'])
-                            <p class="event">{{ $week['label'] }} · {{ $week['event'] }}</p>
-                        @else
-                            <div class="week"><strong>{{ $week['label'] }}</strong>
-                            @foreach(['chapter'=>'Pokok materi / BAB','material'=>'Materi'] as $field=>$label)
-                                @php($value=$retry?old("weeks.$i.$field"):($review?$preview['weeks'][$i][$field]:($p->weeks[$i][$field]??'')))
-                                @if($write)
-                                    <label>{{ $label }}<textarea name="weeks[{{ $i }}][{{ $field }}]" rows="2" maxlength="1000" aria-label="{{ $label }} {{ $week['label'] }}">{{ $value }}</textarea></label>
-                                @else
-                                    <span>{{ $value }}</span>
-                                @endif
-                            @endforeach
-                            </div>
-                        @endif
-                    @endforeach
+                    @include('promes.matrix')
                     @if($write)
-                        <script>
-                            (() => {
-                                const editor = document.currentScript.closest('details');
-                                const weeks = Array.from(editor.querySelectorAll('.week'));
-                                const panel = editor.querySelector('.week-progress');
-                                if (!weeks.length) return;
-                                const progress = panel.querySelector('progress');
-                                const jump = panel.querySelector('button');
-                                const status = panel.querySelector('[role="status"]');
-                                const missing = week => Array.from(week.querySelectorAll('textarea')).find(field => !field.value.trim());
-                                progress.max = weeks.length;
-                                panel.hidden = false;
-                                function updateProgress() {
-                                    let count = 0;
-                                    weeks.forEach(week => {
-                                        const complete = !missing(week);
-                                        week.classList.toggle('complete', complete);
-                                        if (complete) count++;
-                                    });
-                                    if (progress.hasAttribute('value') && progress.value === count) return;
-                                    progress.value = count;
-                                    status.textContent = count + ' dari ' + weeks.length + ' pekan lengkap';
-                                    jump.hidden = count === weeks.length;
-                                }
-                                jump.addEventListener('click', () => {
-                                    const field = weeks.map(missing).find(Boolean);
-                                    field?.focus({preventScroll:true});
-                                    field?.scrollIntoView({block:'center'});
-                                });
-                                editor.addEventListener('input', updateProgress);
-                                updateProgress();
-                            })();
-                        </script>
                         <div class="line teach-save">
                             <button class="secondary" name="action" value="save">Simpan draf</button>
                             <button name="action" value="submit">Ajukan untuk disetujui</button>

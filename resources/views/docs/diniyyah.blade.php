@@ -85,17 +85,17 @@ dd { margin:2px 0 }
     <h3 id="manual">Cara 1 · Isi langsung di aplikasi</h3>
     <ol>
         <li>Buka <b>Isi program semester</b>. Pilih 1 atau 2 jam pelajaran (JP) per pekan dan tulis tujuan pembelajaran semester ini.</li>
-        <li>Isi bab dan materi tiap pekan efektif sesuai kalender. Misalnya, untuk bab Thaharah, isi pekan 2 dengan “Mengenal air untuk bersuci” dan pekan 3 dengan “Praktik wudhu”.</li>
+        <li>Isi BAB dan tulis satu materi per baris. Tandai X di pekan yang sesuai. Beberapa materi boleh berada pada pekan yang sama, dan satu materi bisa ditandai di beberapa pekan. Gunakan <b>＋ Tambah materi</b> atau <b>＋ Tambah BAB</b> sesuai kebutuhan. Hapus baris yang tidak dipakai.</li>
         <li>Gunakan <b>Isi pekan yang belum lengkap</b> untuk menemukan bagian yang terlewat.</li>
     </ol>
     <h3 id="excel">Cara 2 · Gunakan Excel</h3>
     <ol>
         <li>Simpan draf lebih dulu jika sudah mengetik di aplikasi. Buka <b>Isi dari Excel (opsional)</b>, lalu pilih <b>Unduh template Excel</b>.</li>
-        <li>Isi sel kuning saja. Masukkan JP di B6 dan tujuan di B7. Mulai baris 11, tulis bab di kolom A dan materi di B sesuai pekan di C. Pertahankan urutan baris dan hindari rumus.</li>
+        <li>Isi JP di B6 dan tujuan di B7. Mulai baris 11, tulis BAB di kolom A dan materi di B. Ketik X di bawah pekan yang sesuai mulai kolom C. Periksa tanda “Isi” di baris 8 dan sel merah. Baris cadangan boleh kosong. Jika membutuhkan lebih banyak BAB atau materi, tambahkan di aplikasi, simpan draf, lalu unduh ulang.</li>
         <li>Pilih berkas .xlsx (maksimal 2 MB) pada mata pelajaran yang sama. Tekan <b>Unggah dan tinjau</b>. Periksa hasilnya sebelum menyimpan karena sel kosong juga akan menghapus isian lama.</li>
     </ol>
     <aside><b>Setelah mengisi dengan salah satu cara</b>
-        <p>Pilih <b>Simpan draf</b> untuk melanjutkan nanti atau <b>Ajukan untuk disetujui</b> jika sudah lengkap. Saat <b>Menunggu ACC</b>, isian terkunci. Jika statusnya <b>Perlu revisi</b>, baca catatan Kabag, perbaiki, lalu ajukan kembali.</p>
+        <p>Pilih <b>Simpan draf</b> untuk melanjutkan nanti atau <b>Ajukan untuk disetujui</b> setelah setiap pekan efektif memiliki minimal satu X, setiap materi memiliki pekan, dan semua BAB serta tujuan terisi. Saat <b>Menunggu ACC</b>, isian terkunci. Jika statusnya <b>Perlu revisi</b>, baca catatan Kabag, perbaiki, lalu ajukan kembali.</p>
     </aside>
 </section>
 <section id="rpp-jurnal">

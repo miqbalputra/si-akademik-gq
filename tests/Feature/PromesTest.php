@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use App\Models\AcademicTerm;
+use App\Services\PromesMatrix;
 use App\Models\AcademicYear;
 use App\Models\Classroom;
 use App\Models\ClassroomTerm;
@@ -38,9 +39,12 @@ class PromesTest extends TestCase
         $excel = new \App\Services\PromesWorkbook;
         $book = $excel->create($plan, 'Fiqih', 'Genap');
         $s = $book->getActiveSheet();
-        $this->assertSame('Pembahasan soal', $s->getCell('S11')->getValue());
+        $this->assertSame('Pembahasan soal', $s->getCell('R11')->getValue());
         $this->assertSame('Bab April', $s->getCell('A16')->getValue());
-        $this->assertSame('April · P1', $s->getCell('C16')->getValue());
+        $this->assertSame('X', $s->getCell('J16')->getValue());
+        $this->assertSame('April', $s->getCell('J9')->getValue());
+        $this->assertSame('UAS Diniyyah', $s->getCell('P11')->getValue());
+        $this->assertSame('R', $s->getHighestColumn());
         $file = \Illuminate\Http\UploadedFile::fake()->create('test.xlsx');
         (new \PhpOffice\PhpSpreadsheet\Writer\Xlsx($book))->save($file->getRealPath());
         $result = $excel->preview($plan, $file->getRealPath());
@@ -54,6 +58,93 @@ class PromesTest extends TestCase
         $plan->version = 6;
         $this->expectException(ValidationException::class);
         $excel->preview($plan, $file->getRealPath());
+    }
+
+    public function test_matrix_import_follows_marks_and_rejects_event_edits(): void
+    {
+        $term = new AcademicTerm;
+        $term->starts_at = '2027-01-01';
+        $plan = new DiniyyahPromes(['mustawa'=>1, 'calendar'=>DiniyyahPromes::calendar(1, $term),
+            'teacher_id'=>1, 'version'=>2, 'subject_id'=>2, 'academic_term_id'=>3, 'jp'=>2]);
+        $excel = new \App\Services\PromesWorkbook;
+        $book = $excel->create($plan, 'Fiqih', 'Genap');
+        $sheet = $book->getActiveSheet();
+        $this->assertSame('T', $sheet->getHighestColumn());
+        $this->assertSame('Juni', $sheet->getCell('S9')->getValue());
+        $this->assertSame('UAS Diniyyah', $sheet->getCell('T11')->getValue());
+        foreach (['A11:A18','A19:A26','A27:A33','A34:A41','H11:H41','Q11:Q41'] as $range) {
+            $this->assertContains($range, $sheet->getMergeCells());
+        }
+        foreach (['A11'=>'Thaharah','B11'=>'Air','B12'=>'Wudu','D11'=>'X','D12'=>'x','J12'=>'X',
+            'A34'=>'Salat','B41'=>'Praktik','R41'=>'X'] as $address=>$value) {
+            $sheet->setCellValue($address,$value);
+        }
+        $file = \Illuminate\Http\UploadedFile::fake()->create('matrix.xlsx');
+        $preview = function () use ($file,$book,$excel,$plan) {
+            (new \PhpOffice\PhpSpreadsheet\Writer\Xlsx($book))->save($file->getRealPath());
+            return $excel->preview($plan,$file->getRealPath());
+        };
+        $result = $preview();
+        $this->assertSame('', $result['weeks'][0]['material']);
+        $this->assertSame('Air • Wudu', $result['weeks'][1]['material']);
+        $this->assertSame('Thaharah', $result['weeks'][7]['chapter']);
+        $this->assertSame('Wudu', $result['weeks'][7]['material']);
+        $this->assertSame('Praktik', $result['weeks'][15]['material']);
+        $this->assertSame([1,7], $result['matrix'][1]['slots']);
+        $plan->weeks = $result['weeks'] + ['_matrix'=>$result['matrix']];
+        $again = $excel->create($plan,'Fiqih','Genap')->getActiveSheet();
+        $this->assertSame('X', $again->getCell('J12')->getValue());
+        $this->assertSame('X', $again->getCell('R41')->getValue());
+        $sheet->setCellValue('H11','X');
+        $this->expectException(ValidationException::class);
+        $preview();
+    }
+
+    public function test_dynamic_chapters_grow_and_round_trip_without_changing_week_links(): void
+    {
+        $term = new AcademicTerm;
+        $term->starts_at = '2027-01-01';
+        foreach ([1,6] as $level) {
+            $calendar = DiniyyahPromes::calendar($level,$term);
+            $slots = array_keys(array_filter($calendar,fn ($w) => !$w['event']));
+            $plan = new DiniyyahPromes(['mustawa'=>$level,'teacher_id'=>27,'calendar'=>$calendar,'version'=>3]);
+            $this->assertCount(1, PromesMatrix::editorRows(PromesMatrix::rows($plan)));
+            $rows = [];
+            foreach ([12,1,3,1,8,70] as $group=>$length) {
+                for ($i=0; $i<$length; $i++) {
+                    $rows[] = ['start'=>$i===0, 'chapter'=>$i===0 ? "Bab $group" : '',
+                        'material'=>"Materi $group-$i", 'slots'=>$i===0 ? $slots : [0]];
+                }
+            }
+            $weeks = PromesMatrix::project($calendar,$rows,true);
+            $plan->weeks = $weeks + ['_matrix'=>$rows];
+            $this->assertCount(count($slots), $plan->slots());
+            $this->assertSame(27,$plan->teacher_id);
+            $excel = new \App\Services\PromesWorkbook;
+            $book = $excel->create($plan,'Fiqih','Genap');
+            $sheet = $book->getActiveSheet();
+            $this->assertContains('A11:A22',$sheet->getMergeCells());
+            $this->assertSame('Bab 1',$sheet->getCell('A23')->getValue());
+            $this->assertTrue($sheet->getCell('C8')->isFormula());
+            $this->assertFalse($sheet->getCell('H8')->isFormula());
+            $file = \Illuminate\Http\UploadedFile::fake()->create('matrix.xlsx');
+            (new \PhpOffice\PhpSpreadsheet\Writer\Xlsx($book))->save($file->getRealPath());
+            $preview = $excel->preview($plan,$file->getRealPath());
+            $this->assertSame($rows,PromesMatrix::editorRows($preview['matrix'],true));
+            $this->assertSame($weeks,$preview['weeks']);
+            $incomplete = [['start'=>true,'chapter'=>'Bab','material'=>'Materi','slots'=>[0]]];
+            $this->assertNotEmpty(PromesMatrix::project($calendar,$incomplete,false));
+            try {
+                PromesMatrix::project($calendar,$incomplete,true);
+                $this->fail('Pengajuan dengan pekan kosong harus ditolak');
+            } catch (ValidationException $e) {
+                $message = $e->errors()['matrix'][0];
+                foreach ($slots as $slot) {
+                    if ($slot !== 0) $this->assertStringContainsString($calendar[$slot]['label'],$message);
+                }
+                $this->assertStringNotContainsString($calendar[5]['label'],$message);
+            }
+        }
     }
 
     public function test_shared_plan_and_separate_progress(): void
@@ -97,7 +188,12 @@ class PromesTest extends TestCase
         $edit = '/guru/promes/'.$subjects['female']->id;
         $this->actingAs($kabag)->get('/kabag/promes')->assertOk()->assertSee('Akidah Akhlak');
         $this->post($url, ['action' => 'assign', 'teacher_id' => $teachers['male']->id, 'version' => 0])->assertSessionHasNoErrors();
-        $data = ['action' => 'submit', 'version' => 1, 'goal' => 'Tujuan', 'jp' => 2, 'weeks' => array_fill(0, 18, ['chapter' => 'Bab', 'material' => 'Akidah'])];
+        $matrix = \App\Services\PromesMatrix::rows(DiniyyahPromes::sole());
+        $slots = array_keys(array_filter(DiniyyahPromes::sole()->calendar, fn ($w) => !$w['event']));
+        $matrix[0] = ['chapter'=>'Bab', 'material'=>'Akidah', 'slots'=>$slots];
+        $matrix[1]['material'] = 'Contoh iman';
+        $matrix[1]['slots'] = [0, 1];
+        $data = ['action'=>'submit', 'version'=>1, 'goal'=>'Tujuan', 'jp'=>2, 'matrix'=>$matrix, 'matrix_end'=>1];
         $this->actingAs($users['female'])->post($edit, $data)->assertForbidden();
         $this->actingAs($users['male'])->get('/guru/promes')->assertOk()->assertSee('Januari');
         $this->actingAs($users['female'])->get($edit.'/template')->assertForbidden();
@@ -122,10 +218,30 @@ class PromesTest extends TestCase
         $writer->save($file->getRealPath());
         $this->post($edit.'/preview', ['template'=>$file])->assertSessionHasErrors('template');
         $this->post($edit.'/preview', ['template'=>\Illuminate\Http\UploadedFile::fake()->createWithContent('bad.xlsx','not excel')])->assertSessionHasErrors('template');
+        $invalid = $data;
+        $invalid['matrix'][0]['slots'] = [5];
+        $this->post($edit, $invalid)->assertSessionHasErrors('matrix');
+        $invalid['matrix'][0]['slots'] = [0];
+        $this->post($edit, $invalid)->assertSessionHasErrors('matrix');
+        $invalid = $data;
+        $invalid['matrix'][1]['slots'] = [];
+        $this->post($edit, $invalid)->assertSessionHasErrors('matrix');
+        $matrix = PromesMatrix::editorRows($matrix);
+        unset($data['matrix']);
+        $data['matrix_json'] = json_encode($matrix);
+        $bad = $data;
+        $bad['matrix_json'] = json_encode(array_merge($matrix, [['start'=>true,'chapter'=>'Kosong','material'=>'','slots'=>[]]]));
+        $this->post($edit,$bad)->assertSessionHasErrors('matrix');
+        $this->assertSame('draft', DiniyyahPromes::sole()->status);
         $data['goal'] = "Tujuan setelah diedit\nBaris kedua\nBaris ketiga\nBaris keempat";
         $this->post($edit, $data)->assertSessionHasNoErrors();
         $this->assertSame($data['goal'], DiniyyahPromes::sole()->goal);
         $this->get('/guru/promes')->assertOk()->assertSee('class="mb-3 pm-goal">'.$data['goal'].'</p>', false);
+        $saved = DiniyyahPromes::sole();
+        $this->assertSame($teachers['male']->id, $saved->teacher_id);
+        $this->assertCount(13, $saved->slots());
+        $this->assertStringContainsString('Akidah • Contoh iman', $saved->slots()[$saved->id.'-0']);
+        $this->assertSame($matrix, $saved->weeks['_matrix']);
         $this->get($edit.'/template')->assertForbidden();
         $this->post($edit.'/preview', ['template'=>$file])->assertForbidden();
         $a = $subjects['female']->teacherAssignments()->first();

@@ -8,6 +8,15 @@
 4. Guru menyimpan draf atau mengajukan tujuan, 1 atau 2 JP per pekan, bab, dan materi setiap pekan efektif. Admin atau Kabag dapat meminta revisi dengan catatan. ACC mengunci rencana. Selesaikan ACC sebelum jurnal pertama.
 5. Pilih jadwal, lalu pekan dari Promes yang sesuai saat mengisi jurnal. Tulis materi aktual. Untuk Tafsir serentak, pilih pekan setiap kelas yang dicentang.
 
+## Matriks materi dan pekan
+
+- Di aplikasi, mulai dari satu BAB dan satu materi. Tambahkan atau hapus BAB dan materi sesuai kebutuhan. Simpan draf untuk melanjutkan nanti. Sebelum pengajuan, lengkapi atau hapus baris yang kosong.
+- Blangko awal Excel memiliki 31 baris dengan empat blok BAB (8, 8, 7, 8 baris). Ruang diperluas saat draf memiliki BAB atau materi tambahan. Baris cadangan boleh kosong dan tidak ditampilkan saat impor. Periksa tanda “Isi” di baris 8 serta sel merah.
+- Tandai X pada satu atau beberapa pekan untuk tiap materi. Satu pekan boleh berisi beberapa materi. Saat diajukan, semua pekan efektif harus terisi. Kolom kegiatan dan libur tidak bisa ditandai.
+- Di Excel, isi JP di B6 dan tujuan di B7. BAB dan materi dimulai dari A11 dan B11. Kalender dimulai dari C. Gunakan templat yang diunduh dari draf yang sama. Berkas lama yang masih sesuai versi draf dibaca menurut urutan pekan lama.
+- Data lama dikonversi untuk tampilan tanpa mengubah tabel. Saat disimpan, weeks._matrix memuat baris dan tanda. Entri numerik weeks tetap berisi ringkasan per pekan yang dipakai RPP, jurnal, dan laporan. ID penugasan, kalender dan promes_slot tetap sama.
+- Rilis ini tidak memerlukan migrasi. Jika kembali ke aplikasi lama, hindari penyuntingan Promes dengan formulir lama agar tata letak matriks tidak tertimpa.
+
 ## Membaca grafik
 
 - Cakupan Promes adalah jumlah pekan efektif dengan sedikitnya satu jurnal aktif dibagi seluruh pekan efektif. Satu pekan yang diulang tetap dihitung sekali.

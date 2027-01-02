@@ -9,6 +9,7 @@ use App\Models\DiniyyahPromes as Plan;
 use App\Models\Teacher;
 use App\Services\DiniyyahKkmAssignmentRoster;
 use App\Services\PromesWorkbook;
+use App\Services\PromesMatrix;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
@@ -161,20 +162,59 @@ class PromesController extends Controller
                 } else {
                     abort_unless($plan->teacher_id === $id, 403);
                     $required = $action === 'submit' ? 'required' : 'nullable';
-                    $rules = ['jp' => 'required|integer|in:1,2', 'goal' => "$required|string|max:3000", 'weeks' => 'required|array'];
-                    $weeks = [];
-                    foreach ($plan->calendar as $i => $week) {
-                        if ($week['event']) {
-                            continue;
-                        }
-                        $rules["weeks.$i"] = 'required|array:chapter,material';
-                        foreach (['chapter', 'material'] as $field) {
-                            $rules["weeks.$i.$field"] = "$required|string|max:1000";
-                        }
-                        $weeks[] = $i;
+                    $rules = ['jp' => 'required|integer|in:1,2', 'goal' => "$required|string|max:3000"];
+                    // One JSON field prevents PHP max_input_vars from dropping late checkboxes.
+                    if ($request->has('matrix_json')) {
+                        $request->validate(['matrix_json'=>'required|string|json']);
+                        $request->merge(['matrix'=>json_decode($request->input('matrix_json'), true)]);
+                        $request->request->remove('matrix_json');
                     }
-                    $input = $request->validate($rules, ['required' => 'Lengkapi tujuan, bab, dan materi setiap pekan efektif sebelum mengajukan.']);
-                    $plan->weeks = array_intersect_key($input['weeks'], array_flip($weeks));
+                    if ($request->has('matrix')) {
+                        $input = $request->validate($rules + [
+                            'matrix_end' => 'required|in:1',
+                            'matrix' => 'required|array|list|min:1',
+                            'matrix.*' => 'array:start,chapter,material,slots',
+                            'matrix.*.start' => 'sometimes|boolean',
+                            'matrix.*.chapter' => 'nullable|string|max:1000',
+                            'matrix.*.material' => 'present|nullable|string|max:1000',
+                            'matrix.*.slots' => 'sometimes|array|list',
+                            'matrix.*.slots.*' => 'integer|min:0',
+                        ], ['goal.required'=>'Isi tujuan pembelajaran.', 'matrix_end.required'=>'Formulir tidak lengkap. Muat ulang halaman.']);
+                        $matrix = [];
+                        foreach ($input['matrix'] as $line) {
+                            $matrix[] = (isset($line['start']) ? ['start'=>(bool)$line['start']] : []) + [
+                                'chapter' => trim($line['chapter'] ?? ''),
+                                'material' => trim($line['material'] ?? ''),
+                                'slots' => array_values(array_unique(array_map('intval', $line['slots'] ?? []))),
+                            ];
+                        }
+                        if (count(array_column($matrix, 'start')) > 0 && (empty($matrix[0]['start']) || count(array_column($matrix, 'start')) !== count($matrix))) {
+                            throw ValidationException::withMessages(['matrix'=>'Susunan BAB tidak lengkap. Muat ulang halaman.']);
+                        }
+                        if (!isset($matrix[0]['start']) && count($matrix) !== count(PromesMatrix::rows($plan))) {
+                            throw ValidationException::withMessages(['matrix'=>'Formulir lama tidak lengkap. Muat ulang halaman.']);
+                        }
+                        $plan->weeks = PromesMatrix::project($plan->calendar, $matrix, $action === 'submit') + ['_matrix'=>$matrix];
+                    } else {
+                        // A pre-upgrade tab must never overwrite a saved matrix.
+                        if (isset($plan->weeks['_matrix'])) {
+                            throw ValidationException::withMessages(['weeks'=>'Muat ulang untuk menggunakan format matriks terbaru.']);
+                        }
+                        $rules = ['jp' => 'required|integer|in:1,2', 'goal' => "$required|string|max:3000", 'weeks' => 'required|array'];
+                        $weeks = [];
+                        foreach ($plan->calendar as $i => $week) {
+                            if ($week['event']) {
+                                continue;
+                            }
+                            $rules["weeks.$i"] = 'required|array:chapter,material';
+                            foreach (['chapter', 'material'] as $field) {
+                                $rules["weeks.$i.$field"] = "$required|string|max:1000";
+                            }
+                            $weeks[] = $i;
+                        }
+                        $input = $request->validate($rules, ['required' => 'Lengkapi tujuan, bab, dan materi setiap pekan efektif sebelum mengajukan.']);
+                        $plan->weeks = array_intersect_key($input['weeks'], array_flip($weeks));
+                    }
                     $plan->jp = $input['jp'];
                     $plan->goal = $input['goal'] ?? null;
                     if ($action === 'submit') {
